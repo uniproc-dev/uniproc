@@ -8,6 +8,7 @@ Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent
 Microsoft::UI::Xaml::Media::VisualTreeHelper::{GetChild, GetChildrenCount}
 Microsoft::UI::Xaml::Automation::AutomationProperties::GetAutomationId
 Microsoft::UI::Xaml::Controls::Border::{get_Background, put_Background}
+Microsoft::UI::Xaml::Controls::Border::{get_BorderBrush, put_BorderBrush, get_BorderThickness, put_BorderThickness}
 Microsoft::UI::Xaml::Markup::XamlReader::Load
 Microsoft::UI::Xaml::Media::ThemeShadow::get_Receivers
 Microsoft::UI::Xaml::UIElement::{get_Shadow, put_Shadow, get_Translation, put_Translation}

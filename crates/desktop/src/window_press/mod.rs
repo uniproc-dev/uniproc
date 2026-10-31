@@ -51,11 +51,13 @@ fn menu_acrylic(id: &str, receiver: &str, scheme: windows_reactor::ColorScheme, 
     }
     if let Some(card) = card {
         let xaml = match scheme {
-            windows_reactor::ColorScheme::Dark => r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" RequestedTheme="Dark" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"><Border.Shadow><ThemeShadow/></Border.Shadow></Border>"#,
-            windows_reactor::ColorScheme::Light => r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" RequestedTheme="Light" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"><Border.Shadow><ThemeShadow/></Border.Shadow></Border>"#,
+            windows_reactor::ColorScheme::Dark => r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" RequestedTheme="Dark" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource MenuFlyoutPresenterBorderBrush}" BorderThickness="{ThemeResource MenuFlyoutPresenterBorderThemeThickness}"><Border.Shadow><ThemeShadow/></Border.Shadow></Border>"#,
+            windows_reactor::ColorScheme::Light => r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" RequestedTheme="Light" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}" BorderBrush="{ThemeResource MenuFlyoutPresenterBorderBrush}" BorderThickness="{ThemeResource MenuFlyoutPresenterBorderThemeThickness}"><Border.Shadow><ThemeShadow/></Border.Shadow></Border>"#,
         };
         let source = bindings::XamlReader::Load(xaml)?.cast::<bindings::Border>()?;
         card.SetBackground(&source.Background()?)?;
+        card.SetBorderBrush(&source.BorderBrush()?)?;
+        card.SetBorderThickness(source.BorderThickness()?)?;
         let shadow = source.cast::<UIElement>()?.Shadow()?;
         if let Some(background) = background {
             shadow.cast::<bindings::ThemeShadow>()?.Receivers()?.Append(&background)?;
