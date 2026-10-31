@@ -229,12 +229,15 @@ fn serve(name: &str) -> Result<()> {
             process_id: None,
         })
     };
-    report(
-        ServiceState::StartPending,
-        ServiceControlAccept::empty(),
-        1,
-        Duration::from_secs(5),
-    )?;
+    for checkpoint in 1..=10 {
+        report(
+            ServiceState::StartPending,
+            ServiceControlAccept::empty(),
+            checkpoint,
+            Duration::from_secs(2),
+        )?;
+        std::thread::sleep(Duration::from_secs(1));
+    }
     report(
         ServiceState::Running,
         ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
