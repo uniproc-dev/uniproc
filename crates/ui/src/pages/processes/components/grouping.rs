@@ -72,7 +72,7 @@ pub(crate) fn group_by_name(rows: &[ProcessRow], leader_pid: Option<u32>) -> Vec
                     cpu_percent: members.iter().map(|r| r.cpu_percent).sum(),
                     memory_bytes: members.iter().map(|r| r.memory_bytes).sum(),
                     disk_bytes: members.iter().map(|r| r.disk_bytes).sum(),
-                    net_bytes: members.iter().map(|r| r.net_bytes).sum(),
+                    net_bytes: members.iter().map(|r| r.net_bytes).fold(0, u64::saturating_add),
                     gpu_percent: members.iter().map(|r| r.gpu_percent).sum(),
                     gpu_memory_bytes: members.iter().map(|r| r.gpu_memory_bytes).sum(),
                     ..members[leader_idx].clone()
@@ -199,7 +199,7 @@ impl Environment {
             cpu_percent: processes.iter().map(|p| p.row.cpu_percent).sum(),
             memory_bytes: processes.iter().map(|p| p.row.memory_bytes).sum(),
             disk_bytes: processes.iter().map(|p| p.row.disk_bytes).sum(),
-            net_bytes: processes.iter().map(|p| p.row.net_bytes).sum(),
+            net_bytes: processes.iter().map(|p| p.row.net_bytes).fold(0, u64::saturating_add),
             gpu_percent: processes.iter().map(|p| p.row.gpu_percent).sum(),
             gpu_memory_bytes: processes.iter().map(|p| p.row.gpu_memory_bytes).sum(),
             exe_path: "".into(),
@@ -450,7 +450,7 @@ impl SectionTotals {
         self.cpu_percent += row.cpu_percent;
         self.memory_bytes += row.memory_bytes;
         self.disk_bytes += row.disk_bytes;
-        self.net_bytes += row.net_bytes;
+        self.net_bytes = self.net_bytes.saturating_add(row.net_bytes);
         self.gpu_percent += row.gpu_percent;
         self.gpu_memory_bytes += row.gpu_memory_bytes;
     }
@@ -1352,6 +1352,20 @@ pub(crate) mod tests {
         let mut members = vec![leader.clone()];
         members.extend(rest);
         ProcessGroup { leader, members }
+    }
+
+    #[test]
+    fn network_totals_saturate_across_members_and_groups() {
+        let mut first = row(1, "app.exe");
+        first.net_bytes = u64::MAX;
+        let mut second = row(2, "app.exe");
+        second.net_bytes = 1;
+        let mut third = row(3, "other.exe");
+        third.net_bytes = 1;
+        let groups = group_by_name(&[first, second, third], None);
+        assert_eq!(groups[0].leader.net_bytes, u64::MAX);
+        let sections = split_by_category(groups);
+        assert_eq!(SectionTotals::of(&sections[0]).net_bytes, u64::MAX);
     }
 
     #[test]

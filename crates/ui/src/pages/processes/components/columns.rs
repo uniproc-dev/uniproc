@@ -798,7 +798,7 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
 
     let net_max =rows.iter().map(|r| r.net_bytes).max().unwrap_or(0).max(1) as f32;
     let disk_max = rows.iter().map(|r| r.disk_bytes).max().unwrap_or(0).max(1) as f32;
-    let net_total: u64 = rows.iter().map(|r| r.net_bytes).sum();
+    let net_total = rows.iter().map(|r| r.net_bytes).fold(0, u64::saturating_add);
     let disk_total: u64 = rows.iter().map(|r| r.disk_bytes).sum();
     let memory_total_bytes = machine.as_ref().map_or(0, |m| m.memory_total_bytes);
     let cpu_total = machine.as_ref().map(|m| percent(m.cpu_percent)).unwrap_or_default();

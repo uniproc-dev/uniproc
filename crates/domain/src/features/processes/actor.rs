@@ -436,7 +436,7 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
             cpu_percent: p.cpu_percent,
             memory_bytes: p.memory_bytes(),
             disk_bytes: p.disk_read_bytes + p.disk_write_bytes,
-            net_bytes: p.net_rx_bytes + p.net_tx_bytes,
+            net_bytes: p.net_rx_bytes.saturating_add(p.net_tx_bytes),
             gpu_percent: p.gpu_percent,
             gpu_memory_bytes: p.gpu_dedicated_bytes,
 

@@ -16,9 +16,9 @@ fn counted_row(p: &LinuxProcessStats) -> ProcessRow {
         memory_bytes: p.rss_kb * 1024,
         disk_bytes: p.disk_read_bytes + p.disk_write_bytes,
         net_bytes: p.tcp_rx_remote_bytes
-            + p.tcp_tx_remote_bytes
-            + p.udp_rx_remote_bytes
-            + p.udp_tx_remote_bytes,
+            .saturating_add(p.tcp_tx_remote_bytes)
+            .saturating_add(p.udp_rx_remote_bytes)
+            .saturating_add(p.udp_tx_remote_bytes),
         gpu_percent: 0.0,
         gpu_memory_bytes: 0,
         exe_path: "".into(),
@@ -139,6 +139,19 @@ mod tests {
                 (&*e.name, pids)
             })
             .collect()
+    }
+
+    #[test]
+    fn network_counters_saturate_on_overflow() {
+        for counters in [[1, 2, 3, 4], [u64::MAX, 1, 0, 0], [0, u64::MAX, 1, 0], [0, 0, u64::MAX, 1]] {
+            let [tcp_rx_remote_bytes, tcp_tx_remote_bytes, udp_rx_remote_bytes, udp_tx_remote_bytes] = counters;
+            let row = counted_row(&LinuxProcessStats {
+                tcp_rx_remote_bytes, tcp_tx_remote_bytes, udp_rx_remote_bytes, udp_tx_remote_bytes,
+                ..Default::default()
+            });
+            let expected = if counters == [1, 2, 3, 4] { 10 } else { u64::MAX };
+            assert_eq!(row.net_bytes, expected);
+        }
     }
 
     #[test]
