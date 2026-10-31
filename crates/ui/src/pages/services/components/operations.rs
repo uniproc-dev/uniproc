@@ -10,7 +10,8 @@ use windows_reactor::{
 };
 
 use super::super::marks::ServicesMark;
-use crate::theme::{Palette, radius, size, space};
+use crate::theme::{Palette, size, space};
+use crate::widgets::card::card;
 use crate::widgets::button::icon_button;
 use crate::widgets::selection::SelectionMark;
 use crate::widgets::text::text;
@@ -37,7 +38,6 @@ pub fn operations(
     collapsed: bool,
     toggle: Callback<()>,
 ) -> View {
-    let palette = props.palette;
     let arrow = if collapsed {
         icon!(chevron_up_regular)
     } else {
@@ -101,7 +101,7 @@ pub fn operations(
     Border::new()
         .mark(SelectionMark::Keeper)
         .content(
-            Border::new()
+            card()
                 .mark(ServicesMark::Operations)
                 .padding(Thickness::new(
                     space::Header,
@@ -109,10 +109,6 @@ pub fn operations(
                     space::Header,
                     space::Control,
                 ))
-                .corner_radius(radius::Card)
-                .background(palette.menu_fill)
-                .border_brush(palette.menu_stroke)
-                .border_thickness(1.0)
                 .horizontal_alignment(HorizontalAlignment::Stretch)
                 .vertical_alignment(VerticalAlignment::Bottom)
                 .margin(Thickness::new(0.0, 0.0, space::Control, space::Control))

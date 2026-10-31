@@ -211,6 +211,7 @@ impl ServicesPage {
 
         let dismiss = dispatch.clone();
         Grid::new()
+            .rows([GridLength::Star(1.0), GridLength::Auto])
             .children((
                 page_frame(
                     header,
@@ -218,8 +219,8 @@ impl ServicesPage {
                     status_text(l10n.services_status(state.total() as i64), palette),
                     palette,
                 ),
-                action_failure(state.failure.as_ref(), l10n, move || dismiss.emit(DismissFailure)),
-                operations,
+                Border::new().grid_row(1).content(operations),
+                Border::new().grid_row_span(2).content(action_failure(state.failure.as_ref(), l10n, move || dismiss.emit(DismissFailure))),
             ))
             .into()
     }
