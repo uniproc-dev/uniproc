@@ -86,21 +86,6 @@ impl Default for Look {
     }
 }
 
-impl Look {
-    pub fn standard(palette: crate::theme::Palette) -> Self {
-        use crate::theme::{radius, size, space};
-        Self {
-            row_height: size::ProcessRow,
-            hovered: palette.row_hovered,
-            selected: palette.row_selected,
-            inset: (space::Compact, space::Hairline),
-            radius: radius::Control,
-            separator: palette.divider_stroke,
-            rule: palette.divider_stroke,
-        }
-    }
-}
-
 pub struct ColumnSpec<T, C> {
     pub id: C,
     pub header: Rc<dyn Fn() -> View>,

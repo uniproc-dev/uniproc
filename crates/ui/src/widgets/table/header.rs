@@ -9,7 +9,7 @@ use windows_reactor::{
 };
 
 use super::columns::{ColumnSpec, Reordered, Resized, Space};
-use super::surface::Pointer;
+use super::rows::Pointer;
 use super::sort::SortState;
 
 pub(super) struct HeaderCell<'a, T, C> {

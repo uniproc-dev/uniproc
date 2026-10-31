@@ -17,8 +17,6 @@ mod test_support;
 mod services_e2e;
 mod tracing_init;
 mod window_press;
-mod table_events;
-mod menu;
 mod xaml_resources;
 
 mod meta {

@@ -16,7 +16,6 @@ pub enum ActivityMark {
     Rows,
     Row,
     Selected,
-    SelectedIndicator,
     Menu,
     RowMenu,
     RowMenuBackdrop,

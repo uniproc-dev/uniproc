@@ -3,7 +3,7 @@ use guinea::feature::Install;
 use guinea::winui::{page, Page, PageCx, UpdateCx};
 use ui::pages::services::{ServicesMsg, ServicesPage};
 use ui::theme::{scheme_context, Palette};
-use windows_reactor::{Callback, View};
+use windows_reactor::View;
 use guinea_plugin_store::StoreAccess;
 use ui::pages::services::ServicesSettingsMaps;
 use domain::features::services::settings::ServicesSettings;
@@ -34,8 +34,16 @@ impl Page for Services {
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ServicesMsg| message);
-        let menu = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ServicesMsg::MenuDismiss))), None);
+        let away = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::services::menu_closes_on_press_away", (), move || {
+            bus.subscribe_fn(move |_: app_contracts::features::window::PressedAway| away.call(ServicesMsg::MenuDismiss))
+        });
+        let inactive = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::services::menu_closes_on_deactivation", (), move || {
+            bus.subscribe_fn(move |_: app_contracts::features::window::Deactivated| inactive.call(ServicesMsg::MenuDismiss))
+        });
         let nav = cx.navigate::<ServicesRoute>();
         let settings = windows_reactor::Callback::new(move |()| { let _ = nav.to(ServicesRoute::Settings); });
         let operations = windows_reactor::component::<super::service_operations::ServiceOperations>("services-operations", ui::pages::services::OperationsProps {

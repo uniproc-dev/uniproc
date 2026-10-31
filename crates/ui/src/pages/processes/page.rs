@@ -702,7 +702,15 @@ impl ProcessesPage {
         let resize_forward = forward;
 
         let table = table(display_rows, columns)
-            .look(Look::standard(palette))
+            .look(Look {
+                row_height: size::ProcessRow,
+                hovered: palette.row_hovered,
+                selected: palette.row_selected,
+                inset: (space::Compact, space::Hairline),
+                radius: radius::Control,
+                separator: palette.divider_stroke,
+                rule: palette.divider_stroke,
+            })
             .corner_radius(radius::Card)
             .selection(span.as_ref().map(|span| span.start), on_press);
         let table = match span {

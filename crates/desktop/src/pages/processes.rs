@@ -1,5 +1,6 @@
 use app_contracts::features::processes::ProcessesState;
 use app_contracts::features::settings::SettingsState;
+use app_contracts::features::window::PressedAway;
 use domain::features::processes::settings::ProcessesSettings;
 use guinea::feature::Install;
 use guinea::winui::{page, Page, PageCx, UpdateCx};
@@ -43,8 +44,13 @@ impl Page for Processes {
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ProcessesMsg| message);
-        let menu = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ProcessesMsg::MenuDismiss))), None);
+        let away = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::processes::menu_closes_on_press_away", (), move || {
+            bus.subscribe_fn(move |_: PressedAway| {
+                away.call(ProcessesMsg::MenuDismiss);
+            })
+        });
         let dismiss = forward.clone();
         let selected = state.selected;
         cx.use_effect("uniproc::processes::menu_needs_a_selection", selected, move || {
@@ -52,6 +58,11 @@ impl Page for Processes {
                 dismiss.call(ProcessesMsg::MenuDismiss);
             }
             None
+        });
+        let inactive = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::processes::menu_closes_on_deactivation", (), move || {
+            bus.subscribe_fn(move |_: app_contracts::features::window::Deactivated| inactive.call(ProcessesMsg::MenuDismiss))
         });
         let nav = cx.navigate::<ProcessesRoute>();
         let open_settings = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Settings); });

@@ -1,4 +1,3 @@
-use crate::widgets::selection::selection_indicator_for as selection_bar_for;
 use std::rc::Rc;
 
 use app_contracts::features::agents::{Architecture, EnvironmentKind, Isolation};
@@ -7,9 +6,9 @@ use app_contracts::features::processes::{
 };
 use app_contracts::features::settings::Units;
 use guicons::icon;
-use crate::widgets::table::{ColumnSpec, heading_frame as header_frame, heading_label, heading_menu as with_column_menu, heading_sort};
+use crate::widgets::table::ColumnSpec;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, EncodedImage, Grid, GridLength, HorizontalAlignment,
+    Border, Button, ButtonStyle, Callback, Color, CornerRadius, EncodedImage, Grid, GridLength, HorizontalAlignment,
     Image, PointerEventInfo, ResourceOverrides, StackPanel, TextTrimming, TextWrapping, ThemeBrush, Thickness,
     Tooltip, TooltipExt, VerticalAlignment, View,
 };
@@ -19,7 +18,7 @@ use crate::l10n::L10n;
 use crate::theme::{accent_color, size, space, Palette};
 use crate::widgets::distro_icon::distro_icon;
 use crate::widgets::separator;
-use crate::widgets::table_cell::{self, metric_cell, Heat, Metric};
+use crate::widgets::table_cell::{self, metric_cell, Heat, Highlight, Metric};
 use crate::widgets::text::{body_strong, caption, text};
 
 use guinea::winui::MarkExt;
@@ -29,12 +28,29 @@ use super::column_layout::ColumnLayout;
 use super::grouping::{is_idle, is_service_host, Child, DisplayRow, DropEdge, ProcessName, SectionId, SectionRow, WslRow};
 use super::section_drag::SectionGesture;
 
+struct Header;
+
+#[expect(non_upper_case_globals)]
+impl Header {
+    const Padding: f64 = 8.0;
+}
+
 struct Chevron;
 
 #[expect(non_upper_case_globals)]
 impl Chevron {
     const Size: f64 = 10.0;
     const Slot: f64 = 14.0;
+}
+
+struct SelectionBar;
+
+#[expect(non_upper_case_globals)]
+impl SelectionBar {
+    const Width: f64 = 3.0;
+    const Height: f64 = 16.0;
+    const Radius: f64 = 2.0;
+    const Inset: f64 = 5.0;
 }
 
 struct DropLine;
@@ -50,6 +66,14 @@ struct Cpu;
 impl Cpu {
     const Zero: f32 = 0.05;
     const HeatThreshold: f32 = 0.01;
+}
+
+pub(crate) fn sort_indicator_icon(descending: bool) -> View {
+    if descending {
+        icon!(chevron_down_regular).size(Chevron::Size).build_element()
+    } else {
+        icon!(chevron_up_regular).size(Chevron::Size).build_element()
+    }
 }
 
 fn memory_heat_color(row: &ProcessRow, accent: Color, palette: Palette) -> Color {
@@ -92,6 +116,10 @@ fn chevron_slot(content: Option<View>, on_press: Option<Callback<()>>, height: f
             .into(),
         None => slot.into(),
     }
+}
+
+fn selection_bar() -> View {
+    crate::widgets::selection::selection_indicator().into()
 }
 
 fn group_count(count: usize, l10n: &L10n, palette: Palette) -> View {
@@ -204,6 +232,47 @@ struct NameCell<'a> {
     actions: &'a NameCellActions,
     l10n: &'a L10n,
     palette: Palette,
+}
+
+fn selection_bar_for(height: f64, band: Highlight) -> View {
+    let reach = (height + SelectionBar::Height) / 2.0;
+    let radius = SelectionBar::Radius;
+    let bar = Border::new()
+        .width(SelectionBar::Width)
+        .background(ThemeBrush::Accent)
+        .horizontal_alignment(HorizontalAlignment::Left)
+        .margin(Thickness::new(SelectionBar::Inset, 0.0, 0.0, 0.0))
+        .corner_radius(CornerRadius::new(
+            if band.top { radius } else { 0.0 },
+            if band.top { radius } else { 0.0 },
+            if band.bottom { radius } else { 0.0 },
+            if band.bottom { radius } else { 0.0 },
+        ));
+    match (band.top, band.bottom) {
+        (true, true) => return selection_bar(),
+        (true, false) => bar.height(reach).vertical_alignment(VerticalAlignment::Bottom),
+        (false, true) => bar.height(reach).vertical_alignment(VerticalAlignment::Top),
+        (false, false) => bar.vertical_alignment(VerticalAlignment::Stretch),
+    }
+    .into()
+}
+
+fn header_frame() -> Grid {
+    Grid::new()
+        .height(size::TableHeader)
+}
+
+fn with_column_menu(menu: &Callback<()>, header: impl Into<View>) -> View {
+    let menu = menu.clone();
+    Border::new()
+        .background(Color::transparent())
+        .on_pointer_pressed(Callback::new(move |pointer: PointerEventInfo| {
+            if pointer.is_right_button_pressed {
+                menu.call(());
+            }
+        }))
+        .content(header.into())
+        .into()
 }
 
 fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
@@ -438,7 +507,14 @@ fn section_grip(gesture: &Callback<SectionGesture>, section: SectionId) -> Borde
 }
 
 fn sort_mark(sorted: Option<bool>) -> Option<View> {
-    sorted.map(|descending| heading_sort(descending).into())
+    sorted.map(|descending| {
+        Border::new()
+            .horizontal_alignment(HorizontalAlignment::Center)
+            .vertical_alignment(VerticalAlignment::Top)
+            .margin(Thickness::new(0.0, -Header::Padding, 0.0, 0.0))
+            .content(sort_indicator_icon(descending))
+            .into()
+    })
 }
 
 fn header(sorted: Option<bool>, parts: impl IntoIterator<Item = View>) -> Grid {
@@ -467,7 +543,8 @@ fn group_by_type_toggle(group_by_type: &GroupByType) -> View {
 fn name_header(label: String, place: &Place, group_by_type: &GroupByType) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
     with_column_menu(&place.menu, header(sorted, [
-        heading_label(label, palette)
+        caption(label)
+            .foreground(palette.tertiary_text)
             .vertical_alignment(VerticalAlignment::Bottom)
             .margin(Thickness::new(
                 space::Cell + Chevron::Slot + NameLine::Spacing,
@@ -492,7 +569,8 @@ fn metric_header(label: String, value: String, place: &Place) -> View {
                     .text_wrapping(TextWrapping::NoWrap)
                     .text_trimming(TextTrimming::CharacterEllipsis)
                     .horizontal_alignment(HorizontalAlignment::Right),
-                heading_label(label, palette)
+                caption(label)
+                    .foreground(palette.tertiary_text)
                     .text_wrapping(TextWrapping::NoWrap)
                     .text_trimming(TextTrimming::CharacterEllipsis)
                     .horizontal_alignment(HorizontalAlignment::Right),
@@ -503,7 +581,8 @@ fn metric_header(label: String, value: String, place: &Place) -> View {
 
 fn text_header(label: String, place: &Place, align: HorizontalAlignment) -> View {
     with_column_menu(&place.menu, header(place.sorted, [
-        heading_label(label, place.palette)
+        caption(label)
+            .foreground(place.palette.tertiary_text)
             .text_wrapping(TextWrapping::NoWrap)
             .text_trimming(TextTrimming::CharacterEllipsis)
             .horizontal_alignment(align)

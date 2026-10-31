@@ -1,4 +1,5 @@
 use app_contracts::features::activity::ActivityState;
+use app_contracts::features::window::PressedAway;
 use guinea::feature::Install;
 use guinea::winui::{page, Page, PageCx, UpdateCx};
 use ui::pages::activity::{ActivityPage, ActivityPageMsg};
@@ -29,10 +30,18 @@ impl Page for Activity {
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ActivityPageMsg| message);
-        let menu = forward.clone();
-        let selection = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ActivityPageMsg::MenuDismiss))),
-            Some(Callback::new(move |()| selection.call(ActivityPageMsg::Deselect))));
+        let away = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::activity::menu_closes_on_press_away", (), move || {
+            bus.subscribe_fn(move |_: PressedAway| {
+                away.call(ActivityPageMsg::MenuDismiss);
+            })
+        });
+        let inactive = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::activity::menu_closes_on_deactivation", (), move || {
+            bus.subscribe_fn(move |_: app_contracts::features::window::Deactivated| inactive.call(ActivityPageMsg::MenuDismiss))
+        });
         let nav = cx.navigate::<ActivityRoute>();
         let manage = Callback::new(move |()| { let _ = nav.to(ActivityRoute::Groups); });
         self.0.view(&state, &dispatch, &l10n, palette, forward, manage)
@@ -49,7 +58,6 @@ mod tests {
         ActivityRow, Clock, DeleteGroup, DropRule, Filter, Group, Hover, Hue, MoveGroup, NewGroup, Pick, PutInGroup,
         RecolorGroup, RenameGroup, ShowCame, ShowGroup, ShowOther, ShowSeries, Span,
     };
-    use app_contracts::features::window::PressedAway;
     use app_contracts::features::agents::{
         ProcessCame, ProcessEvent, ProcessInstance, ProcessWent, WindowsProcessEvents,
     };
@@ -314,12 +322,6 @@ mod tests {
         let top = first_row(&tree).expect("a row");
         assert!(says(top, "other.exe"), "the clicked row is still first: {tree:#?}");
         assert!(page.find(ActivityMark::Facts).is_some(), "{tree:#?}");
-        assert!(page.find(ActivityMark::SelectedIndicator).is_some());
-        h.publish(PressedAway).settle();
-        page.settle();
-        assert!(page.find(ActivityMark::Selected).is_none());
-        assert!(page.find(ActivityMark::SelectedIndicator).is_none());
-        assert!(page.find(ActivityMark::Facts).is_some());
     }
 
     #[guinea::test(iterations = 4)]

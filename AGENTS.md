@@ -38,11 +38,9 @@ we show the right thing.
 polish it.
 
 Tables use native Views through ItemsRepeater and ScrollViewer in `ui::widgets::table`.
-Table row backgrounds and headers share `widgets::table` helpers; selection indicators
-and keeping selected rows in place live in `widgets::selection`. Desktop `table_events`
-connects page selection and menu dismissal to window events; native menu appearance
-lives in `menu`. Expansion content and actions belong to each page. Activity has no
-header; do not add one for parity. WSL distribution names have no agent-status dots.
+Plan a separate pass to unify table selection, keeping selected rows in place, selection
+indicators, click-to-expand behaviour, deselection on `PressedAway`, text sizing and
+header text colours across pages. Activity has no header; do not add one for parity.
 Services columns are catalogued by `ServiceColumn::ALL` with stable ids and default
 visibility and widths. The overview and settings page use that same catalogue;
 `ServicesSettings` persists visibility, widths and order. `ServicesArea` owns the feature
