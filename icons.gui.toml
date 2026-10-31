@@ -207,6 +207,9 @@ iconify = "fluent:tab-group-24-filled"
 [group-list-regular]
 iconify = "fluent:tab-group-24-regular"
 
+[flat-list]
+file = "flat-list.svg"
+
 [image-search]
 iconify = "fluent:image-search-20-regular"
 

@@ -17,6 +17,7 @@ pub enum ProcessesMark {
     EndTask,
     OpenSettings,
     GroupByType,
+    FlatView,
     Chevron,
     Exited,
     NotRunning,

@@ -10,7 +10,7 @@ use guicons::icon;
 use crate::widgets::table::{ColumnSpec, heading_frame as header_frame, heading_label, heading_menu as with_column_menu, heading_sort};
 use windows_reactor::{
     Border, Button, ButtonStyle, Callback, Color, EncodedImage, Grid, GridLength, HorizontalAlignment,
-    Image, PointerEventInfo, ResourceOverrides, StackPanel, TextTrimming, TextWrapping, ThemeBrush, Thickness,
+    Image, Orientation, PointerEventInfo, ResourceOverrides, StackPanel, TextTrimming, TextWrapping, ThemeBrush, Thickness,
     Tooltip, TooltipExt, VerticalAlignment, View,
 };
 
@@ -456,15 +456,12 @@ fn group_by_type_toggle(group_by_type: &GroupByType) -> View {
         .mark(ProcessesMark::GroupByType)
         .style(ButtonStyle::Subtle)
         .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)))
-        .horizontal_alignment(HorizontalAlignment::Right)
-        .vertical_alignment(VerticalAlignment::Bottom)
-        .margin(Thickness::new(0.0, 0.0, space::Cell, 0.0))
         .on_click(move || toggle.call(()))
         .content(icon.size(size::Icon).build_element())
         .into()
 }
 
-fn name_header(label: String, place: &Place, group_by_type: &GroupByType) -> View {
+fn name_header(label: String, flat_label: String, place: &Place, group_by_type: &GroupByType) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
     with_column_menu(&place.menu, header(sorted, [
         heading_label(label, palette)
@@ -476,7 +473,20 @@ fn name_header(label: String, place: &Place, group_by_type: &GroupByType) -> Vie
                 0.0,
             ))
             .into(),
-        group_by_type_toggle(group_by_type),
+        StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .horizontal_alignment(HorizontalAlignment::Right)
+            .vertical_alignment(VerticalAlignment::Bottom)
+            .margin(Thickness::new(0.0, 0.0, space::Cell, 0.0))
+            .children((
+                group_by_type_toggle(group_by_type),
+                Button::new()
+                    .mark(ProcessesMark::FlatView)
+                    .style(ButtonStyle::Subtle)
+                    .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)))
+                    .content(icon!(flat_list).size(size::Icon).build_element())
+                    .tooltip(flat_label),
+            )).into(),
     ]))
 }
 
@@ -668,7 +678,7 @@ fn gpu_engine_label(l10n: &L10n, row: &ProcessRow) -> String {
 fn name_column(place: Place, actions: NameCellActions, group_by_type: GroupByType, l10n: L10n) -> Column {
     let header_l10n = l10n.clone();
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
-    let header = move || name_header(header_l10n.processes_col_name(), &place, &group_by_type);
+    let header = move || name_header(header_l10n.processes_col_name(), header_l10n.processes_flat_view(), &place, &group_by_type);
     ColumnSpec::new_with_header(ProcessColumn::Name, header, width, move |d: &DisplayRow| {
         let cell = NameCell {
             actions: &actions,

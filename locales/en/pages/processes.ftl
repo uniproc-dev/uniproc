@@ -86,3 +86,4 @@ processes-wsl-note-memory = Memory: Windows compresses and reclaims the VM's pag
 processes-category-background-microsoft = Background processes (Microsoft)
 processes-category-windows-service = Services
 processes-category-windows-kernel = Windows kernel
+processes-flat-view = Flat view
