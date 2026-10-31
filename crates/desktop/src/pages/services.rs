@@ -42,8 +42,7 @@ impl Page for Services {
         let nav = cx.navigate::<ServicesRoute>();
         let settings = windows_reactor::Callback::new(move |()| { let _ = nav.to(ServicesRoute::Settings); });
         let operations = windows_reactor::component::<super::service_operations::ServiceOperations>("services-operations", ui::pages::services::OperationsProps {
-            operations: state.operations.clone(), palette,
-            collapse: l10n.services_operations_collapse(), expand: l10n.services_operations_expand(),
+            operations: state.operations.clone(),
         }).into();
         self.0.view(&state, &dispatch, &l10n, palette, forward, settings, operations)
     }
@@ -115,32 +114,17 @@ mod tests {
         h.advance(Duration::from_millis(40));
         h.settled();
         page.settle();
-        assert!(page.find(ServicesMark::OperationsToggle).is_some());
         let scroll = page.find(ServicesMark::OperationsScroll).unwrap();
         assert_eq!(page.property(scroll, PropertyId::MaxHeight), Some(&PropertyValue::F64(132.0)));
         page.segment().act::<ServicesState>(Select("sample-0".into())).settle();
         assert_eq!(h.state::<ServicesState>().operations.len(), 4);
-        page.click(ServicesMark::OperationsToggle).settle();
-        page.settle();
-        assert!(page.find(ServicesMark::OperationsScroll).is_none());
-        assert!(page.find(ServicesMark::OperationsToggle).is_some());
-        page.click(ServicesMark::OperationsToggle).settle();
-        page.settle();
-        assert!(page.find(ServicesMark::OperationsScroll).is_some());
         transport.0.lock().unwrap().remove(0).send(0).unwrap();
         h.settled(); page.settle();
         assert_eq!(h.state::<ServicesState>().operations.len(), 3);
         for _ in 0..2 { transport.0.lock().unwrap().remove(0).send(0).unwrap(); }
         h.settled(); page.settle();
         assert_eq!(h.state::<ServicesState>().operations.len(), 1);
-        assert!(page.find(ServicesMark::OperationsScroll).is_none());
-        assert!(page.find(ServicesMark::OperationsToggle).is_some());
-        assert!(page.find(ServicesMark::OperationIndicator).is_some());
-        page.click(ServicesMark::OperationsToggle).settle();
-        page.settle();
-        assert!(page.find(ServicesMark::OperationIndicator).is_none());
-        page.click(ServicesMark::OperationsToggle).settle();
-        page.settle();
+        assert!(page.find(ServicesMark::OperationsScroll).is_some());
         assert!(page.find(ServicesMark::OperationIndicator).is_some());
         for send in transport.0.lock().unwrap().drain(..) { send.send(5).unwrap(); }
         h.settled(); page.settle();

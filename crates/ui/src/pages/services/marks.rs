@@ -12,7 +12,6 @@ pub enum ServicesMark {
     Stop,
     Restart,
     Operations,
-    OperationsToggle,
     OperationsScroll,
     Operation,
     OperationIndicator,
