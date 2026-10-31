@@ -5,7 +5,7 @@ use guinea::feature::Install;
 use guinea::winui::{page, Page, PageCx, UpdateCx};
 use ui::pages::wsl::{WslMsg, WslPage};
 use ui::theme::{scheme_context, Palette};
-use windows_reactor::View;
+use windows_reactor::{Callback, View};
 
 #[derive(Default)]
 pub struct Wsl(WslPage);
@@ -28,6 +28,8 @@ impl Page for Wsl {
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: WslMsg| message);
+        let clear = forward.clone();
+        crate::table_events::watch(cx, None, Some(Callback::new(move |()| clear.call(WslMsg::Select(None)))));
         let (settings, _) = cx.read::<SettingsState>();
         self.0.view(&state, &l10n, palette, forward, settings.units.bytes)
     }
@@ -43,6 +45,53 @@ mod tests {
     use guinea::app::Harness;
 
     use super::*;
+
+    thread_local! { static ADDED_DISTRO: Cell<bool> = const { Cell::new(false) }; }
+
+    fn listed(_: Duration) -> DistroScan {
+        use app_contracts::features::wsl::{AgentPresence, DistroRow};
+        let names = if ADDED_DISTRO.get() { vec!["Aardvark", "Alpha", "Beta", "Gamma"] } else { vec!["Alpha", "Beta", "Gamma"] };
+        Box::pin(async move {
+            Ok(names.into_iter().map(|name| DistroRow {
+                name: name.into(), running: true, is_default: false,
+                agent: AgentPresence::NotChecked, metrics: None,
+            }).collect())
+        })
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn distro_selection_uses_the_shared_indicator_and_clears_on_press_away(h: &mut Harness) {
+        use guinea::winui::harness::{Mounted, PropertyId, PropertyValue};
+        use ui::pages::wsl::WslMark;
+        ADDED_DISTRO.set(false);
+        crate::test_support::install_with(h, crate::platform::PlatformDeps {
+            wsl: WslDeps { scan: listed },
+            ..Default::default()
+        });
+        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        h.install::<WslFeature>(&WslDeps { scan: listed }).unwrap();
+        let mut page: Mounted<'_, Wsl> = Mounted::mount_at(h.child(), (), crate::routes::Route::Wsl {}).unwrap();
+        page.settle();
+        assert!(page.find(WslMark::SelectedIndicator).is_none());
+        page.item_where(|item| says(item, "Beta")).click_here();
+        page.settle();
+        let indicator = page.find(WslMark::SelectedIndicator).unwrap();
+        assert_eq!(page.property(indicator, PropertyId::Opacity), Some(&PropertyValue::F64(1.0)));
+        assert_eq!(page.items().iter().position(|item| says(item, "Beta")), Some(1));
+        ADDED_DISTRO.set(true);
+        h.advance(Duration::from_secs(3));
+        page.settle();
+        assert_eq!(page.items().len(), 4);
+        assert_eq!(page.items().iter().position(|item| says(item, "Beta")), Some(1));
+        h.publish(app_contracts::features::window::PressedAway).settle();
+        page.settle();
+        assert!(page.find(WslMark::SelectedIndicator).is_none());
+        assert_eq!(page.items().iter().position(|item| says(item, "Beta")), Some(2));
+    }
+
+    fn says(node: &guinea::winui::harness::Node, text: &str) -> bool {
+        node.text.as_deref() == Some(text) || node.children.iter().any(|child| says(child, text))
+    }
 
     thread_local! {
         static SCANS: Cell<u32> = const { Cell::new(0) };

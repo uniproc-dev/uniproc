@@ -15,10 +15,10 @@ use super::components::context_menu::context_menu;
 use super::components::column_layout::{ColumnLayout, ServicesSettingsMaps};
 use super::marks::ServicesMark;
 use crate::l10n::L10n;
-use crate::theme::{radius, size, space, Palette};
+use crate::theme::{radius, size, Palette};
 use crate::widgets::action_failure::action_failure;
 use crate::widgets::button::{command_button, command_divider, icon_button};
-use crate::widgets::selection::{keep_place, SelectionMark};
+use crate::widgets::selection::{Pinned, SelectionMark};
 use crate::widgets::page::{loading, page_frame, page_title, status_text};
 use crate::widgets::text::text;
 
@@ -36,7 +36,7 @@ pub struct ServicesPage {
     layout: ColumnLayout,
     menu: Option<(f64, f64)>,
     pending_menu: bool,
-    kept_place: RefCell<Option<(Arc<str>, usize)>>,
+    kept_place: RefCell<Pinned<ServiceRow, Arc<str>>>,
 }
 
 fn command(dispatch: &Dispatch, kind: ServiceActionKind) -> impl Fn() + 'static {
@@ -134,12 +134,7 @@ impl ServicesPage {
 
         let body = match &state.rows {
             Load::Ready(rows) => {
-                let mut rows: Vec<ServiceRow> = rows.to_vec();
-                let previous = self.kept_place.borrow_mut().take();
-                let pinned = state.selected.as_deref().and_then(|name| {
-                    keep_place(&mut rows, Arc::from(name), |row| row.name.as_ref() == name, previous)
-                });
-                *self.kept_place.borrow_mut() = pinned;
+                let rows = self.kept_place.borrow_mut().place(rows, state.selected.as_deref().map(Arc::from), |row| row.name.clone());
                 let selected = state
                     .selected
                     .as_deref()
@@ -155,15 +150,7 @@ impl ServicesPage {
                     column: state.sort_column, descending: state.descending,
                     menu: Callback::new(move |()| menu.call(ServicesMsg::ColumnMenu)),
                 }))
-                .look(Look {
-                    row_height: size::ProcessRow,
-                    hovered: palette.row_hovered,
-                    selected: palette.row_selected,
-                    inset: (space::Compact, space::Hairline),
-                    radius: radius::Control,
-                    separator: palette.divider_stroke,
-                    rule: palette.divider_stroke,
-                })
+                .look(Look::standard(palette))
                 .corner_radius(radius::Card)
                 .widths(self.layout.widths())
                 .order(&self.layout.order())

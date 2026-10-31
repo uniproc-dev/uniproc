@@ -5,10 +5,10 @@ use app_contracts::features::activity::{ActivityRow, Came, Launcher, Series, Wen
 use app_contracts::features::agents::ProcessInstance;
 use guicons::icon;
 use guinea::winui::MarkExt;
+use guinea::Mark;
 use windows_reactor::{
-    keyed, Border, Callback, Color, Component, ComponentContext, CornerRadius, Grid, GridLength, HorizontalAlignment,
+    keyed, Border, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment,
     KeyedView, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View,
-    ViewContext,
 };
 
 use super::super::marks::ActivityMark;
@@ -16,8 +16,8 @@ use super::facts::{facts, went_facts};
 use super::lasted::lasted;
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{accent_color, radius, size, space, Palette};
-use crate::widgets::text::{caption, text};
+use crate::theme::{accent_color, size, space, Palette};
+use crate::widgets::text::caption;
 
 struct Line;
 
@@ -48,55 +48,22 @@ struct Item {
     on_press: Callback<ProcessInstance>,
 }
 
-enum Pointer {
-    Entered,
-    Exited,
-}
-
-struct ItemView(bool);
-
-impl Component for ItemView {
-    type Input = Item;
-    type Message = Pointer;
-
-    fn create(_item: &Item, _cx: &ComponentContext<Self>) -> Self {
-        Self(false)
+fn item_view(item: &Item) -> View {
+    let mut layers: Vec<View> = Vec::new();
+    if item.selected {
+        layers.push(Border::new().height(size::ProcessRow)
+            .vertical_alignment(VerticalAlignment::Top)
+            .content(crate::widgets::selection::selection_indicator().mark(ActivityMark::SelectedIndicator)).into());
+    } else if let Some(hue) = item.row.hue() {
+        layers.push(Border::new().mark(ActivityMark::Stripe).width(Line::Stripe)
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .margin(Thickness::xy(space::Compact, space::Control))
+            .corner_radius(CornerRadius::uniform(Line::Stripe / 2.0))
+            .background(item.palette.hue(hue)).into());
     }
-
-    fn update(&mut self, message: Pointer, _cx: &ComponentContext<Self>) {
-        self.0 = matches!(message, Pointer::Entered);
-    }
-
-    fn view(&self, item: &Item, cx: &mut ViewContext<Self>) -> View {
-        let plate = Border::new()
-            .margin(Thickness::xy(space::Compact, space::Hairline))
-            .corner_radius(radius::Control);
-        let plate = match (item.selected, self.0) {
-            (true, _) => plate.mark(ActivityMark::Selected).background(item.palette.row_selected),
-            (false, true) => plate.background(item.palette.row_hovered),
-            (false, false) => plate,
-        };
-        let mut layers: Vec<View> = vec![plate.into()];
-        if let Some(hue) = item.row.hue() {
-            layers.push(
-                Border::new()
-                    .mark(ActivityMark::Stripe)
-                    .width(Line::Stripe)
-                    .horizontal_alignment(HorizontalAlignment::Left)
-                    .margin(Thickness::xy(space::Compact, space::Control))
-                    .corner_radius(CornerRadius::uniform(Line::Stripe / 2.0))
-                    .background(item.palette.hue(hue))
-                    .into(),
-            );
-        }
-        layers.push(row_view(item));
-        Border::new()
-            .background(Color::transparent())
-            .on_pointer_entered(cx.callback(|_: PointerEventInfo| Pointer::Entered))
-            .on_pointer_exited(cx.callback(|_: PointerEventInfo| Pointer::Exited))
-            .content(Grid::new().children(layers))
-            .into()
-    }
+    layers.push(row_view(item));
+    crate::widgets::table::row_surface(Grid::new().children(layers), crate::widgets::table::Look::standard(item.palette),
+        item.selected.then_some(crate::widgets::table_cell::Highlight::Whole), Some(ActivityMark::Selected.name()), None)
 }
 
 fn key(instance: ProcessInstance) -> String {
@@ -116,7 +83,7 @@ pub fn rows(list: Rows) -> View {
                 palette: list.palette,
                 on_press: list.on_press.clone(),
             };
-            keyed(key(row.key()), View::component::<ItemView>(item))
+            keyed(key(row.key()), item_view(&item))
         })
         .collect();
     if list.earlier > 0 {
@@ -131,7 +98,7 @@ pub fn rows(list: Rows) -> View {
 }
 
 fn centered(content: impl Into<String>) -> View {
-    text(content).vertical_alignment(VerticalAlignment::Center).into()
+    crate::widgets::table_cell::cell_text(content).vertical_alignment(VerticalAlignment::Center).into()
 }
 
 fn secondary(content: impl Into<String>, palette: Palette) -> View {

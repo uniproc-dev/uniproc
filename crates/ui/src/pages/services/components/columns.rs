@@ -3,17 +3,16 @@ use std::rc::Rc;
 
 use app_contracts::features::agents::{WindowsServiceState, WindowsServiceStartType};
 use app_contracts::features::services::{ServiceColumn, ServiceRow};
-use windows_reactor::{keyed, Border, Callback, Color, Grid, GridLength, HorizontalAlignment, PointerEventInfo, Thickness, TooltipExt, VerticalAlignment, View};
-use guicons::icon;
+use windows_reactor::{Border, Callback, Grid, GridLength, Thickness, TooltipExt, VerticalAlignment, View};
 use guinea::winui::MarkExt;
 use super::column_layout::ColumnLayout;
 use crate::pages::services::ServicesMark;
-use crate::widgets::selection::selection_indicator;
+use crate::widgets::selection::selected_cell;
 
 use crate::l10n::L10n;
-use crate::theme::{opacity, size, space, Palette};
+use crate::theme::{opacity, space, Palette};
 use crate::widgets::table_cell;
-use crate::widgets::table::ColumnSpec;
+use crate::widgets::table::{ColumnSpec, column_heading, heading_frame, heading_sort, heading_menu};
 
 fn state_label(l10n: &L10n, state: WindowsServiceState) -> String {
     match state {
@@ -42,15 +41,7 @@ const STATES: [WindowsServiceState; 8] = [
 type Column = ColumnSpec<ServiceRow, ServiceColumn>;
 
 fn column(id: ServiceColumn, label: String, width: f64, palette: Palette, cell: impl Fn(&ServiceRow) -> View + 'static) -> Column {
-    ColumnSpec::new_with_header(id, move || {
-        Grid::new()
-            .height(size::TableHeader)
-            .children((table_cell::cell_text(label.clone())
-                .foreground(palette.tertiary_text)
-                .margin(Thickness::new(if id == ServiceColumn::Name { space::Cell } else { 0.0 }, 0.0, 0.0, 0.0))
-                .vertical_alignment(VerticalAlignment::Bottom),))
-            .into()
-    }, width, cell)
+    ColumnSpec::new_with_header(id, move || column_heading(label.clone(), palette, if id == ServiceColumn::Name { space::Cell } else { 0.0 }), width, cell)
 }
 
 fn text_column(
@@ -115,11 +106,7 @@ pub(crate) fn build_columns(l10n: &L10n, palette: Palette, layout: &ColumnLayout
                         ))
                         .tooltip(row.display_name.as_ref());
                     let content = Border::new().opacity(if row.is_running() { 1.0 } else { opacity::Stopped }).content(content);
-                    let mut layers = vec![keyed("content", content)];
-                    if selected.as_deref() == Some(row.name.as_ref()) {
-                        layers.push(keyed("selection", selection_indicator().opacity(1.0).mark(ServicesMark::SelectedIndicator)));
-                    }
-                    Grid::new().height(size::ProcessRow).keyed_children(layers).into()
+                    selected_cell(content, selected.as_deref() == Some(row.name.as_ref()), ServicesMark::SelectedIndicator)
                 }).flush()
             }
             ServiceColumn::Status => {
@@ -175,19 +162,9 @@ pub(crate) fn build_columns(l10n: &L10n, palette: Palette, layout: &ColumnLayout
         column.header = Rc::new(move || {
             let mut layers = vec![base()];
             if let Some(descending) = sorted {
-                let icon = if descending { icon!(chevron_down_regular) } else { icon!(chevron_up_regular) };
-                layers.push(Border::new().mark(ServicesMark::SortIndicator)
-                    .horizontal_alignment(HorizontalAlignment::Center)
-                    .vertical_alignment(VerticalAlignment::Top)
-                    .margin(Thickness::new(0.0, -space::Control, 0.0, 0.0))
-                    .content(icon.size(10.0).build_element()).into());
+                layers.push(heading_sort(descending).mark(ServicesMark::SortIndicator).into());
             }
-            let menu = menu.clone();
-            Border::new().background(Color::transparent())
-                .on_pointer_pressed(Callback::new(move |pointer: PointerEventInfo| {
-                    if pointer.is_right_button_pressed { menu.call(()); }
-                }))
-                .content(Grid::new().height(size::TableHeader).children(layers)).into()
+            heading_menu(&menu, heading_frame().children(layers))
         });
         Some(column)
     }).collect()

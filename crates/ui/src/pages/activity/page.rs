@@ -53,6 +53,7 @@ impl Plot {
 #[derive(Clone)]
 pub enum ActivityPageMsg {
     Press(ProcessInstance),
+    Deselect,
     Pick(PickCommand),
     MenuAnchor { x: f64, y: f64 },
     MenuDismiss,
@@ -101,6 +102,11 @@ fn span_label(span: Span, l10n: &L10n) -> String {
 impl ActivityPage {
     pub fn update(&mut self, message: ActivityPageMsg, dispatch: &Dispatch) {
         match message {
+            ActivityPageMsg::Deselect => {
+                self.selected.set(None);
+                self.menu = None;
+                self.anchor = None;
+            }
             ActivityPageMsg::Press(row) => {
                 self.selected.set(Some(row));
                 if let Some((x, y)) = self.anchor.take() {
