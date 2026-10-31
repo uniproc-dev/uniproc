@@ -1246,6 +1246,17 @@ impl DisplayRow {
     }
 }
 
+pub(crate) fn keep_member_place(
+    sections: &mut [Section],
+    selected: Option<u32>,
+    previous: Option<(u32, usize)>,
+) -> Option<(u32, usize)> {
+    let pid = selected?;
+    let group = sections.iter_mut().flat_map(|section| &mut section.groups)
+        .find(|group| group.members.len() > 1 && group.members.iter().any(|member| member.pid == pid))?;
+    keep_place(&mut group.members, pid, |member| member.pid == pid, previous)
+}
+
 pub(crate) fn keep_group_place(
     sections: &mut [Section],
     selected: Option<u32>,
@@ -1539,6 +1550,19 @@ pub(crate) mod tests {
         ]);
 
         assert_eq!(keep_group_place(&mut sections, Some(11), None), Some((11, 1)));
+    }
+
+    #[test]
+    fn a_selected_member_keeps_its_place_inside_its_group_after_sorting() {
+        let mut sections = one_section(vec![group(row(10, "app.exe"),
+            vec![row(11, "app.exe"), row(12, "app.exe")])]);
+        let held = keep_member_place(&mut sections, Some(11), None);
+        sections[0].groups[0].members = vec![row(11, "app.exe"), row(12, "app.exe"), row(10, "app.exe")];
+        let held = keep_member_place(&mut sections, Some(11), held);
+        assert_eq!(held, Some((11, 1)));
+        assert_eq!(sections[0].groups[0].members.iter().map(|row| row.pid).collect::<Vec<_>>(), [12, 11, 10]);
+        assert_eq!(keep_member_place(&mut sections, Some(10), held), Some((10, 2)));
+        assert_eq!(keep_member_place(&mut sections, None, held), None);
     }
 
     #[test]

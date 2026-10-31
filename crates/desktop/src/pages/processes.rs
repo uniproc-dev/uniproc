@@ -561,6 +561,27 @@ mod tests {
     }
 
     #[guinea::test(iterations = 8)]
+    fn a_selected_member_holds_its_place_when_siblings_resort(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        open(&mut page, "chrome.exe (3)");
+        let first = position(&mut page, "chrome.exe").unwrap();
+        page.item(first + 1).click_here();
+        page.settle();
+        let selected = h.state::<ProcessesState>().selected.unwrap();
+        let before = page.items().iter().position(is_marked_selected).unwrap();
+        let mut changed = machine();
+        for row in &mut changed {
+            if CHROME.contains(&row.pid) { row.cpu_percent = if row.pid == selected { 20.0 } else { 0.0 }; }
+        }
+        report(h, changed);
+        page.settle();
+        assert_eq!(page.items().iter().position(is_marked_selected), Some(before));
+        assert_eq!(h.state::<ProcessesState>().selected, Some(selected));
+    }
+
+    #[guinea::test(iterations = 8)]
     fn a_group_is_selected_as_one_block_and_a_member_alone(h: &mut Harness) {
         start(h);
         let h = &*h;
@@ -1235,6 +1256,9 @@ mod tests {
         let mut page = mount(h);
 
         open(&mut page, "notepad.exe");
+        let window = page.item_where(|item| label(item) == "Untitled - Notepad").tree();
+        assert!(window.find(ProcessesMark::WindowKind).is_some());
+        assert!(window.find(ProcessesMark::Chevron).is_none());
         right_click(&mut page, "Untitled - Notepad");
         assert!(page.find(ProcessesMark::MenuEndTask).is_none());
         page.click(ProcessesMark::MenuSwitchTo).settle();

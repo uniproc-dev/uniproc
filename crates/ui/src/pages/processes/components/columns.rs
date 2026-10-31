@@ -362,7 +362,8 @@ fn window_name_cell(cell: &NameCell<'_>, d: &DisplayRow, window: &ProcessWindow)
     };
     let line = name_line(NameLine {
         indent: indent(d.depth),
-        chevron: chevron_slot(None, None, d.height()),
+        chevron: chevron_slot(Some(Border::new().mark(ProcessesMark::WindowKind)
+            .content(icon!(window).size(Chevron::Size).build_element()).into()), None, d.height()),
         icon: Some(window_icon(&cell.actions.icons, window, &d.row)),
         label: table_cell::cell_text(title)
             .foreground(cell.palette.secondary_text)

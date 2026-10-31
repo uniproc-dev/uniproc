@@ -19,6 +19,7 @@ pub enum ProcessesMark {
     GroupByType,
     FlatView,
     Chevron,
+    WindowKind,
     Exited,
     NotRunning,
     PinnedRule,

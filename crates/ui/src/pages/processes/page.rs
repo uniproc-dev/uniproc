@@ -25,7 +25,7 @@ use super::components::column_layout::ColumnLayout;
 use super::components::columns::{build_columns, ColumnInputs, GroupByType, NameCellActions};
 use super::components::context_menu::{context_menu, MenuCommand, MenuInputs, MenuTarget, OpenMenu};
 use super::components::grouping::{
-    environment_key, flatten_for_display, group_members, highlight, keep_group_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
+    environment_key, flatten_for_display, group_members, highlight, keep_group_place, keep_member_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
     Held, Order, SectionId, SectionOrder, Selection, ViewState, WslRow,
 };
 use super::components::overlay::disconnected_overlay;
@@ -128,6 +128,7 @@ pub struct ProcessesPage {
     layout: ColumnLayout,
     groups: RefCell<GroupsCache>,
     kept_place: Cell<Option<(u32, usize)>>,
+    kept_member: Cell<Option<(u32, usize)>>,
     selected_group: Option<u32>,
     selected_group_size: Cell<Option<usize>>,
     held: RefCell<Held>,
@@ -214,6 +215,7 @@ impl ProcessesPage {
             layout: ColumnLayout::new(columns, column_order),
             groups: RefCell::new(GroupsCache::empty()),
             kept_place: Cell::new(None),
+            kept_member: Cell::new(None),
             selected_group: None,
             selected_group_size: Cell::new(None),
             held: RefCell::new(Held::default()),
@@ -523,6 +525,8 @@ impl ProcessesPage {
             );
             self.kept_place
                 .set(keep_group_place(sections, state.selected, self.kept_place.get()));
+            self.kept_member.set(keep_member_place(sections,
+                state.selected.filter(|pid| self.selected_group != Some(*pid)), self.kept_member.get()));
             self.held.borrow_mut().hold(sections, selection);
             let mut display_rows = flatten_for_display(
                 sections,
