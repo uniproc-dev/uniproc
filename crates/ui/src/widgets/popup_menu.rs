@@ -206,7 +206,7 @@ impl Component for AnimatedPopup {
             menu.active.set(false);
             self.visible = false;
             self.epoch += 1;
-            self.timer = Some(cx.set_timeout(Duration::from_millis(150), PopupMessage::Remove(self.epoch)));
+            self.timer = Some(cx.set_timeout(Duration::from_millis(80), PopupMessage::Remove(self.epoch)));
         }
     }
 
@@ -231,8 +231,8 @@ impl Component for AnimatedPopup {
         let surface = Border::new()
             .opacity(if self.visible { 1.0 } else { 0.0 })
             .translation(0.0, if self.visible { 0.0 } else { -6.0 })
-            .opacity_transition(Duration::from_millis(120))
-            .translation_transition(Duration::from_millis(140))
+            .opacity_transition(Duration::from_millis(60))
+            .translation_transition(Duration::from_millis(70))
             .content(menu.placed.clone());
         let surface = if input.is_none() { surface.mark(PopupMark::Closing) } else { surface };
         layers.push(surface.into());
