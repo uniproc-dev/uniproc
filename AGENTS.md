@@ -48,6 +48,9 @@ visibility and widths. The overview and settings page use that same catalogue;
 `ServicesSettings` persists visibility, widths and order. `ServicesArea` owns the feature
 across both routes. Service startup type, account and control capabilities come from
 the Windows service, never from SCM calls made by the UI.
+The Processes overview installs ServicesFeature for actions on hosted-service rows.
+Both pages use `widgets::service_menu` and the Services actor for Start, Stop and Restart;
+process termination is never substituted for an action on a hosted service.
 
 ## A feature
 

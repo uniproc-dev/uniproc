@@ -12,6 +12,7 @@ use app_contracts::features::processes::{
     RunImageCommand, RunWindowCommand, Select, SelectLinux, Sort, Terminate, GroupCommand, RunGroupCommand,
 };
 use app_contracts::features::settings::Units;
+use app_contracts::features::services::{self, ServicesState};
 use guicons::icon;
 use guinea::prelude::{Dispatch, Load};
 use guinea::winui::MarkExt;
@@ -100,7 +101,7 @@ fn menu_target(d: &DisplayRow) -> Option<MenuTarget> {
         Some(Child::Window(window)) => Some(MenuTarget::Window {
             window: window.clone(),
         }),
-        Some(Child::Service(_)) => None,
+        Some(Child::Service(service)) => Some(MenuTarget::Service { name: service.name.clone() }),
         Some(Child::Console) | None if d.has_children => Some(MenuTarget::Group {
             leader: d.row.clone(),
         }),
@@ -331,11 +332,13 @@ impl ProcessesPage {
         forward: Callback<ProcessesMsg>,
         open_settings: Callback<()>,
         units: Units,
+        services: &ServicesState,
+        service_dispatch: &Dispatch,
     ) -> View {
         self.selected_group_size.set(None);
         let body = match &state.rows {
             Load::Ready(rows) => {
-                self.table(state, rows, dispatch, l10n, palette, forward.clone(), open_settings.clone(), units)
+                self.table(state, rows, dispatch, l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch)
             }
             Load::Failed(err) => text(l10n.processes_failed(err.to_string())).into(),
             _ => loading(),
@@ -447,10 +450,15 @@ impl ProcessesPage {
         };
 
         let dismiss = dispatch.clone();
+        let service_dismiss = service_dispatch.clone();
+        let process_failed = state.failure.is_some();
         Grid::new()
             .children((
                 page_frame(header, body, Self::status(state, l10n, palette), palette),
-                action_failure(state.failure.as_ref(), l10n, move || dismiss.emit(DismissFailure)),
+                action_failure(state.failure.as_ref().or(services.failure.as_ref()), l10n, move || {
+                    if process_failed { dismiss.emit(DismissFailure); }
+                    else { service_dismiss.emit(services::DismissFailure); }
+                }),
             ))
             .into()
     }
@@ -479,6 +487,8 @@ impl ProcessesPage {
         forward: Callback<ProcessesMsg>,
         open_settings: Callback<()>,
         units: Units,
+        services: &ServicesState,
+        service_dispatch: &Dispatch,
     ) -> View {
         let collapsed_sections: HashSet<SectionId> =
             enabled_keys(self.collapsed_sections.as_ref())
@@ -629,6 +639,8 @@ impl ProcessesPage {
         });
 
         let menu = self.menu.as_ref().map(|menu| {
+            let service_dispatch = service_dispatch.clone();
+            let service_name = match &menu.target { MenuTarget::Service { name } => Some(name.clone()), _ => None };
             let command_dispatch = dispatch.clone();
             let command_forward = forward.clone();
             let dismiss_forward = forward.clone();
@@ -640,6 +652,7 @@ impl ProcessesPage {
                 .map(|image| (image.exe_path.to_string(), image.name.to_string()));
             let group: Vec<u32> = members.iter().map(|row| row.pid).collect();
             context_menu(menu, MenuInputs {
+                services,
                 l10n,
                 palette,
                 pinned,
@@ -667,6 +680,12 @@ impl ProcessesPage {
                         },
                         MenuCommand::Window { handle, command } => {
                             command_dispatch.emit(RunWindowCommand { handle, command })
+                        }
+                        MenuCommand::Service(kind) => {
+                            if let Some(name) = &service_name {
+                                service_dispatch.emit(services::Select(name.to_string()));
+                                service_dispatch.emit(services::Command(kind));
+                            }
                         }
                         MenuCommand::ToggleColumn(column) => {
                             command_forward.call(ProcessesMsg::ToggleColumn(column));

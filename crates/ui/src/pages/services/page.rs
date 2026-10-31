@@ -28,15 +28,23 @@ pub enum ServicesMsg {
     ColumnMenu,
     MenuAnchor { x: f64, y: f64 },
     MenuDismiss,
+    RowMenu(Option<String>),
     ToggleColumn(ServiceColumn),
 }
 
 #[derive(Default)]
 pub struct ServicesPage {
     layout: ColumnLayout,
-    menu: Option<(f64, f64)>,
+    menu: Option<Menu>,
+    anchor: Option<(f64, f64)>,
     pending_menu: bool,
     kept_place: RefCell<Pinned<ServiceRow, Arc<str>>>,
+}
+
+#[derive(Clone)]
+enum Menu {
+    Columns((f64, f64)),
+    Service { anchor: (f64, f64), name: String },
 }
 
 fn command(dispatch: &Dispatch, kind: ServiceActionKind) -> impl Fn() + 'static {
@@ -57,10 +65,16 @@ impl ServicesPage {
                 self.pending_menu = true;
             }
             ServicesMsg::MenuAnchor { x, y } => {
-                if self.pending_menu { self.menu = Some((x, y)); self.pending_menu = false; }
-                else { self.menu = None; }
+                self.menu = None;
+                if self.pending_menu { self.menu = Some(Menu::Columns((x, y))); self.pending_menu = false; self.anchor = None; }
+                else { self.anchor = Some((x, y)); }
             }
-            ServicesMsg::MenuDismiss => { self.menu = None; self.pending_menu = false; }
+            ServicesMsg::MenuDismiss => { self.menu = None; self.pending_menu = false; self.anchor = None; }
+            ServicesMsg::RowMenu(name) => {
+                if let Some(anchor) = self.anchor.take() {
+                    self.menu = name.map(|name| Menu::Service { anchor, name });
+                }
+            }
             ServicesMsg::ToggleColumn(column) => self.layout.show(column, !self.layout.config(column).visible),
         }
     }
@@ -166,13 +180,17 @@ impl ServicesPage {
                     move |column: ServiceColumn| sort.emit(Sort(column)),
                 )
                 .sort_indicator(|_| None)
-                .selection(selected, move |at: Option<usize>| {
-                    if let Some(name) = at.and_then(|at| names.get(at)) {
+                .selection(selected, {
+                    let forward = forward.clone();
+                    move |at: Option<usize>| {
+                    let name = at.and_then(|at| names.get(at));
+                    if let Some(name) = name {
                         select.emit(Select(name.to_string()));
                     } else {
                         select.emit(Deselect);
                     }
-                })
+                    forward.call(ServicesMsg::RowMenu(name.map(|name| name.to_string())));
+                }})
                 .build();
                 let pressed = forward.clone();
                 let mut layers: Vec<View> = vec![Border::new().on_pointer_pressed(Callback::new(move |pointer: PointerEventInfo| {
@@ -180,10 +198,23 @@ impl ServicesPage {
                         pressed.call(ServicesMsg::MenuAnchor { x: pointer.x, y: pointer.y });
                     } else { pressed.call(ServicesMsg::MenuDismiss); }
                 })).content(table).into()];
-                let menu = self.menu.map(|anchor| {
+                let menu = self.menu.as_ref().map(|menu| {
+                    if let Menu::Service { anchor, name } = menu {
+                        let action = dispatch.clone();
+                        let target = name.clone();
+                        let done = forward.clone();
+                        let dismiss = forward.clone();
+                        return crate::widgets::service_menu::service_menu(*anchor, name, state, l10n, palette,
+                            Callback::new(move |kind| {
+                                action.emit(Select(target.clone()));
+                                action.emit(Command(kind));
+                                done.call(ServicesMsg::MenuDismiss);
+                            }), Callback::new(move |()| dismiss.call(ServicesMsg::MenuDismiss)));
+                    }
+                    let Menu::Columns(anchor) = menu else { unreachable!() };
                     let selected = forward.clone();
                     let dismiss = forward.clone();
-                    context_menu(anchor, &self.layout, l10n, palette,
+                    context_menu(*anchor, &self.layout, l10n, palette,
                         Callback::new(move |column| {
                             if let Some(column) = column { selected.call(ServicesMsg::ToggleColumn(column)); }
                             else { open_settings.call(()); }

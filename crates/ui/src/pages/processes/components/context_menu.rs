@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use app_contracts::features::agents::ProcessPriority;
+use app_contracts::features::services::{ServicesState, ServiceActionKind};
 use app_contracts::features::processes::{
     GroupCommand, PinnedProcess, ProcessColumn, ProcessCommand, ProcessRow, ProcessStatus, ProcessWindow,
     WindowCommand,
@@ -19,6 +20,7 @@ pub enum MenuTarget {
     Process(ProcessRow),
     Group { leader: ProcessRow },
     Window { window: ProcessWindow },
+    Service { name: Arc<str> },
     Absent { image: ProcessRow },
     Columns,
 }
@@ -34,7 +36,7 @@ impl MenuTarget {
                     display_name: row.display_name.to_string(),
                 },
             )),
-            Self::Window { .. } | Self::Columns => None,
+            Self::Window { .. } | Self::Service { .. } | Self::Columns => None,
         }
     }
 
@@ -73,6 +75,7 @@ pub(crate) enum MenuCommand {
     ShowPriority,
     Process(ProcessCommand),
     Window { handle: isize, command: WindowCommand },
+    Service(ServiceActionKind),
     ToggleColumn(ProcessColumn),
     OpenSettings,
 }
@@ -323,6 +326,7 @@ fn column_lines(columns: &[(ProcessColumn, bool)], l10n: &L10n) -> Vec<Line> {
 }
 
 pub(crate) struct MenuInputs<'a> {
+    pub(crate) services: &'a ServicesState,
     pub(crate) l10n: &'a L10n,
     pub(crate) palette: Palette,
     pub(crate) pinned: bool,
@@ -334,6 +338,7 @@ pub(crate) struct MenuInputs<'a> {
 
 pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
     let MenuInputs {
+        services,
         l10n,
         palette,
         pinned,
@@ -342,6 +347,10 @@ pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupCont
         on_command,
         on_dismiss,
     } = inputs;
+    if let MenuTarget::Service { name } = &menu.target {
+        return crate::widgets::service_menu::service_menu((menu.x, menu.y), name, services, l10n, palette,
+            Callback::new(move |kind| on_command.call(MenuCommand::Service(kind))), on_dismiss);
+    }
     let lines = match &menu.target {
         MenuTarget::Process(row) if menu.priority => priority_lines(row.details.priority, l10n),
         MenuTarget::Process(row) => process_lines(row, pinned, l10n),
@@ -349,6 +358,7 @@ pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupCont
         MenuTarget::Window { window } => window_lines(window.handle, l10n),
         MenuTarget::Absent { image } => image_lines(image, pinned, l10n),
         MenuTarget::Columns => column_lines(&columns, l10n),
+        MenuTarget::Service { .. } => unreachable!(),
     };
 
     popup_menu(PopupMenu {

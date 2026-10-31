@@ -31,6 +31,7 @@ impl Page for Processes {
     type Message = ProcessesMsg;
 
     fn install(_ctx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
+        _ctx.install::<domain::features::services::ServicesFeature>(&())?;
         Ok(Self(ProcessesPage::new(Some(open_settings(&store)?))))
     }
 
@@ -57,7 +58,8 @@ impl Page for Processes {
         let open_settings = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Settings); });
         let (settings, _) = cx.read::<SettingsState>();
         let units = settings.units;
-        self.0.view(&state, &dispatch, &l10n, palette, forward, open_settings, units)
+        let (services, service_dispatch) = cx.read::<app_contracts::features::services::ServicesState>();
+        self.0.view(&state, &dispatch, &l10n, palette, forward, open_settings, units, &services, &service_dispatch)
     }
 }
 
@@ -1247,6 +1249,37 @@ mod tests {
             .collect();
         suspended.sort_unstable();
         assert_eq!(suspended, CHROME);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn a_service_row_menu_acts_on_the_service_instead_of_its_host(h: &mut Harness) {
+        use ui::widgets::service_menu::ServiceMenuMark;
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let (_service, asked) = fake_service(h);
+        open(&mut page, "DHCP Client +1 — svchost.exe");
+        right_click(&mut page, "Windows Audio");
+        assert!(page.find(ProcessesMark::MenuEndTask).is_none());
+        assert!(page.find(ProcessesMark::MenuPin).is_none());
+        page.click(ServiceMenuMark::MenuStop).settle();
+        page.settle();
+        assert_eq!(*asked.borrow(), [WindowsAction::ServiceStop { name: "Audiosrv".into() }]);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn a_service_action_failure_is_shown_on_the_processes_page(h: &mut Harness) {
+        use ui::widgets::service_menu::ServiceMenuMark;
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let _service = h.bus().answer_fn(|_: WindowsActionRequest| ActionOutcome::Busy);
+        open(&mut page, "DHCP Client +1 — svchost.exe");
+        right_click(&mut page, "Windows Audio");
+        page.click(ServiceMenuMark::MenuStop).settle();
+        page.settle();
+        let tip = page.find(ActionFailureMark::Tip).unwrap();
+        assert_eq!(page.property(tip, PropertyId::IsOpen), Some(&PropertyValue::Bool(true)));
     }
 
     #[guinea::test(iterations = 4)]

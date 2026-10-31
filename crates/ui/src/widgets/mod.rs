@@ -9,6 +9,7 @@ pub mod nothing;
 pub mod page;
 pub mod popup_menu;
 pub mod selection;
+pub mod service_menu;
 pub mod separator;
 pub mod setting_card;
 pub mod settings_column;

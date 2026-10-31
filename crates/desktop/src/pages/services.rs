@@ -108,6 +108,16 @@ mod tests {
         h.settled();
         assert_eq!(transport.0.lock().unwrap().len(), 4);
         assert_eq!(h.state::<ServicesState>().operations.len(), 4);
+        page.send(ServicesMsg::MenuAnchor { x: 40.0, y: 60.0 });
+        page.send(ServicesMsg::RowMenu(Some("sample-0".into())));
+        page.settle();
+        for mark in [ui::widgets::service_menu::ServiceMenuMark::MenuStart,
+            ui::widgets::service_menu::ServiceMenuMark::MenuStop,
+            ui::widgets::service_menu::ServiceMenuMark::MenuRestart] {
+            let command = page.find(mark).unwrap();
+            assert_eq!(page.property(command, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
+        }
+        page.send(ServicesMsg::MenuDismiss);
         h.advance(Duration::from_millis(40));
         h.settled();
         page.settle();
@@ -133,6 +143,42 @@ mod tests {
         if let Some(panel) = page.find(ServicesMark::Operations) {
             assert_eq!(page.property(panel, PropertyId::Opacity), Some(&PropertyValue::F64(0.0)));
         }
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn a_service_row_menu_uses_its_state_and_sends_the_named_action(h: &mut Harness) {
+        use app_contracts::features::agents::WindowsAction;
+        use ui::widgets::service_menu::ServiceMenuMark;
+        crate::test_support::install(h);
+        h.install::<ServicesFeature>(&()).unwrap();
+        let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
+        let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
+        let heard = asked.clone();
+        let _service = h.bus().answer_fn(move |WindowsActionRequest(action)| {
+            heard.borrow_mut().push(action);
+            ActionOutcome::Done
+        });
+        h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+            services: vec![
+                WindowsServiceStats { name: "running".into(), display_name: "Running".into(), state: WindowsServiceState::Running, ..Default::default() },
+                WindowsServiceStats { name: "stopped".into(), display_name: "Stopped".into(), state: WindowsServiceState::Stopped, ..Default::default() },
+            ], ..Default::default()
+        }))).settle();
+        page.settle();
+        page.send(ServicesMsg::MenuAnchor { x: 40.0, y: 60.0 });
+        page.item(0).click_here();
+        page.settle();
+        let start = page.find(ServiceMenuMark::MenuStart).unwrap();
+        assert_eq!(page.property(start, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
+        page.click(ServiceMenuMark::MenuRestart).settle();
+        assert_eq!(*asked.borrow(), [WindowsAction::ServiceRestart { name: "running".into() }]);
+        page.send(ServicesMsg::MenuAnchor { x: 40.0, y: 60.0 });
+        page.item(1).click_here();
+        page.settle();
+        let stop = page.find(ServiceMenuMark::MenuStop).unwrap();
+        assert_eq!(page.property(stop, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
+        page.click(ServiceMenuMark::MenuStart).settle();
+        assert_eq!(asked.borrow().last(), Some(&WindowsAction::ServiceStart { name: "stopped".into() }));
     }
 
     #[guinea::test(iterations = 4)]
