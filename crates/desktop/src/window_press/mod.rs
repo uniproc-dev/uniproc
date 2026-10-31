@@ -1,7 +1,7 @@
 #[allow(clippy::all, non_snake_case, non_camel_case_types, dead_code)]
 mod bindings;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
 use std::rc::Rc;
 
@@ -18,6 +18,34 @@ use bindings::{
 
 thread_local! {
     static ROOT: Cell<usize> = const { Cell::new(0) };
+    static ROOT_ELEMENT: RefCell<windows_core::Weak<UIElement>> = const { RefCell::new(windows_core::Weak::new()) };
+}
+
+pub fn apply_menu_acrylic((id, scheme): (&'static str, windows_reactor::ColorScheme)) {
+    if let Err(err) = menu_acrylic(id, scheme) {
+        tracing::warn!(%err, "could not apply menu acrylic");
+    }
+}
+
+fn menu_acrylic(id: &str, scheme: windows_reactor::ColorScheme) -> Result<()> {
+    let Some(root) = ROOT_ELEMENT.with(|root| root.borrow().upgrade()) else { return Ok(()) };
+    let mut pending = vec![root.cast::<DependencyObject>()?];
+    while let Some(node) = pending.pop() {
+        if AutomationProperties::GetAutomationId(&node)? == id {
+            let xaml = match scheme {
+                windows_reactor::ColorScheme::Dark => r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" RequestedTheme="Dark" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"/>"#,
+                windows_reactor::ColorScheme::Light => r#"<Border xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" RequestedTheme="Light" Background="{ThemeResource AcrylicInAppFillColorDefaultBrush}"/>"#,
+            };
+            let source = bindings::XamlReader::Load(xaml)?.cast::<bindings::Border>()?;
+            node.cast::<bindings::Border>()?.SetBackground(&source.Background()?)?;
+            tracing::debug!(%id, "applied native in-app menu acrylic");
+            return Ok(());
+        }
+        for index in 0..VisualTreeHelper::GetChildrenCount(&node)? {
+            pending.push(VisualTreeHelper::GetChild(&node, index)?);
+        }
+    }
+    Ok(())
 }
 
 pub fn install(publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
@@ -44,6 +72,7 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
         return Ok(());
     };
     let root = element.XamlRoot()?.Content()?;
+    ROOT_ELEMENT.with(|held| *held.borrow_mut() = root.downgrade().unwrap_or_else(|_| windows_core::Weak::new()));
     let identity = root.as_raw() as usize;
     if ROOT.get() == identity {
         return Ok(());

@@ -81,6 +81,11 @@ impl Layout for MainWindow {
         });
 
         let shell = cx.mount::<crate::layouts::Shell>(&());
+        let shell = windows_reactor::provide(
+            ui::widgets::popup_menu::menu_material_context(),
+            Some(windows_reactor::Callback::new(crate::window_press::apply_menu_acrylic)),
+            shell,
+        );
         windows_reactor::provide(ui::theme::scheme_context(), self.scheme, shell)
     }
 }

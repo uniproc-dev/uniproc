@@ -5,4 +5,7 @@ Microsoft::UI::Xaml::UIElement::{get_XamlRoot, AddHandler, get_PointerPressedEve
 Microsoft::UI::Xaml::XamlRoot::get_Content
 Microsoft::UI::Xaml::RoutedEventArgs::get_OriginalSource
 Microsoft::UI::Xaml::Media::VisualTreeHelper::GetParent
+Microsoft::UI::Xaml::Media::VisualTreeHelper::{GetChild, GetChildrenCount}
 Microsoft::UI::Xaml::Automation::AutomationProperties::GetAutomationId
+Microsoft::UI::Xaml::Controls::Border::{get_Background, put_Background}
+Microsoft::UI::Xaml::Markup::XamlReader::Load

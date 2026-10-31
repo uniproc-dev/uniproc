@@ -96,6 +96,15 @@ pub struct PopupContent {
     backdrop: View,
     placed: View,
     active: Rc<Cell<bool>>,
+    material_id: &'static str,
+}
+
+pub fn menu_material_context() -> &'static windows_reactor::Context<Option<Callback<(&'static str, windows_reactor::ColorScheme)>>> {
+    thread_local! {
+        static MATERIAL: &'static windows_reactor::Context<Option<Callback<(&'static str, windows_reactor::ColorScheme)>>> =
+            Box::leak(Box::new(windows_reactor::Context::new(None)));
+    }
+    MATERIAL.with(|context| *context)
 }
 
 #[derive(guinea::Mark, Clone, Copy)]
@@ -121,14 +130,13 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
     });
     let items: Vec<View> = lines.into_iter().map(|line| line_view(line, &on_command, palette)).collect();
 
+    let material_id = card.name();
     let card = Border::new()
         .mark(card)
         .grid_row(1)
         .grid_column(1)
         .width(Menu::Width)
         .background(palette.menu_fill)
-        .border_brush(palette.menu_stroke)
-        .border_thickness(Thickness::uniform(space::Hairline))
         .corner_radius(radius::Overlay)
         .padding(Thickness::uniform(space::Compact))
         .content(StackPanel::new().children(items));
@@ -163,7 +171,7 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
             on_dismiss.call(());
         }));
 
-    PopupContent { backdrop: backdrop.into(), placed: placed.into(), active }
+    PopupContent { backdrop: backdrop.into(), placed: placed.into(), active, material_id }
 }
 
 pub fn popup_layer(menu: Option<PopupContent>) -> View {
@@ -224,8 +232,15 @@ impl Component for AnimatedPopup {
         }
     }
 
-    fn view(&self, input: &Self::Input, _: &mut ViewContext<Self>) -> View {
+    fn view(&self, input: &Self::Input, cx: &mut ViewContext<Self>) -> View {
         let Some(menu) = &self.held else { return Grid::new().into() };
+        let material = cx.use_context(menu_material_context());
+        let scheme = cx.use_context(crate::theme::scheme_context());
+        let id = menu.material_id;
+        cx.use_effect("menu-material", (id, self.visible, scheme), move || {
+            if let Some(material) = material { material.call((id, scheme)); }
+            None
+        });
         let mut layers = Vec::new();
         if let Some(menu) = input { layers.push(menu.backdrop.clone()); }
         let surface = Border::new()
