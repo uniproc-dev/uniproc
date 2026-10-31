@@ -535,13 +535,9 @@ fn plain_row(row: &ProcessRow, depth: u8) -> DisplayRow {
 }
 
 fn process_row(row: &ProcessRow, depth: u8, expanded: &ViewState<'_>, section: &Section) -> DisplayRow {
-    let only_window = depth > 1 && row.windows.as_ref().is_some_and(|windows| windows.len() == 1)
-        && row.services.as_ref().is_none_or(|services| services.is_empty())
-        && !section.consoles.contains_key(&row.pid)
-        && !section.hosts_environments(row.pid);
-    let details = !only_window && (children_of(row).next().is_some()
+    let details = children_of(row).next().is_some()
         || section.consoles.contains_key(&row.pid)
-        || section.hosts_environments(row.pid));
+        || section.hosts_environments(row.pid);
     DisplayRow {
         exited: expanded.exited.contains(&row.pid),
         details,
@@ -1959,7 +1955,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn a_single_window_in_a_group_is_represented_by_its_process() {
+    fn a_single_window_in_a_group_remains_a_child() {
         let mut app = row(7, "app.exe");
         app.windows = main_window();
         let sections = one_section(vec![group(app, vec![row(8, "app.exe")])]);
@@ -1969,10 +1965,10 @@ pub(crate) mod tests {
             collapsed_sections: &HashSet::new(),
             exited: &HashSet::new(),
         });
-        assert!(children(&out).is_empty());
+        assert_eq!(children(&out), [(3, 7, "Main window")]);
         let process = out.iter().find(|row| row.row.pid == 7 && !row.has_children).unwrap();
-        assert!(!process.details);
-        assert!(!process.details_expanded);
+        assert!(process.details);
+        assert!(process.details_expanded);
     }
 
     #[test]

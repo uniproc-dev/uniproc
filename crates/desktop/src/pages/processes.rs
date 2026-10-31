@@ -1692,8 +1692,11 @@ mod tests {
         open(&mut page, "notepad.exe (2)");
         let process = page.item_where(|item| item.find(ProcessesMark::WindowKind).is_some()).tree();
         assert!(process.find(ProcessesMark::WindowKind).is_some());
-        assert!(process.find(ProcessesMark::Chevron).is_none());
+        assert!(process.find(ProcessesMark::Chevron).is_some());
         assert!(!labels(&mut page).contains(&"Untitled - Notepad".to_string()));
+        page.item_where(|item| item.find(ProcessesMark::WindowKind).is_some()).click(ProcessesMark::Chevron);
+        page.settle();
+        assert!(labels(&mut page).contains(&"Untitled - Notepad".to_string()));
     }
 
     #[guinea::test(iterations = 4)]
