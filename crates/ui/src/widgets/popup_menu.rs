@@ -1,8 +1,10 @@
+use std::{cell::Cell, rc::Rc, time::Duration};
 use guinea::winui::MarkExt;
 use guinea::Mark;
 use windows_reactor::{
     Border, Button, ButtonStyle, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment, Orientation,
     PointerEventInfo, StackPanel, Thickness, VerticalAlignment, View,
+    Component, ComponentContext, ComponentTimer, ViewContext, component,
 };
 
 use crate::theme::{radius, space, Palette};
@@ -89,7 +91,19 @@ fn line_view<M: Mark, C: Clone + 'static>(line: MenuLine<M, C>, on_command: &Cal
     }
 }
 
-pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> View {
+#[derive(Clone, PartialEq)]
+pub struct PopupContent {
+    backdrop: View,
+    placed: View,
+    active: Rc<Cell<bool>>,
+}
+
+#[derive(guinea::Mark, Clone, Copy)]
+pub enum PopupMark {
+    Closing,
+}
+
+pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupContent {
     let PopupMenu {
         x,
         y,
@@ -100,6 +114,11 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> View {
         on_command,
         on_dismiss,
     } = menu;
+    let active = Rc::new(Cell::new(true));
+    let accepting = active.clone();
+    let on_command = Callback::new(move |command| {
+        if accepting.get() { on_command.call(command); }
+    });
     let items: Vec<View> = lines.into_iter().map(|line| line_view(line, &on_command, palette)).collect();
 
     let card = Border::new()
@@ -144,5 +163,79 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> View {
             on_dismiss.call(());
         }));
 
-    Grid::new().children((backdrop, placed)).into()
+    PopupContent { backdrop: backdrop.into(), placed: placed.into(), active }
+}
+
+pub fn popup_layer(menu: Option<PopupContent>) -> View {
+    component::<AnimatedPopup>("popup-menu-animation", menu).into()
+}
+
+struct AnimatedPopup {
+    held: Option<PopupContent>,
+    visible: bool,
+    timer: Option<ComponentTimer>,
+    epoch: u64,
+}
+
+enum PopupMessage {
+    Reveal(u64),
+    Remove(u64),
+}
+
+impl Component for AnimatedPopup {
+    type Input = Option<PopupContent>;
+    type Message = PopupMessage;
+
+    fn create(input: &Self::Input, cx: &ComponentContext<Self>) -> Self {
+        Self {
+            held: input.clone(),
+            visible: false,
+            timer: input.is_some().then(|| cx.set_timeout(Duration::from_millis(16), PopupMessage::Reveal(0))),
+            epoch: 0,
+        }
+    }
+
+    fn input_changed(&mut self, input: &Self::Input, cx: &ComponentContext<Self>) {
+        if let Some(menu) = input {
+            self.held = Some(menu.clone());
+            if !self.visible {
+                self.epoch += 1;
+                self.timer = Some(cx.set_timeout(Duration::from_millis(16), PopupMessage::Reveal(self.epoch)));
+            }
+        } else if let Some(menu) = &self.held {
+            menu.active.set(false);
+            self.visible = false;
+            self.epoch += 1;
+            self.timer = Some(cx.set_timeout(Duration::from_millis(150), PopupMessage::Remove(self.epoch)));
+        }
+    }
+
+    fn update(&mut self, message: PopupMessage, _: &ComponentContext<Self>) {
+        match message {
+            PopupMessage::Reveal(epoch) if epoch == self.epoch => {
+                self.visible = true;
+                self.timer = None;
+            }
+            PopupMessage::Remove(epoch) if epoch == self.epoch => {
+                self.held = None;
+                self.timer = None;
+            }
+            _ => {}
+        }
+    }
+
+    fn view(&self, input: &Self::Input, _: &mut ViewContext<Self>) -> View {
+        let Some(menu) = &self.held else { return Grid::new().into() };
+        let mut layers = Vec::new();
+        if let Some(menu) = input { layers.push(menu.backdrop.clone()); }
+        let surface = Border::new()
+            .opacity(if self.visible { 1.0 } else { 0.0 })
+            .translation(0.0, if self.visible { 0.0 } else { -6.0 })
+            .opacity_transition(Duration::from_millis(120))
+            .translation_transition(Duration::from_millis(140))
+            .content(menu.placed.clone());
+        let surface = if input.is_none() { surface.mark(PopupMark::Closing) } else { surface };
+        layers.push(surface.into());
+        Grid::new().children(layers).into()
+    }
 }

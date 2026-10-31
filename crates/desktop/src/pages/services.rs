@@ -183,14 +183,19 @@ mod tests {
         page.within(ServicesMark::Menu).click(ServiceColumn::ImagePath).settle();
         page.settle();
         assert!(settings.columns().get(ServiceColumn::ImagePath.id()).unwrap().visible);
-        assert!(page.find(ServicesMark::Menu).is_none());
+        assert!(page.find(ServicesMark::Menu).is_none() || page.find(ui::widgets::popup_menu::PopupMark::Closing).is_some());
+        if page.find(ServicesMark::Menu).is_some() {
+            page.within(ServicesMark::Menu).click(ServiceColumn::ImagePath).settle();
+            page.settle();
+        }
+        assert!(settings.columns().get(ServiceColumn::ImagePath.id()).unwrap().visible);
         assert!(page.find(ServiceColumn::ImagePath).is_some());
         page.send(ServicesMsg::ColumnMenu);
         page.send(ServicesMsg::MenuAnchor { x: 80.0, y: 10.0 });
         page.settle();
         h.publish(app_contracts::features::window::PressedAway).settle();
         page.settle();
-        assert!(page.find(ServicesMark::Menu).is_none());
+        assert!(page.find(ServicesMark::Menu).is_none() || page.find(ui::widgets::popup_menu::PopupMark::Closing).is_some());
     }
 
     #[guinea::test(iterations = 4)]

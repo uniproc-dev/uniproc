@@ -930,7 +930,7 @@ mod tests {
     }
 
     fn menu_open(page: &Mounted<'_, Processes>) -> bool {
-        page.find(ProcessesMark::Menu).is_some()
+        page.find(ProcessesMark::Menu).is_some() && page.find(ui::widgets::popup_menu::PopupMark::Closing).is_none()
     }
 
     #[guinea::test(iterations = 4)]

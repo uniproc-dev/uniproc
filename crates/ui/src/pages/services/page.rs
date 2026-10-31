@@ -193,16 +193,17 @@ impl ServicesPage {
                         pressed.call(ServicesMsg::MenuAnchor { x: pointer.x, y: pointer.y });
                     } else { pressed.call(ServicesMsg::MenuDismiss); }
                 })).content(table).into()];
-                if let Some(anchor) = self.menu {
+                let menu = self.menu.map(|anchor| {
                     let selected = forward.clone();
                     let dismiss = forward.clone();
-                    layers.push(context_menu(anchor, &self.layout, l10n, palette,
+                    context_menu(anchor, &self.layout, l10n, palette,
                         Callback::new(move |column| {
                             if let Some(column) = column { selected.call(ServicesMsg::ToggleColumn(column)); }
                             else { open_settings.call(()); }
                             selected.call(ServicesMsg::MenuDismiss);
-                        }), Callback::new(move |()| dismiss.call(ServicesMsg::MenuDismiss))));
-                }
+                        }), Callback::new(move |()| dismiss.call(ServicesMsg::MenuDismiss)))
+                });
+                layers.push(crate::widgets::popup_menu::popup_layer(menu));
                 Grid::new().mark(SelectionMark::Keeper).children(layers).into()
             }
             Load::Failed(err) => text(l10n.services_failed(err.to_string())).into(),

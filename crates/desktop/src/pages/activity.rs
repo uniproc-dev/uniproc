@@ -375,7 +375,7 @@ mod tests {
     }
 
     fn menu_open(page: &Mounted<'_, Activity>) -> bool {
-        page.find(ActivityMark::RowMenu).is_some()
+        page.find(ActivityMark::RowMenu).is_some() && page.find(ui::widgets::popup_menu::PopupMark::Closing).is_none()
     }
 
     fn keeps(node: &Node, mark: ActivityMark) -> bool {

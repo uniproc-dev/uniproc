@@ -30,7 +30,7 @@ use crate::theme::{size, space, Palette};
 use crate::widgets::button::command_button;
 use crate::widgets::nothing::nothing;
 use crate::widgets::page::{loading, page_frame, page_title, status_text};
-use crate::widgets::popup_menu::{popup_menu, PopupMenu};
+use crate::widgets::popup_menu::{popup_menu, PopupMenu, PopupContent, popup_layer};
 use crate::widgets::selection::{Pinned, SelectionMark};
 use crate::widgets::separator;
 use crate::widgets::text::{caption, text};
@@ -149,7 +149,7 @@ impl ActivityPage {
         l10n: &L10n,
         palette: Palette,
         forward: &Callback<ActivityPageMsg>,
-    ) -> Option<View> {
+    ) -> Option<PopupContent> {
         let menu = self.menu.as_ref()?;
         let row = rows.iter().find(|row| row.key() == menu.row)?;
         let lines = pick_lines(row.picks(), groups, l10n, palette);
@@ -356,7 +356,7 @@ impl ActivityPage {
                 })
                 .content(scroller)
                 .into()];
-            layers.extend(menu);
+            layers.push(popup_layer(menu));
             Grid::new().mark(SelectionMark::Keeper).children(layers).into()
         };
 

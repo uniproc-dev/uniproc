@@ -6,13 +6,13 @@ use app_contracts::features::processes::{
     WindowCommand,
 };
 use guicons::icon;
-use windows_reactor::{Border, Callback, View};
+use windows_reactor::{Border, Callback};
 
 use super::super::marks::ProcessesMark;
 use super::columns::column_label;
 use crate::l10n::L10n;
 use crate::theme::{size, Palette};
-use crate::widgets::popup_menu::{popup_menu, MenuLine, PopupMenu};
+use crate::widgets::popup_menu::{popup_menu, MenuLine, PopupMenu, PopupContent};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum MenuTarget {
@@ -332,7 +332,7 @@ pub(crate) struct MenuInputs<'a> {
     pub(crate) on_dismiss: Callback<()>,
 }
 
-pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> View {
+pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
     let MenuInputs {
         l10n,
         palette,

@@ -1,14 +1,14 @@
 use app_contracts::features::services::ServiceColumn;
 use guicons::icon;
 use guinea::Mark;
-use windows_reactor::{Border, Callback, View};
+use windows_reactor::{Border, Callback};
 
 use super::column_layout::ColumnLayout;
 use super::columns::column_label;
 use crate::l10n::L10n;
 use crate::pages::services::ServicesMark;
 use crate::theme::{size, Palette};
-use crate::widgets::popup_menu::{popup_menu, MenuLine, PopupMenu};
+use crate::widgets::popup_menu::{popup_menu, MenuLine, PopupMenu, PopupContent};
 
 struct MenuMark(&'static str);
 
@@ -19,7 +19,7 @@ impl Mark for MenuMark {
 pub(crate) fn context_menu(
     (x, y): (f64, f64), layout: &ColumnLayout, l10n: &L10n, palette: Palette,
     on_command: Callback<Option<ServiceColumn>>, on_dismiss: Callback<()>,
-) -> View {
+) -> PopupContent {
     let mut lines: Vec<_> = layout.placed().into_iter().map(|column| {
         let image = if layout.config(column).visible {
             icon!(checkmark).size(size::Icon).build_element()

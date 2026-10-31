@@ -738,7 +738,7 @@ impl ProcessesPage {
             .build();
 
         let mut layers: Vec<View> = vec![Border::new().on_pointer_pressed(on_pointer_pressed).content(table).into()];
-        layers.extend(menu);
+        layers.push(crate::widgets::popup_menu::popup_layer(menu));
         Grid::new().mark(SelectionMark::Keeper).children(layers).into()
     }
 }
