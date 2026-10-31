@@ -479,13 +479,13 @@ fn name_header(label: String, flat_label: String, place: &Place, group_by_type: 
             .vertical_alignment(VerticalAlignment::Bottom)
             .margin(Thickness::new(0.0, 0.0, space::Cell, 0.0))
             .children((
-                group_by_type_toggle(group_by_type),
                 Button::new()
                     .mark(ProcessesMark::FlatView)
                     .style(ButtonStyle::Subtle)
                     .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)))
                     .content(icon!(flat_list).size(size::Icon).build_element())
                     .tooltip(flat_label),
+                group_by_type_toggle(group_by_type),
             )).into(),
     ]))
 }

@@ -202,10 +202,10 @@ iconify = "carbon:gears"
 iconify = "fluent:tab-group-24-filled"
 
 [group-list-filled]
-iconify = "fluent:tab-group-24-filled"
+file = "group-list-16-filled.svg"
 
 [group-list-regular]
-iconify = "fluent:tab-group-24-regular"
+file = "group-list-16-regular.svg"
 
 [flat-list]
 file = "flat-list.svg"
