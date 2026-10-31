@@ -28,7 +28,11 @@ pub struct OperationsProps {
     pub operations: Rc<[ServiceOperation]>,
 }
 
-pub fn operations(props: &OperationsProps, visible: bool) -> View {
+pub fn operations_height(count: usize) -> f64 {
+    if count == 0 { 0.0 } else { Panel::Row * count.min(3) as f64 + 2.0 * space::Compact + space::Control }
+}
+
+pub fn operations(props: &OperationsProps, visible: bool, height: f64) -> View {
     let rows: Vec<KeyedView> = props.operations.iter().map(|op| {
         keyed(op.name.to_string(), operation_row(op))
     }).collect();
@@ -44,6 +48,7 @@ pub fn operations(props: &OperationsProps, visible: bool) -> View {
         .content(StackPanel::new().keyed_children(rows));
     Border::new()
         .mark(SelectionMark::Keeper)
+        .height(height)
         .content(
             card()
                 .mark(ServicesMark::Operations)

@@ -1,18 +1,27 @@
 use std::time::Duration;
 
-use ui::pages::services::{OperationsProps, operations};
+use ui::pages::services::{OperationsProps, operations, operations_height};
 use windows_reactor::{Component, ComponentContext, ComponentTimer, Grid, View, ViewContext};
 
 pub(super) struct ServiceOperations {
     shown: OperationsProps,
-    mounted: bool,
-    visible: bool,
+    height: f64,
+    from: f64,
+    target: f64,
+    frame: u32,
     timer: Option<ComponentTimer>,
 }
 
+struct Motion;
+
+#[expect(non_upper_case_globals)]
+impl Motion {
+    const Frames: u32 = 12;
+    const Frame: Duration = Duration::from_nanos(16_666_667);
+}
+
 pub(super) enum Message {
-    Reveal,
-    Remove,
+    Frame,
 }
 
 impl Component for ServiceOperations {
@@ -20,49 +29,43 @@ impl Component for ServiceOperations {
     type Message = Message;
 
     fn create(input: &OperationsProps, cx: &ComponentContext<Self>) -> Self {
-        let mounted = !input.operations.is_empty();
+        let target = operations_height(input.operations.len());
         Self {
             shown: input.clone(),
-            mounted,
-            visible: false,
-            timer: mounted.then(|| cx.set_timeout(Duration::from_millis(32), Message::Reveal)),
+            height: 0.0,
+            from: 0.0,
+            target,
+            frame: 0,
+            timer: (target > 0.0).then(|| cx.set_timeout(Motion::Frame, Message::Frame)),
         }
     }
 
     fn input_changed(&mut self, input: &OperationsProps, cx: &ComponentContext<Self>) {
-        if input.operations.is_empty() {
-            if self.visible {
-                self.visible = false;
-                self.timer = Some(cx.set_timeout(Duration::from_millis(220), Message::Remove));
-            } else if self.mounted && !self.shown.operations.is_empty() && self.timer.is_some() {
-                self.timer = Some(cx.set_timeout(Duration::from_millis(220), Message::Remove));
-            }
-        } else {
+        if !input.operations.is_empty() {
             self.shown = input.clone();
-            if !self.visible {
-                self.mounted = true;
-                self.timer = Some(cx.set_timeout(Duration::from_millis(32), Message::Reveal));
-            }
+        }
+        let target = operations_height(input.operations.len());
+        if self.target != target {
+            self.from = self.height;
+            self.target = target;
+            self.frame = 0;
+            self.timer = Some(cx.set_timeout(Motion::Frame, Message::Frame));
         }
     }
 
-    fn update(&mut self, message: Message, _: &ComponentContext<Self>) {
-        match message {
-            Message::Reveal => {
-                self.visible = true;
-                self.timer = None;
-            }
-            Message::Remove => {
-                self.mounted = false;
-                self.timer = None;
-            }
-        }
+    fn update(&mut self, Message::Frame: Message, cx: &ComponentContext<Self>) {
+        self.frame += 1;
+        let progress = (self.frame as f64 / Motion::Frames as f64).min(1.0);
+        let eased = progress * progress * (3.0 - 2.0 * progress);
+        self.height = self.from + (self.target - self.from) * eased;
+        self.timer = (self.frame < Motion::Frames)
+            .then(|| cx.set_timeout(Motion::Frame, Message::Frame));
     }
 
     fn view(&self, _: &OperationsProps, _: &mut ViewContext<Self>) -> View {
-        if !self.mounted {
+        if self.height == 0.0 && self.target == 0.0 {
             return Grid::new().into();
         }
-        operations(&self.shown, self.visible)
+        operations(&self.shown, self.target > 0.0, self.height)
     }
 }
