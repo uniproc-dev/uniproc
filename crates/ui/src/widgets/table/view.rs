@@ -202,6 +202,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let on_deselect = selection.as_ref().map(|(_, on_select)| on_select.clone());
 
         let lines = ItemsRepeater::new()
+            .margin(look.rows_margin())
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .virtual_source(rows_source(rows, columns, laid, selection, span, look));
 

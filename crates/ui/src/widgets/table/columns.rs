@@ -87,6 +87,10 @@ impl Default for Look {
 }
 
 impl Look {
+    pub fn rows_margin(self) -> windows_reactor::Thickness {
+        windows_reactor::Thickness::new(0.0, (self.inset.0 - self.inset.1).max(0.0), 0.0, 0.0)
+    }
+
     pub fn standard(palette: crate::theme::Palette) -> Self {
         use crate::theme::{radius, size, space};
         Self {

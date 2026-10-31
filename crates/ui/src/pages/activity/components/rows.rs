@@ -94,7 +94,9 @@ pub fn rows(list: Rows) -> View {
                 .margin(Thickness::uniform(space::Cell)),
         ));
     }
-    StackPanel::new().mark(ActivityMark::Rows).keyed_children(children).into()
+    StackPanel::new().mark(ActivityMark::Rows)
+        .margin(crate::widgets::table::Look::standard(list.palette).rows_margin())
+        .keyed_children(children).into()
 }
 
 fn centered(content: impl Into<String>) -> View {
