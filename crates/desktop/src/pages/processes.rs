@@ -1697,14 +1697,14 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
-    fn a_window_uses_the_same_indent_as_its_process(h: &mut Harness) {
+    fn a_window_keeps_its_child_indent(h: &mut Harness) {
         start(h);
         let h = &*h;
         let mut page = mount(h);
         open(&mut page, "notepad.exe");
         h.publish(PressedAway).settle();
         page.settle();
-        assert_eq!(name_inset(&mut page, "notepad.exe"), name_inset(&mut page, "Untitled - Notepad"));
+        assert_ne!(name_inset(&mut page, "notepad.exe"), name_inset(&mut page, "Untitled - Notepad"));
     }
 
     #[guinea::test(iterations = 4)]

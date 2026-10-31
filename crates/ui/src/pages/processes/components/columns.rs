@@ -74,7 +74,10 @@ fn fallback_process_icon() -> View {
 
 fn window_kind() -> View {
     Border::new().mark(ProcessesMark::WindowKind)
-        .content(icon!(window).size(Chevron::Size + 2.0).build_element()).into()
+        .width(Chevron::Size + 2.0).height(Chevron::Size + 2.0)
+        .horizontal_alignment(HorizontalAlignment::Center)
+        .vertical_alignment(VerticalAlignment::Center)
+        .content(icon!(window_kind).size(Chevron::Size + 2.0).build_element()).into()
 }
 
 fn chevron_slot(content: Option<View>, on_press: Option<Callback<()>>, height: f64) -> View {
@@ -368,7 +371,7 @@ fn window_name_cell(cell: &NameCell<'_>, d: &DisplayRow, window: &ProcessWindow)
         window.title.to_string()
     };
     let line = name_line(NameLine {
-        indent: indent(d.depth.saturating_sub(1)),
+        indent: indent(d.depth),
         chevron: chevron_slot(Some(window_kind()), None, d.height()),
         icon: Some(window_icon(&cell.actions.icons, window, &d.row)),
         label: table_cell::cell_text(title)

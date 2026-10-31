@@ -314,6 +314,9 @@ iconify = "fluent:dismiss-circle-24-regular"
 [window]
 iconify = "fluent:window-24-regular"
 
+[window-kind]
+file = "window-kind.svg"
+
 [activity]
 iconify = "fluent-color:history-24"
 paint = "none"
