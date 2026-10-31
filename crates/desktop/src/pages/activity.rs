@@ -37,6 +37,11 @@ impl Page for Activity {
                 away.call(ActivityPageMsg::MenuDismiss);
             })
         });
+        let inactive = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::activity::menu_closes_on_deactivation", (), move || {
+            bus.subscribe_fn(move |_: app_contracts::features::window::Deactivated| inactive.call(ActivityPageMsg::MenuDismiss))
+        });
         let nav = cx.navigate::<ActivityRoute>();
         let manage = Callback::new(move |()| { let _ = nav.to(ActivityRoute::Groups); });
         self.0.view(&state, &dispatch, &l10n, palette, forward, manage)
@@ -440,6 +445,10 @@ mod tests {
         h.publish(PressedAway).settle();
         page.settle();
         assert!(!menu_open(&page), "a press elsewhere in the window closes it: {:#?}", page.tree());
+        right_click(&mut page);
+        h.publish(app_contracts::features::window::Deactivated).settle();
+        page.settle();
+        assert!(!menu_open(&page), "window deactivation closes the menu");
     }
 
     #[guinea::test(iterations = 4)]

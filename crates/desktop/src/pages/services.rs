@@ -39,6 +39,11 @@ impl Page for Services {
         cx.use_effect_guard("uniproc::services::menu_closes_on_press_away", (), move || {
             bus.subscribe_fn(move |_: app_contracts::features::window::PressedAway| away.call(ServicesMsg::MenuDismiss))
         });
+        let inactive = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::services::menu_closes_on_deactivation", (), move || {
+            bus.subscribe_fn(move |_: app_contracts::features::window::Deactivated| inactive.call(ServicesMsg::MenuDismiss))
+        });
         let nav = cx.navigate::<ServicesRoute>();
         let settings = windows_reactor::Callback::new(move |()| { let _ = nav.to(ServicesRoute::Settings); });
         let operations = windows_reactor::component::<super::service_operations::ServiceOperations>("services-operations", ui::pages::services::OperationsProps {
@@ -194,6 +199,12 @@ mod tests {
         page.send(ServicesMsg::MenuAnchor { x: 80.0, y: 10.0 });
         page.settle();
         h.publish(app_contracts::features::window::PressedAway).settle();
+        page.settle();
+        assert!(page.find(ServicesMark::Menu).is_none() || page.find(ui::widgets::popup_menu::PopupMark::Closing).is_some());
+        page.send(ServicesMsg::ColumnMenu);
+        page.send(ServicesMsg::MenuAnchor { x: 80.0, y: 10.0 });
+        page.settle();
+        h.publish(app_contracts::features::window::Deactivated).settle();
         page.settle();
         assert!(page.find(ServicesMark::Menu).is_none() || page.find(ui::widgets::popup_menu::PopupMark::Closing).is_some());
     }

@@ -2,7 +2,7 @@ use std::{cell::Cell, rc::Rc, time::Duration};
 use guinea::winui::MarkExt;
 use guinea::Mark;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment, Orientation,
+    Border, Button, ButtonStyle, Callback, Color, Grid, GridLength, HorizontalAlignment, Orientation,
     PointerEventInfo, StackPanel, Thickness, VerticalAlignment, View,
     Component, ComponentContext, ComponentTimer, ViewContext, component,
 };
@@ -16,7 +16,6 @@ struct Menu;
 #[expect(non_upper_case_globals)]
 impl Menu {
     const Width: f64 = 248.0;
-    const ShadowDrop: f64 = 2.0;
 }
 
 pub struct MenuEntry<M, C> {
@@ -97,11 +96,14 @@ pub struct PopupContent {
     placed: View,
     active: Rc<Cell<bool>>,
     material_id: &'static str,
+    receiver_id: &'static str,
 }
 
-pub fn menu_material_context() -> &'static windows_reactor::Context<Option<Callback<(&'static str, windows_reactor::ColorScheme)>>> {
+pub type MenuMaterialBridge = fn((&'static str, &'static str, windows_reactor::ColorScheme, bool, bool)) -> Option<Box<dyn FnOnce()>>;
+
+pub fn menu_material_context() -> &'static windows_reactor::Context<Option<MenuMaterialBridge>> {
     thread_local! {
-        static MATERIAL: &'static windows_reactor::Context<Option<Callback<(&'static str, windows_reactor::ColorScheme)>>> =
+        static MATERIAL: &'static windows_reactor::Context<Option<MenuMaterialBridge>> =
             Box::leak(Box::new(windows_reactor::Context::new(None)));
     }
     MATERIAL.with(|context| *context)
@@ -110,6 +112,7 @@ pub fn menu_material_context() -> &'static windows_reactor::Context<Option<Callb
 #[derive(guinea::Mark, Clone, Copy)]
 pub enum PopupMark {
     Closing,
+    Surface,
 }
 
 pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupContent {
@@ -141,18 +144,6 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
         .padding(Thickness::uniform(space::Compact))
         .content(StackPanel::new().children(items));
 
-    let shadow = Border::new()
-        .grid_row(1)
-        .grid_column(1)
-        .background(palette.menu_shadow)
-        .corner_radius(CornerRadius::uniform(radius::Overlay + space::Hairline))
-        .margin(Thickness::new(
-            -space::Hairline,
-            Menu::ShadowDrop,
-            -space::Hairline,
-            -Menu::ShadowDrop,
-        ));
-
     let placed = Grid::new()
         .horizontal_alignment(HorizontalAlignment::Left)
         .vertical_alignment(VerticalAlignment::Top)
@@ -160,10 +151,10 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
         .columns([GridLength::Star(1.0), GridLength::Auto])
         .children((
             Border::new().grid_row(0).grid_column(0).width(x).height(y),
-            shadow,
             card,
         ));
 
+    let receiver_id = backdrop.name();
     let backdrop = Border::new()
         .mark(backdrop)
         .background(Color::transparent())
@@ -171,7 +162,7 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
             on_dismiss.call(());
         }));
 
-    PopupContent { backdrop: backdrop.into(), placed: placed.into(), active, material_id }
+    PopupContent { backdrop: backdrop.into(), placed: placed.into(), active, material_id, receiver_id }
 }
 
 pub fn popup_layer(menu: Option<PopupContent>) -> View {
@@ -237,19 +228,21 @@ impl Component for AnimatedPopup {
         let material = cx.use_context(menu_material_context());
         let scheme = cx.use_context(crate::theme::scheme_context());
         let id = menu.material_id;
-        cx.use_effect("menu-material", (id, self.visible, scheme), move || {
-            if let Some(material) = material { material.call((id, scheme)); }
-            None
+        let receiver = menu.receiver_id;
+        let visible = self.visible;
+        let closing = input.is_none();
+        cx.use_effect("menu-material", (id, visible, closing, scheme), move || {
+            material.and_then(|material| material((id, receiver, scheme, visible, closing)))
         });
         let mut layers = Vec::new();
         if let Some(menu) = input { layers.push(menu.backdrop.clone()); }
         let surface = Border::new()
+            .mark(PopupMark::Surface)
             .opacity(if self.visible { 1.0 } else { 0.0 })
-            .translation(0.0, if self.visible { 0.0 } else { -10.0 })
-            .opacity_transition(Duration::from_millis(60))
-            .translation_transition(Duration::from_millis(90))
             .content(menu.placed.clone());
-        let surface = if input.is_none() { surface.mark(PopupMark::Closing) } else { surface };
+        let surface = if material.is_none() { surface.opacity_transition(Duration::from_millis(83)) } else { surface };
+        let surface = Border::new().content(surface);
+        let surface = if closing { surface.mark(PopupMark::Closing) } else { surface };
         layers.push(surface.into());
         Grid::new().children(layers).into()
     }

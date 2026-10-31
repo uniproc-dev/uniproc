@@ -28,6 +28,7 @@ tracing-subscriber = { workspace = true }
 windows-collections = { workspace = true }
 windows-core = { workspace = true }
 windows-reference = { workspace = true }
+windows-numerics = { workspace = true }
 windows-reactor = { workspace = true }
 dhat = { version = "0.3", optional = true }
 

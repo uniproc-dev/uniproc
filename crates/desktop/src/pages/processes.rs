@@ -59,6 +59,11 @@ impl Page for Processes {
             }
             None
         });
+        let inactive = forward.clone();
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::processes::menu_closes_on_deactivation", (), move || {
+            bus.subscribe_fn(move |_: app_contracts::features::window::Deactivated| inactive.call(ProcessesMsg::MenuDismiss))
+        });
         let nav = cx.navigate::<ProcessesRoute>();
         let open_settings = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Settings); });
         let (settings, _) = cx.read::<SettingsState>();
@@ -1262,6 +1267,12 @@ mod tests {
 
         right_click(&mut page, "notepad.exe");
         assert!(menu_open(&page), "{:#?}", page.tree());
+        let selected = h.state::<ProcessesState>().selected;
+        h.publish(app_contracts::features::window::Deactivated).settle();
+        page.settle();
+        assert!(!menu_open(&page), "window deactivation closes the menu");
+        assert_eq!(h.state::<ProcessesState>().selected, selected);
+        right_click(&mut page, "notepad.exe");
         h.publish(PressedAway).settle();
         page.settle();
         assert!(!menu_open(&page), "{:#?}", page.tree());

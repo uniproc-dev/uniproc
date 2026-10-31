@@ -1134,6 +1134,7 @@ dependencies = [
  "uuid",
  "windows-collections",
  "windows-core",
+ "windows-numerics",
  "windows-reactor-pre",
  "windows-reactor-setup",
  "windows-reference",

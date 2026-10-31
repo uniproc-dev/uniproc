@@ -1,3 +1,7 @@
+windows_core::link!("comctl32.dll" "system" fn DefSubclassProc(hwnd : HWND, umsg : u32, wparam : WPARAM, lparam : LPARAM) -> LRESULT);
+windows_core::link!("user32.dll" "system" fn GetActiveWindow() -> HWND);
+windows_core::link!("comctl32.dll" "system" fn RemoveWindowSubclass(hwnd : HWND, pfnsubclass : SUBCLASSPROC, uidsubclass : usize) -> windows_core::BOOL);
+windows_core::link!("comctl32.dll" "system" fn SetWindowSubclass(hwnd : HWND, pfnsubclass : SUBCLASSPROC, uidsubclass : usize, dwrefdata : usize) -> windows_core::BOOL);
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AutomationProperties(windows_core::IUnknown);
@@ -321,6 +325,7 @@ impl windows_core::RuntimeName for FrameworkElement {
 }
 unsafe impl Send for FrameworkElement {}
 unsafe impl Sync for FrameworkElement {}
+pub type HWND = *mut core::ffi::c_void;
 windows_core::imp::define_interface!(
     IAutomationProperties,
     IAutomationProperties_Vtbl,
@@ -561,6 +566,128 @@ pub struct IRoutedEventArgs_Vtbl {
     ) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
+    IShadow,
+    IShadow_Vtbl,
+    0xcc12fd6a_50aa_5eb3_9a0e_b938b454c439
+);
+impl windows_core::RuntimeType for IShadow {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct IShadow_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_interface!(
+    IStoryboard,
+    IStoryboard_Vtbl,
+    0x04d41bb3_8721_519e_8e53_fb8b34920305
+);
+impl windows_core::RuntimeType for IStoryboard {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+impl IStoryboard {
+    pub fn Children(&self) -> windows_core::Result<TimelineCollection> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Children)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+    pub fn Stop(&self) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).Stop)(windows_core::Interface::as_raw(self)).ok()
+        }
+    }
+    pub fn Begin(&self) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).Begin)(windows_core::Interface::as_raw(self))
+                .ok()
+        }
+    }
+}
+#[repr(C)]
+pub struct IStoryboard_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Children: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    Seek: usize,
+    pub Stop: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
+    pub Begin: unsafe extern "system" fn(*mut core::ffi::c_void) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IStoryboardStatics,
+    IStoryboardStatics_Vtbl,
+    0xdd18519b_d4e4_597d_a0b7_655ebdd35efa
+);
+impl windows_core::RuntimeType for IStoryboardStatics {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct IStoryboardStatics_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    TargetPropertyProperty: usize,
+    GetTargetProperty: usize,
+    SetTargetProperty: usize,
+    TargetNameProperty: usize,
+    GetTargetName: usize,
+    SetTargetName: usize,
+    pub SetTarget: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    IThemeShadow,
+    IThemeShadow_Vtbl,
+    0xc264208a_d1f4_58ae_8a88_fc59148bee69
+);
+impl windows_core::RuntimeType for IThemeShadow {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+impl IThemeShadow {
+    pub fn Receivers(&self) -> windows_core::Result<UIElementWeakCollection> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Receivers)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct IThemeShadow_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Receivers: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    ITimeline,
+    ITimeline_Vtbl,
+    0xd0f9b330_cc2a_5b05_9786_2da4c6584581
+);
+impl windows_core::RuntimeType for ITimeline {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct ITimeline_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_interface!(
     IUIElement,
     IUIElement_Vtbl,
     0xc3c01020_320c_5cf6_9d24_d396bbfa4d8b
@@ -570,6 +697,25 @@ impl windows_core::RuntimeType for IUIElement {
         windows_core::imp::ConstBuffer::for_interface::<Self>();
 }
 impl IUIElement {
+    pub fn Translation(&self) -> windows_core::Result<windows_numerics::Vector3> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Translation)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+    pub fn SetTranslation(&self, value: windows_numerics::Vector3) -> windows_core::Result<()> {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetTranslation)(
+                windows_core::Interface::as_raw(self),
+                value,
+            )
+            .ok()
+        }
+    }
     pub fn XamlRoot(&self) -> windows_core::Result<XamlRoot> {
         unsafe {
             let mut result__ = core::mem::zeroed();
@@ -578,6 +724,28 @@ impl IUIElement {
                 &mut result__,
             )
             .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+    pub fn Shadow(&self) -> windows_core::Result<Shadow> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Shadow)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+    pub fn SetShadow<P0>(&self, value: P0) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<Shadow>,
+    {
+        unsafe {
+            (windows_core::Interface::vtable(self).SetShadow)(
+                windows_core::Interface::as_raw(self),
+                value.param().abi(),
+            )
+            .ok()
         }
     }
     pub fn AddHandler<P0, P1>(
@@ -687,8 +855,14 @@ pub struct IUIElement_Vtbl {
     SetTabFocusNavigation: usize,
     OpacityTransition: usize,
     SetOpacityTransition: usize,
-    Translation: usize,
-    SetTranslation: usize,
+    pub Translation: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut windows_numerics::Vector3,
+    ) -> windows_core::HRESULT,
+    pub SetTranslation: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        windows_numerics::Vector3,
+    ) -> windows_core::HRESULT,
     TranslationTransition: usize,
     SetTranslationTransition: usize,
     Rotation: usize,
@@ -712,8 +886,14 @@ pub struct IUIElement_Vtbl {
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
     SetXamlRoot: usize,
-    Shadow: usize,
-    SetShadow: usize,
+    pub Shadow: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SetShadow: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
     RasterizationScale: usize,
     SetRasterizationScale: usize,
     FocusState: usize,
@@ -949,6 +1129,8 @@ pub struct IXamlRoot_Vtbl {
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
 }
+pub type LPARAM = isize;
+pub type LRESULT = isize;
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PointerRoutedEventArgs(windows_core::IUnknown);
@@ -1031,6 +1213,176 @@ impl windows_core::RuntimeName for RoutedEventArgs {
 }
 unsafe impl Send for RoutedEventArgs {}
 unsafe impl Sync for RoutedEventArgs {}
+pub type SUBCLASSPROC = Option<
+    unsafe extern "system" fn(
+        hwnd: HWND,
+        umsg: u32,
+        wparam: WPARAM,
+        lparam: LPARAM,
+        uidsubclass: usize,
+        dwrefdata: usize,
+    ) -> LRESULT,
+>;
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Shadow(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(Shadow, windows_core::IUnknown, windows_core::IInspectable);
+windows_core::imp::required_hierarchy!(Shadow, DependencyObject);
+impl windows_core::RuntimeType for Shadow {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IShadow>();
+}
+unsafe impl windows_core::Interface for Shadow {
+    type Vtable = <IShadow as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IShadow as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for Shadow {
+    type Target = IShadow;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Shadow {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Media.Shadow";
+}
+unsafe impl Send for Shadow {}
+unsafe impl Sync for Shadow {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Storyboard(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    Storyboard,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(Storyboard, Timeline, DependencyObject);
+impl Storyboard {
+    pub fn SetTarget<P0, P1>(timeline: P0, target: P1) -> windows_core::Result<()>
+    where
+        P0: windows_core::Param<Timeline>,
+        P1: windows_core::Param<DependencyObject>,
+    {
+        Self::IStoryboardStatics(|this| unsafe {
+            (windows_core::Interface::vtable(this).SetTarget)(
+                windows_core::Interface::as_raw(this),
+                timeline.param().abi(),
+                target.param().abi(),
+            )
+            .ok()
+        })
+    }
+    fn IStoryboardStatics<R, F: FnOnce(&IStoryboardStatics) -> windows_core::Result<R>>(
+        callback: F,
+    ) -> windows_core::Result<R> {
+        static SHARED: windows_core::imp::FactoryCache<Storyboard, IStoryboardStatics> =
+            windows_core::imp::FactoryCache::new();
+        SHARED.call(callback)
+    }
+}
+impl windows_core::RuntimeType for Storyboard {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IStoryboard>();
+}
+unsafe impl windows_core::Interface for Storyboard {
+    type Vtable = <IStoryboard as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IStoryboard as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for Storyboard {
+    type Target = IStoryboard;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Storyboard {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Media.Animation.Storyboard";
+}
+unsafe impl Send for Storyboard {}
+unsafe impl Sync for Storyboard {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ThemeShadow(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    ThemeShadow,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(ThemeShadow, Shadow, DependencyObject);
+impl windows_core::RuntimeType for ThemeShadow {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IThemeShadow>();
+}
+unsafe impl windows_core::Interface for ThemeShadow {
+    type Vtable = <IThemeShadow as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IThemeShadow as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for ThemeShadow {
+    type Target = IThemeShadow;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for ThemeShadow {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Media.ThemeShadow";
+}
+unsafe impl Send for ThemeShadow {}
+unsafe impl Sync for ThemeShadow {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Timeline(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    Timeline,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(Timeline, DependencyObject);
+impl windows_core::RuntimeType for Timeline {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ITimeline>();
+}
+unsafe impl windows_core::Interface for Timeline {
+    type Vtable = <ITimeline as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ITimeline as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for Timeline {
+    type Target = ITimeline;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Timeline {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Media.Animation.Timeline";
+}
+unsafe impl Send for Timeline {}
+unsafe impl Sync for Timeline {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TimelineCollection(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    TimelineCollection,
+    windows_core::IUnknown,
+    windows_core::IInspectable,
+    windows_collections::IVector<Timeline>
+);
+impl windows_core::RuntimeType for TimelineCollection {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, windows_collections::IVector<Timeline>>();
+}
+unsafe impl windows_core::Interface for TimelineCollection {
+    type Vtable = <windows_collections::IVector<Timeline> as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID =
+        <windows_collections::IVector<Timeline> as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for TimelineCollection {
+    type Target = windows_collections::IVector<Timeline>;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for TimelineCollection {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Media.Animation.TimelineCollection";
+}
+unsafe impl Send for TimelineCollection {}
+unsafe impl Sync for TimelineCollection {}
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UIElement(windows_core::IUnknown);
@@ -1078,6 +1430,36 @@ impl windows_core::RuntimeName for UIElement {
 }
 unsafe impl Send for UIElement {}
 unsafe impl Sync for UIElement {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct UIElementWeakCollection(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    UIElementWeakCollection,
+    windows_core::IUnknown,
+    windows_core::IInspectable,
+    windows_collections::IVector<UIElement>
+);
+impl windows_core::RuntimeType for UIElementWeakCollection {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, windows_collections::IVector<UIElement>>(
+        );
+}
+unsafe impl windows_core::Interface for UIElementWeakCollection {
+    type Vtable = <windows_collections::IVector<UIElement> as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID =
+        <windows_collections::IVector<UIElement> as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for UIElementWeakCollection {
+    type Target = windows_collections::IVector<UIElement>;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for UIElementWeakCollection {
+    const NAME: &'static str = "Microsoft.UI.Xaml.UIElementWeakCollection";
+}
+unsafe impl Send for UIElementWeakCollection {}
+unsafe impl Sync for UIElementWeakCollection {}
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct VisualTreeHelper(windows_core::IUnknown);
@@ -1160,6 +1542,9 @@ impl windows_core::RuntimeName for VisualTreeHelper {
 }
 unsafe impl Send for VisualTreeHelper {}
 unsafe impl Sync for VisualTreeHelper {}
+pub const WA_INACTIVE: i32 = 0;
+pub const WM_ACTIVATE: i32 = 6;
+pub type WPARAM = usize;
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct XamlReader(windows_core::IUnknown);

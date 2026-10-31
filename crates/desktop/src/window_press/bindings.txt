@@ -9,3 +9,7 @@ Microsoft::UI::Xaml::Media::VisualTreeHelper::{GetChild, GetChildrenCount}
 Microsoft::UI::Xaml::Automation::AutomationProperties::GetAutomationId
 Microsoft::UI::Xaml::Controls::Border::{get_Background, put_Background}
 Microsoft::UI::Xaml::Markup::XamlReader::Load
+Microsoft::UI::Xaml::Media::ThemeShadow::get_Receivers
+Microsoft::UI::Xaml::UIElement::{get_Shadow, put_Shadow, get_Translation, put_Translation}
+Windows::Win32::{GetActiveWindow, SetWindowSubclass, RemoveWindowSubclass, DefSubclassProc, WM_ACTIVATE, WA_INACTIVE}
+Microsoft::UI::Xaml::Media::Animation::Storyboard::{get_Children, Begin, Stop, SetTarget}

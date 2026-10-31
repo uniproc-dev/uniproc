@@ -61,6 +61,10 @@ impl Layout for MainWindow {
         cx.use_effect_guard("uniproc::window_press", (), move || {
             crate::window_press::install(move || bus.publish(app_contracts::features::window::PressedAway))
         });
+        let bus = cx.bus();
+        cx.use_effect_guard("uniproc::window_deactivation", (), move || {
+            crate::window_press::install_deactivation(move || bus.publish(app_contracts::features::window::Deactivated))
+        });
         let on_scheme = cx.on(|scheme: ColorScheme| scheme);
         cx.on_color_scheme(on_scheme);
         let (settings, _) = cx.read::<SettingsState>();
@@ -83,7 +87,7 @@ impl Layout for MainWindow {
         let shell = cx.mount::<crate::layouts::Shell>(&());
         let shell = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),
-            Some(windows_reactor::Callback::new(crate::window_press::apply_menu_acrylic)),
+            Some(crate::window_press::apply_menu_acrylic as ui::widgets::popup_menu::MenuMaterialBridge),
             shell,
         );
         windows_reactor::provide(ui::theme::scheme_context(), self.scheme, shell)

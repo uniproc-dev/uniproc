@@ -42,6 +42,7 @@ windows-canvas = { package = "windows-canvas-pre", version = "0.107", features =
 windows-collections = "0.100"
 windows-core = "0.100"
 windows-reference = "0.100"
+windows-numerics = "0.100"
 
 # --- RPC & protocol ---
 ogurpchik = { git = "https://github.com/uniproc-dev/oguRPChik", tag = "v0.7.2" }
