@@ -1678,6 +1678,36 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
+    fn a_single_window_marks_only_a_process_inside_a_group(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let process = page.item_where(|item| label(item) == "notepad.exe").tree();
+        assert!(process.find(ProcessesMark::WindowKind).is_none());
+        assert!(process.find(ProcessesMark::Chevron).is_some());
+        let mut rows = machine();
+        rows.push(WindowsProcessStats { pid: NOTEPAD + 1, name: "notepad.exe".into(), ..Default::default() });
+        report(h, rows);
+        page.settle();
+        open(&mut page, "notepad.exe (2)");
+        let process = page.item_where(|item| item.find(ProcessesMark::WindowKind).is_some()).tree();
+        assert!(process.find(ProcessesMark::WindowKind).is_some());
+        assert!(process.find(ProcessesMark::Chevron).is_none());
+        assert!(!labels(&mut page).contains(&"Untitled - Notepad".to_string()));
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn a_window_uses_the_same_indent_as_its_process(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        open(&mut page, "notepad.exe");
+        h.publish(PressedAway).settle();
+        page.settle();
+        assert_eq!(name_inset(&mut page, "notepad.exe"), name_inset(&mut page, "Untitled - Notepad"));
+    }
+
+    #[guinea::test(iterations = 4)]
     fn a_right_click_on_a_section_heading_does_not_collapse_it(h: &mut Harness) {
         start(h);
         let h = &*h;

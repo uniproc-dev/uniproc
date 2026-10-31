@@ -72,6 +72,11 @@ fn fallback_process_icon() -> View {
     icon!(app).size(size::Icon).build_element()
 }
 
+fn window_kind() -> View {
+    Border::new().mark(ProcessesMark::WindowKind)
+        .content(icon!(window).size(Chevron::Size + 2.0).build_element()).into()
+}
+
 fn chevron_slot(content: Option<View>, on_press: Option<Callback<()>>, height: f64) -> View {
     let reach = NameLine::Spacing / 2.0;
     let slot = Border::new()
@@ -234,6 +239,8 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
             Some(Callback::new(move |()| toggle.call(pid))),
             d.height(),
         )
+    } else if d.depth > 1 && !d.absent && d.wsl.is_none() && d.row.windows.as_ref().is_some_and(|windows| windows.len() == 1) {
+        chevron_slot(Some(window_kind()), None, d.height())
     } else {
         chevron_slot(None, None, d.height())
     };
@@ -361,9 +368,8 @@ fn window_name_cell(cell: &NameCell<'_>, d: &DisplayRow, window: &ProcessWindow)
         window.title.to_string()
     };
     let line = name_line(NameLine {
-        indent: indent(d.depth),
-        chevron: chevron_slot(Some(Border::new().mark(ProcessesMark::WindowKind)
-            .content(icon!(window).size(Chevron::Size).build_element()).into()), None, d.height()),
+        indent: indent(d.depth.saturating_sub(1)),
+        chevron: chevron_slot(Some(window_kind()), None, d.height()),
         icon: Some(window_icon(&cell.actions.icons, window, &d.row)),
         label: table_cell::cell_text(title)
             .foreground(cell.palette.secondary_text)
