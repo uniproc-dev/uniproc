@@ -1,7 +1,7 @@
 use app_contracts::features::settings::ByteUnits;
 use app_contracts::features::wsl::{DistroRow, LinuxMachineSummary};
 use crate::widgets::table::{ColumnSpec, column_heading};
-use windows_reactor::{Border, Orientation, StackPanel, Thickness, View};
+use windows_reactor::{Border, Orientation, StackPanel, Thickness, VerticalAlignment, View};
 
 use crate::format;
 use crate::l10n::L10n;
@@ -66,6 +66,7 @@ fn name_column(l10n: &L10n, palette: Palette, selected: Option<&str>) -> Column 
         move |row: &DistroRow| {
             let content = StackPanel::new()
                 .orientation(Orientation::Horizontal)
+                .vertical_alignment(VerticalAlignment::Center)
                 .spacing(space::Control)
                 .children((
                     distro_icon(&row.name),

@@ -4,7 +4,7 @@ use windows_reactor::{
 
 use guinea::winui::MarkExt;
 
-use crate::theme::{space, Palette};
+use crate::theme::{size, space, Palette};
 use crate::widgets::card::card;
 use crate::widgets::separator;
 use crate::widgets::text::{body_large, text};
@@ -22,6 +22,7 @@ pub fn status_text(status: impl Into<String>, palette: Palette) -> View {
 pub fn page_frame(header: impl Into<View>, body: impl Into<View>, status: impl Into<View>, palette: Palette) -> View {
     let header_card = card()
         .mark(PageMark::Header)
+        .height(size::PageHeader)
         .grid_row(0)
         .margin(Thickness::new(0.0, 0.0, 0.0, space::Control))
         .padding(Thickness::xy(space::Header, space::Control))
