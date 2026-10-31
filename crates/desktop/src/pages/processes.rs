@@ -1697,6 +1697,29 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
+    fn a_window_marker_does_not_replace_a_group_members_expander(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let mut rows = machine();
+        for row in &mut rows {
+            if row.pid == CMD { row.console_host_pid = 0; }
+            if row.pid == NOTEPAD { row.console_host_pid = CONHOST; }
+            if row.pid == CONHOST { row.parent_pid = NOTEPAD; }
+        }
+        rows.push(process(NOTEPAD + 1, "notepad.exe", 0.0));
+        report(h, rows);
+        page.settle();
+        open(&mut page, "notepad.exe (2)");
+        let member = page.item_where(|item| item.find(ProcessesMark::WindowKind).is_some()).tree();
+        assert!(member.find(ProcessesMark::Chevron).is_some());
+        page.item_where(|item| item.find(ProcessesMark::WindowKind).is_some()).click(ProcessesMark::Chevron);
+        page.settle();
+        assert!(labels(&mut page).contains(&"conhost.exe".to_string()));
+        assert!(labels(&mut page).contains(&"Untitled - Notepad".to_string()));
+    }
+
+    #[guinea::test(iterations = 4)]
     fn a_window_keeps_its_child_indent(h: &mut Harness) {
         start(h);
         let h = &*h;

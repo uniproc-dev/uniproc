@@ -242,8 +242,6 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
             Some(Callback::new(move |()| toggle.call(pid))),
             d.height(),
         )
-    } else if d.depth > 1 && !d.absent && d.wsl.is_none() && d.row.windows.as_ref().is_some_and(|windows| windows.len() == 1) {
-        chevron_slot(Some(window_kind()), None, d.height())
     } else {
         chevron_slot(None, None, d.height())
     };
@@ -300,6 +298,14 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
             .into(),
         count,
     });
+    let line = if d.depth > 1 && !d.has_children && !d.absent && d.wsl.is_none()
+        && d.row.windows.as_ref().is_some_and(|windows| !windows.is_empty())
+    {
+        Grid::new().children((line, Border::new()
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .margin(Thickness::new(space::Cell + indent(depth - 1), 0.0, 0.0, 0.0))
+            .width(Chevron::Slot).height(d.height()).content(window_kind()))).into()
+    } else { line };
 
     let line = table_cell::dimmed(line, d.exited || d.absent);
 
