@@ -12,6 +12,7 @@ pub(super) struct ServiceOperations {
     timer: Option<ComponentTimer>,
 }
 
+// TODO: Replace timer-driven height animation with the reactor's native property animation API when available.
 struct Motion;
 
 #[expect(non_upper_case_globals)]
@@ -56,7 +57,11 @@ impl Component for ServiceOperations {
     fn update(&mut self, Message::Frame: Message, cx: &ComponentContext<Self>) {
         self.frame += 1;
         let progress = (self.frame as f64 / Motion::Frames as f64).min(1.0);
-        let eased = progress * progress * (3.0 - 2.0 * progress);
+        let eased = if progress < 0.5 {
+            4.0 * progress.powi(3)
+        } else {
+            1.0 - 4.0 * (1.0 - progress).powi(3)
+        };
         self.height = self.from + (self.target - self.from) * eased;
         self.timer = (self.frame < Motion::Frames)
             .then(|| cx.set_timeout(Motion::Frame, Message::Frame));
