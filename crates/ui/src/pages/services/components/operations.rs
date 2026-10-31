@@ -15,6 +15,7 @@ use crate::widgets::card::card;
 use crate::widgets::button::icon_button;
 use crate::widgets::selection::SelectionMark;
 use crate::widgets::text::text;
+use crate::widgets::table_cell::service_icon;
 
 struct Panel;
 
@@ -53,37 +54,19 @@ pub fn operations(
     } else {
         &props.collapse
     });
-    let mut content: Vec<View> = vec![
-        Border::new()
+    let single = props.operations.len() == 1 && !collapsed;
+    let mut content: Vec<View> = if single {
+        vec![operation_row(&props.operations[0], Some(toggle))]
+    } else {
+        vec![Border::new()
             .horizontal_alignment(HorizontalAlignment::Right)
             .content(toggle)
-            .into(),
-    ];
-    if !collapsed {
-        let rows: Vec<KeyedView> = props
-            .operations
-            .iter()
-            .map(|op| {
-                keyed(
-                    op.name.to_string(),
-                    Grid::new()
-                        .mark(ServicesMark::Operation)
-                        .height(Panel::Row)
-                        .columns([GridLength::Star(1.0), GridLength::Auto])
-                        .children((
-                            text(op.display_name.to_string())
-                                .text_trimming(TextTrimming::CharacterEllipsis)
-                                .vertical_alignment(VerticalAlignment::Center),
-                            ProgressRing::new()
-                                .mark(ServicesMark::OperationIndicator)
-                                .grid_column(1)
-                                .width(Panel::Indicator)
-                                .height(Panel::Indicator)
-                                .is_indeterminate(true),
-                        )),
-                )
-            })
-            .collect();
+            .into()]
+    };
+    if !collapsed && !single {
+        let rows: Vec<KeyedView> = props.operations.iter().map(|op| {
+            keyed(op.name.to_string(), operation_row(op, None))
+        }).collect();
         content.push(
             ScrollViewer::new()
                 .mark(ServicesMark::OperationsScroll)
@@ -103,12 +86,7 @@ pub fn operations(
         .content(
             card()
                 .mark(ServicesMark::Operations)
-                .padding(Thickness::new(
-                    space::Header,
-                    space::Compact,
-                    space::Header,
-                    space::Control,
-                ))
+                .padding(Thickness::xy(space::Header, space::Compact))
                 .horizontal_alignment(HorizontalAlignment::Stretch)
                 .vertical_alignment(VerticalAlignment::Bottom)
                 .margin(Thickness::new(0.0, 0.0, space::Control, space::Control))
@@ -119,4 +97,35 @@ pub fn operations(
                 .content(StackPanel::new().children(content)),
         )
         .into()
+}
+
+fn operation_row(op: &ServiceOperation, toggle: Option<View>) -> View {
+    let mut cells: Vec<View> = vec![
+        Border::new()
+            .vertical_alignment(VerticalAlignment::Center)
+            .content(service_icon()).into(),
+        text(op.display_name.to_string())
+            .grid_column(1)
+            .margin(Thickness::xy(space::Control, 0.0))
+            .text_trimming(TextTrimming::CharacterEllipsis)
+            .vertical_alignment(VerticalAlignment::Center).into(),
+        ProgressRing::new()
+            .mark(ServicesMark::OperationIndicator)
+            .grid_column(2)
+            .vertical_alignment(VerticalAlignment::Center)
+            .width(Panel::Indicator)
+            .height(Panel::Indicator)
+            .is_indeterminate(true).into(),
+    ];
+    if let Some(toggle) = toggle {
+        cells.push(Border::new().grid_column(3)
+            .margin(Thickness::new(space::Control, 0.0, 0.0, 0.0))
+            .vertical_alignment(VerticalAlignment::Center)
+            .content(toggle).into());
+    }
+    Grid::new()
+        .mark(ServicesMark::Operation)
+        .height(Panel::Row)
+        .columns([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto, GridLength::Auto])
+        .children(cells).into()
 }

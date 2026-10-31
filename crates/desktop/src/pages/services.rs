@@ -130,6 +130,18 @@ mod tests {
         transport.0.lock().unwrap().remove(0).send(0).unwrap();
         h.settled(); page.settle();
         assert_eq!(h.state::<ServicesState>().operations.len(), 3);
+        for _ in 0..2 { transport.0.lock().unwrap().remove(0).send(0).unwrap(); }
+        h.settled(); page.settle();
+        assert_eq!(h.state::<ServicesState>().operations.len(), 1);
+        assert!(page.find(ServicesMark::OperationsScroll).is_none());
+        assert!(page.find(ServicesMark::OperationsToggle).is_some());
+        assert!(page.find(ServicesMark::OperationIndicator).is_some());
+        page.click(ServicesMark::OperationsToggle).settle();
+        page.settle();
+        assert!(page.find(ServicesMark::OperationIndicator).is_none());
+        page.click(ServicesMark::OperationsToggle).settle();
+        page.settle();
+        assert!(page.find(ServicesMark::OperationIndicator).is_some());
         for send in transport.0.lock().unwrap().drain(..) { send.send(5).unwrap(); }
         h.settled(); page.settle();
         assert!(h.state::<ServicesState>().operations.is_empty());
