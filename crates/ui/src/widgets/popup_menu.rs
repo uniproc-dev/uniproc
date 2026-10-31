@@ -140,6 +140,8 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
         .grid_column(1)
         .width(Menu::Width)
         .background(palette.menu_fill)
+        .border_brush(palette.card_stroke)
+        .border_thickness(Thickness::uniform(space::Hairline))
         .corner_radius(radius::Overlay)
         .padding(Thickness::uniform(space::Compact))
         .content(StackPanel::new().children(items));
