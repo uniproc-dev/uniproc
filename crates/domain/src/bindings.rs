@@ -12,6 +12,14 @@ pub unsafe fn CoInitializeEx(
     unsafe { CoInitializeEx(pvreserved.unwrap_or(core::mem::zeroed()) as _, dwcoinit) }
 }
 #[inline]
+pub unsafe fn CommandLineToArgvW<P0>(lpcmdline: P0, pnumargs: *mut i32) -> *mut windows_core::PWSTR
+where
+    P0: windows_core::Param<windows_core::PCWSTR>,
+{
+    windows_core::link!("shell32.dll" "system" fn CommandLineToArgvW(lpcmdline : windows_core::PCWSTR, pnumargs : *mut i32) -> *mut windows_core::PWSTR);
+    unsafe { CommandLineToArgvW(lpcmdline.param().abi(), pnumargs as _) }
+}
+#[inline]
 pub unsafe fn CreateWindowExW<P1, P2>(
     dwexstyle: u32,
     lpclassname: P1,
@@ -82,6 +90,24 @@ pub unsafe fn EnumChildWindows(
 pub unsafe fn EnumWindows(lpenumfunc: WNDENUMPROC, lparam: LPARAM) -> windows_core::BOOL {
     windows_core::link!("user32.dll" "system" fn EnumWindows(lpenumfunc : WNDENUMPROC, lparam : LPARAM) -> windows_core::BOOL);
     unsafe { EnumWindows(lpenumfunc, lparam) }
+}
+#[inline]
+pub unsafe fn ExpandEnvironmentStringsW<P0>(
+    lpsrc: P0,
+    lpdst: Option<windows_core::PWSTR>,
+    nsize: u32,
+) -> u32
+where
+    P0: windows_core::Param<windows_core::PCWSTR>,
+{
+    windows_core::link!("kernel32.dll" "system" fn ExpandEnvironmentStringsW(lpsrc : windows_core::PCWSTR, lpdst : windows_core::PWSTR, nsize : u32) -> u32);
+    unsafe {
+        ExpandEnvironmentStringsW(
+            lpsrc.param().abi(),
+            lpdst.unwrap_or(core::mem::zeroed()) as _,
+            nsize,
+        )
+    }
 }
 #[inline]
 pub unsafe fn FileTimeToSystemTime(
@@ -158,6 +184,11 @@ pub unsafe fn IsIconic(hwnd: HWND) -> windows_core::BOOL {
 pub unsafe fn IsWindowVisible(hwnd: HWND) -> windows_core::BOOL {
     windows_core::link!("user32.dll" "system" fn IsWindowVisible(hwnd : HWND) -> windows_core::BOOL);
     unsafe { IsWindowVisible(hwnd) }
+}
+#[inline]
+pub unsafe fn LocalFree(hmem: HLOCAL) -> HLOCAL {
+    windows_core::link!("kernel32.dll" "system" fn LocalFree(hmem : HLOCAL) -> HLOCAL);
+    unsafe { LocalFree(hmem) }
 }
 #[inline]
 pub unsafe fn OpenProcess(dwdesiredaccess: u32, binherithandle: bool, dwprocessid: u32) -> HANDLE {
@@ -324,6 +355,7 @@ pub struct HINSTANCE(pub *mut core::ffi::c_void);
 pub struct HKEY(pub *mut core::ffi::c_void);
 pub const HKEY_CURRENT_USER: HKEY = HKEY(-2147483647 as _);
 pub const HKEY_LOCAL_MACHINE: HKEY = HKEY(-2147483646 as _);
+pub type HLOCAL = HANDLE;
 #[repr(transparent)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
 pub struct HMENU(pub *mut core::ffi::c_void);

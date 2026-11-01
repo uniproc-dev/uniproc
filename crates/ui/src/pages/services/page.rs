@@ -205,9 +205,16 @@ impl ServicesPage {
                         let done = forward.clone();
                         let dismiss = forward.clone();
                         return crate::widgets::service_menu::service_menu(*anchor, name, state, l10n, palette,
-                            Callback::new(move |kind| {
-                                action.emit(Select(target.clone()));
-                                action.emit(Command(kind));
+                            Callback::new(move |command| {
+                                match command {
+                                    crate::widgets::service_menu::ServiceMenuCommand::Action(kind) => {
+                                        action.emit(Select(target.clone()));
+                                        action.emit(Command(kind));
+                                    }
+                                    crate::widgets::service_menu::ServiceMenuCommand::Properties => {
+                                        action.emit(app_contracts::features::services::FileProperties(target.clone()));
+                                    }
+                                }
                                 done.call(ServicesMsg::MenuDismiss);
                             }), Callback::new(move |()| dismiss.call(ServicesMsg::MenuDismiss)));
                     }

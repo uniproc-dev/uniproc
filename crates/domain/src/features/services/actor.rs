@@ -7,7 +7,7 @@ use app_contracts::features::agents::{
 use app_contracts::features::services::{
     Command, Deselect, DismissFailure, Select, ServiceActionKind, ServiceColumn, ServiceRow, ServicesMsg,
     ServicesState, Sort, RunNewTask, OpenServices,
-    ServiceOperation,
+    ServiceOperation, FileProperties,
 };
 use guinea::prelude::*;
 use uniproc_windows_agent::api::SERVICE_NAME;
@@ -78,6 +78,7 @@ actor! {
             DismissFailure,
             RunNewTask,
             OpenServices,
+            FileProperties,
         }
         subscribes { WindowsReportMessage, PressedAway }
     }
@@ -97,6 +98,16 @@ fn run_new_task(In(this, _, _): In<ServicesActor, RunNewTask>) {
 #[handler]
 fn open_services(In(this, _, _): In<ServicesActor, OpenServices>) {
     (this.launch)(Launch { file: "services.msc".into(), args: String::new() });
+}
+
+#[handler]
+fn file_properties(In(this, FileProperties(name), _): In<ServicesActor, FileProperties>) {
+    if let Some(row) = this.rows.iter().find(|row| row.name.as_ref() == name && !row.image_path.trim().is_empty()) {
+        match crate::features::processes::shell::executable_path(&row.image_path) {
+            Ok(path) => (this.shell)(ShellRequest::FileProperties(path.into())),
+            Err(err) => tracing::warn!(%name, %err, "could not resolve the service executable"),
+        }
+    }
 }
 
 #[handler]

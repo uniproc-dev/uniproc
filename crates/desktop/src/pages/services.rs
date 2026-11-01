@@ -170,6 +170,8 @@ mod tests {
         page.settle();
         let start = page.find(ServiceMenuMark::MenuStart).unwrap();
         assert_eq!(page.property(start, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
+        let properties = page.find(ServiceMenuMark::MenuProperties).unwrap();
+        assert_eq!(page.property(properties, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
         page.click(ServiceMenuMark::MenuRestart).settle();
         assert_eq!(*asked.borrow(), [WindowsAction::ServiceRestart { name: "running".into() }]);
         page.send(ServicesMsg::MenuAnchor { x: 40.0, y: 60.0 });
@@ -179,6 +181,36 @@ mod tests {
         assert_eq!(page.property(stop, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
         page.click(ServiceMenuMark::MenuStart).settle();
         assert_eq!(asked.borrow().last(), Some(&WindowsAction::ServiceStart { name: "stopped".into() }));
+    }
+
+    #[guinea::test(iterations = 4, exclusive = "service-properties")]
+    fn service_properties_open_the_configured_executable(h: &mut Harness) {
+        use ui::widgets::service_menu::ServiceMenuMark;
+        static OPENED: AtomicU32 = AtomicU32::new(0);
+        OPENED.store(0, Ordering::SeqCst);
+        let mut deps = crate::platform::PlatformDeps::default();
+        deps.processes.shell = |request| {
+            assert_eq!(request, domain::features::processes::shell::ShellRequest::FileProperties(
+                r"C:\Service Fixtures\host.exe".into()));
+            OPENED.fetch_add(1, Ordering::SeqCst);
+        };
+        crate::test_support::install_with(h, deps);
+        h.install::<ServicesFeature>(&()).unwrap();
+        let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
+        h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+            services: vec![WindowsServiceStats {
+                name: "sample".into(), display_name: "Sample".into(),
+                image_path: r#""C:\Service Fixtures\host.exe" --service"#.into(),
+                state: WindowsServiceState::Stopped, ..Default::default()
+            }], ..Default::default()
+        }))).settle();
+        page.settle();
+        page.send(ServicesMsg::MenuAnchor { x: 40.0, y: 60.0 });
+        page.item(0).click_here();
+        page.settle();
+        page.click(ServiceMenuMark::MenuProperties).settle();
+        assert_eq!(OPENED.load(Ordering::SeqCst), 1);
+        assert!(h.state::<ServicesState>().operations.is_empty());
     }
 
     #[guinea::test(iterations = 4)]

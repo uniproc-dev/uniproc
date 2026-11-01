@@ -1268,6 +1268,26 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
+    fn service_properties_open_the_services_executable_instead_of_the_host_process(h: &mut Harness) {
+        use ui::widgets::service_menu::ServiceMenuMark;
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let path = r#""C:\Service Fixtures\host.exe" --service audio"#;
+        let mut audio = service("Audiosrv", "Windows Audio");
+        audio.image_path = path.into();
+        h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+            processes: machine(), services: vec![audio, service("Dhcp", "DHCP Client")], ..Default::default()
+        }))).settle();
+        page.settle();
+        open(&mut page, "DHCP Client +1 — svchost.exe");
+        right_click(&mut page, "Windows Audio");
+        page.click(ServiceMenuMark::MenuProperties).settle();
+        page.settle();
+        assert_eq!(shell_requests(), [ShellRequest::FileProperties(r"C:\Service Fixtures\host.exe".into())]);
+    }
+
+    #[guinea::test(iterations = 4)]
     fn a_service_action_failure_is_shown_on_the_processes_page(h: &mut Harness) {
         use ui::widgets::service_menu::ServiceMenuMark;
         start(h);

@@ -41,3 +41,7 @@ pub struct RunNewTask;
 #[derive(Clone, Debug, Deserialize, guinea::Remote)]
 #[remote(action)]
 pub struct OpenServices;
+
+#[derive(Clone, Debug, Deserialize, guinea::Remote)]
+#[remote(action)]
+pub struct FileProperties(pub String);

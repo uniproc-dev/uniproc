@@ -681,10 +681,17 @@ impl ProcessesPage {
                         MenuCommand::Window { handle, command } => {
                             command_dispatch.emit(RunWindowCommand { handle, command })
                         }
-                        MenuCommand::Service(kind) => {
+                        MenuCommand::Service(command) => {
                             if let Some(name) = &service_name {
-                                service_dispatch.emit(services::Select(name.to_string()));
-                                service_dispatch.emit(services::Command(kind));
+                                match command {
+                                    crate::widgets::service_menu::ServiceMenuCommand::Action(kind) => {
+                                        service_dispatch.emit(services::Select(name.to_string()));
+                                        service_dispatch.emit(services::Command(kind));
+                                    }
+                                    crate::widgets::service_menu::ServiceMenuCommand::Properties => {
+                                        service_dispatch.emit(services::FileProperties(name.to_string()));
+                                    }
+                                }
                             }
                         }
                         MenuCommand::ToggleColumn(column) => {

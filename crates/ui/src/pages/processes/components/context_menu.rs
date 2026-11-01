@@ -1,7 +1,8 @@
 use std::sync::Arc;
 
 use app_contracts::features::agents::ProcessPriority;
-use app_contracts::features::services::{ServicesState, ServiceActionKind};
+use app_contracts::features::services::ServicesState;
+use crate::widgets::service_menu::ServiceMenuCommand;
 use app_contracts::features::processes::{
     GroupCommand, PinnedProcess, ProcessColumn, ProcessCommand, ProcessRow, ProcessStatus, ProcessWindow,
     WindowCommand,
@@ -75,7 +76,7 @@ pub(crate) enum MenuCommand {
     ShowPriority,
     Process(ProcessCommand),
     Window { handle: isize, command: WindowCommand },
-    Service(ServiceActionKind),
+    Service(ServiceMenuCommand),
     ToggleColumn(ProcessColumn),
     OpenSettings,
 }
