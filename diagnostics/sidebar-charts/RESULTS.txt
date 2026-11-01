@@ -1,0 +1,94 @@
+Sidebar charts CPU investigation, 2026-11-01
+
+Production change
+metric_chart publishes the newest 60 seconds plus live lag and one preceding
+sample for the line crossing the left boundary. The domain still retains its
+600 samples. At a one-second cadence this reduces the Series from 600 to 63
+points. Live, cadence, colours, labels and scale policy are unchanged.
+Tests cover empty, sparse, ordinary and overflowing-lookback histories, and
+compare the rate ceiling to the original full history.
+
+Native CPU probe
+crates/desktop/examples/sidebar_charts_cpu_probe.rs mounts five native charts,
+200 x 48 DIP each, linear stroke and fill, fixed Y range and 60-second X window.
+It intentionally excludes sidebar labels/grid, Guinea subscriptions and agents;
+these figures are not a measurement of the full application or GPU duration.
+The process closes after 16 seconds. measure.ps1 excludes three seconds of
+startup and samples process CPU time over ten seconds. Percentages refer to
+ONE logical core. Runs are sequential on a shared workstation, not isolated.
+
+Modes: none (no charts mounted), blank (five unpublished charts), live (full
+snapshots), push (one incremental sample), stepped (live disabled), frozen
+(one initial snapshot with live continuing), clipped (visible history only).
+Current probe uses identical rolling histories for publish and push. The
+sample interval comes from CHART_PROBE_CADENCE_MS, default 1000.
+
+One-second cadence, 600 points spanning ten minutes:
+  live 2.50%, push 2.34%, stepped 1.09%, frozen 3.90%.
+100 ms cadence, 600 points spanning one minute:
+  live 5.15%, push 5.46%, stepped 7.18%, frozen 5.15%.
+These single runs do not establish a CPU improvement from push or a universal
+ordering between stepped and live at high publication rates.
+
+Paired one-second full versus clipped snapshots:
+  full 2.03%, clipped 2.81%, full 3.59%, clipped 1.87%.
+Reducing preparation/data volume is established; a robust total CPU speedup
+from clipping is NOT established by these short noisy native runs.
+
+Historical dense-first/dense-repeat CSVs predate the rolling-history probe.
+They generated fresh 600-point/100-ms snapshots at 1 Hz. The first blank run
+reported 20.44%, but blank and none both reported 0% in the control repeat.
+The original blank outlier is NOT attributed to a widget defect.
+
+Library boundary
+The Guinea owner confirmed that identical Chart::publish already suppresses
+native redraw, but producer allocation/comparison work remains. Chart::push
+still performs full redraw and is not an incremental geometry renderer.
+The widgets owner found that live ticks rebuild paths/brushes and visit points
+again. That owner is implementing a device-aware cache for fixed Y ranges,
+without changing live cadence. It is not yet released or integrated here.
+No dependency/vendor source was modified in this investigation.
+
+Reproduce
+cargo build -p desktop --example sidebar_charts_cpu_probe --offline
+./diagnostics/sidebar-charts/measure.ps1 -CadenceMs 1000
+./diagnostics/sidebar-charts/measure.ps1 -CadenceMs 100 -Output sidebar-100ms.csv
+Raw CSVs are in results/. The preserved pre-optimization probe executable is
+under target/debug/examples/sidebar_charts_cpu_baseline.exe (not committed).
+
+Validation of the consumer-side window slicing
+cargo test --workspace --offline: 507 passed, 0 failed, 4 ignored.
+cargo build -p desktop --offline passed. The existing open application was not
+restarted; the main debug executable contains the consumer-side slicing.
+
+Unreleased widgets cache prototype, interleaved native pairs
+Temporary command-line path patch only; Cargo.lock was restored immediately.
+Saved baseline/cached executables were used; the application dependency is not
+changed. Same rolling history, no clipping, identical timer settings.
+One-second: frozen 1.72 -> 2.50%, live 2.97 -> 1.56%, stepped 1.25 -> 0.94%.
+100 ms: frozen 2.81 -> 3.43%, live 7.64 -> 5.31%, stepped 4.53 -> 5.77%.
+The prototype improves live in these two pairs, but controls are noisy and
+frozen regresses. Actual paint counts were not available in these CPU binaries.
+These data do not establish a general cache speedup. Separate instrumented
+count runs are recorded below.
+
+Instrumented paint counts (entire 16-second run, separate from CPU samples)
+The owner supplied isolated v0.34 baseline + one trace event and matching
+cache prototype + frame/cache trace events. CHART_PROBE_COUNTS=1 installs a
+non-formatting Layer. CPU runs above did not install this Layer.
+1000ms: frozen 245/245 frames; live 320/320; stepped 80/80.
+100ms: frozen 245/245; live 955/950; stepped 705/710.
+Cached frozen reused paths 240 times with 5 initial misses. Cached live reused
+paths 240 times with 80 misses (1000ms) or 710 misses (100ms).
+The high-frequency count differences are less than 1%, consistent with a
+whole input-tick difference at the wall-clock cutoff, not strict equality.
+Raw records are in results/paint-counts.csv. Counts confirm actual cache use;
+they do not by themselves resolve the frozen CPU regression.
+
+Frozen CPU repeat, trace disabled, ABBA order
+baseline 1.56%, cached 3.28%, cached 1.72%, baseline 1.40% of one core.
+The prototype has not demonstrated a safe general improvement. It is NOT
+integrated or released. The widgets owner will investigate translation/D2D
+geometry cost separately from resource construction before another candidate.
+The only production change in this consumer is bounded snapshot preparation;
+no total native CPU speedup is claimed for that change.

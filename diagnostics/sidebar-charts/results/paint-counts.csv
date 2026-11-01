@@ -1,0 +1,13 @@
+cadence_ms,mode,version,frames,hits,misses
+100,frozen,baseline,245,0,0
+100,frozen,cached,245,240,5
+100,live,baseline,955,0,0
+100,live,cached,950,240,710
+100,stepped,baseline,705,0,0
+100,stepped,cached,710,0,0
+1000,frozen,baseline,245,0,0
+1000,frozen,cached,245,240,5
+1000,live,baseline,320,0,0
+1000,live,cached,320,240,80
+1000,stepped,baseline,80,0,0
+1000,stepped,cached,80,0,0
