@@ -1,3 +1,4 @@
+use app_contracts::machine::MachineSummary;
 use std::collections::HashMap;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -8,7 +9,7 @@ use app_contracts::features::agents::{
     WindowsAction, WindowsGpu, WindowsProcessStats, WindowsReport, WindowsReportMessage,
 };
 use app_contracts::features::processes::{
-    Deselect, DismissFailure, GpuEngineLabel, HostedService, MachineSummary, Owner, ProcessCategory, ProcessColumn, ProcessCommand,
+    Deselect, DismissFailure, GpuEngineLabel, HostedService, Owner, ProcessCategory, ProcessColumn, ProcessCommand,
     ProcessDetails, ProcessRow, ProcessStatus, ProcessesMsg, ProcessesState, RunImageCommand, RunProcessCommand,
     RunWindowCommand, Select, RunNewTask, SelectLinux, Sort, Terminate, GroupCommand, RunGroupCommand, WslEnvironment,
 };
@@ -19,7 +20,7 @@ use uniproc_windows_agent::api::SERVICE_NAME;
 
 use super::rates::IoRates;
 use crate::features::agents::actions;
-use super::shell::ShellRequest;
+use crate::platform::shell::ShellRequest;
 use super::windows_scan::AppWindows;
 use super::wsl_rows::environments_from_scan;
 

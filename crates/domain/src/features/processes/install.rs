@@ -2,7 +2,7 @@ use app_contracts::features::processes::ProcessesState;
 use guinea::prelude::*;
 
 use super::actor::{ProcessesActor, Woke};
-use super::shell::{self, ShellRequest};
+use crate::platform::shell::{self, ShellRequest};
 use super::windows_scan::{self, AppWindows};
 
 #[derive(Clone, Copy)]

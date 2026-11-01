@@ -30,8 +30,8 @@ pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<Proces
 impl Page for Processes {
     type Message = ProcessesMsg;
 
-    fn install(_ctx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
-        _ctx.install::<domain::features::services::ServicesFeature>(&())?;
+    fn install(_ctx: &Install, store: amethystate::Store, services: domain::features::services::ServicesDeps) -> anyhow::Result<Self> {
+        _ctx.install::<domain::features::services::ServicesFeature>(&services)?;
         Ok(Self(ProcessesPage::new(Some(open_settings(&store)?))))
     }
 
@@ -86,7 +86,7 @@ mod tests {
     use domain::features::processes::{ProcessesDeps, ProcessesFeature};
     use domain::features::settings::SettingsFeature;
     use app_contracts::features::settings::{ByteUnits, NetworkUnits, SetByteUnits, SetNetworkUnits};
-    use domain::features::processes::shell::ShellRequest;
+    use domain::platform::shell::ShellRequest;
     use domain::features::processes::windows_scan::AppWindows;
     use guinea::app::Harness;
     use guinea::actor::event_bus::RpcRequest;

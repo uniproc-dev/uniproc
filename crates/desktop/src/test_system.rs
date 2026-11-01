@@ -1,7 +1,7 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use domain::features::system::tools::Launch;
+use domain::platform::shell::Launch;
 use domain::features::system::{SystemDeps, SystemFeature};
 use guinea::app::Harness;
 use domain::features::system::settings::SystemSettings;

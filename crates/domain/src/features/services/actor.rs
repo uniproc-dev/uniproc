@@ -13,8 +13,8 @@ use guinea::prelude::*;
 use uniproc_windows_agent::api::SERVICE_NAME;
 
 use crate::features::agents::actions;
-use crate::features::processes::shell::ShellRequest;
-use crate::features::system::tools::Launch;
+use crate::platform::shell::ShellRequest;
+use crate::platform::shell::Launch;
 use app_contracts::features::window::PressedAway;
 
 pub struct Acted {
@@ -103,7 +103,7 @@ fn open_services(In(this, _, _): In<ServicesActor, OpenServices>) {
 #[handler]
 fn file_properties(In(this, FileProperties(name), _): In<ServicesActor, FileProperties>) {
     if let Some(row) = this.rows.iter().find(|row| row.name.as_ref() == name && !row.image_path.trim().is_empty()) {
-        match crate::features::processes::shell::executable_path(&row.image_path) {
+        match crate::platform::executable::executable_path(&row.image_path) {
             Ok(path) => (this.shell)(ShellRequest::FileProperties(path.into())),
             Err(err) => tracing::warn!(%name, %err, "could not resolve the service executable"),
         }

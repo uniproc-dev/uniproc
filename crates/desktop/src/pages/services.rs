@@ -87,7 +87,7 @@ mod tests {
         use std::time::Duration;
         crate::test_support::install(h);
         h.app(|app| { actions::install(app); Ok(()) }).unwrap();
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let transport = Arc::new(PendingServiceActions::default());
         h.publish(WindowsTransport::Connected(transport.clone())).settle();
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
@@ -150,7 +150,7 @@ mod tests {
         use app_contracts::features::agents::WindowsAction;
         use ui::widgets::service_menu::ServiceMenuMark;
         crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
         let asked = std::rc::Rc::new(std::cell::RefCell::new(Vec::new()));
         let heard = asked.clone();
@@ -189,13 +189,13 @@ mod tests {
         static OPENED: AtomicU32 = AtomicU32::new(0);
         OPENED.store(0, Ordering::SeqCst);
         let mut deps = crate::platform::PlatformDeps::default();
-        deps.processes.shell = |request| {
-            assert_eq!(request, domain::features::processes::shell::ShellRequest::FileProperties(
+        deps.services.shell = |request| {
+            assert_eq!(request, domain::platform::shell::ShellRequest::FileProperties(
                 r"C:\Service Fixtures\host.exe".into()));
             OPENED.fetch_add(1, Ordering::SeqCst);
         };
         crate::test_support::install_with(h, deps);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&deps.services).unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
             services: vec![WindowsServiceStats {
@@ -216,7 +216,7 @@ mod tests {
     #[guinea::test(iterations = 4)]
     fn selected_service_keeps_its_slot_while_its_data_changes(h: &mut Harness) {
         crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
         let report = |beta: &str| WindowsReport { services: vec![
             WindowsServiceStats { name: "alpha".into(), display_name: "Alpha".into(), ..Default::default() },
@@ -244,7 +244,7 @@ mod tests {
     fn column_menu_persists_visibility_and_dismisses_on_press_away(h: &mut Harness) {
         use app_contracts::features::services::ServiceColumn;
         let store = crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let settings = store.try_settings::<ServicesSettings>().unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport::default()))).settle();
@@ -283,7 +283,7 @@ mod tests {
     fn sort_indicator_follows_the_sorted_column(h: &mut Harness) {
         use app_contracts::features::services::ServiceColumn;
         crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport::default()))).settle();
         page.settle();
@@ -297,7 +297,7 @@ mod tests {
     #[guinea::test(iterations = 4)]
     fn selected_service_has_an_indicator_and_is_cleared_outside_the_table(h: &mut Harness) {
         crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (),
             Route::Services(ServicesRoute::Overview)).unwrap();
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
@@ -324,19 +324,19 @@ mod tests {
         TASKS.store(0, Ordering::SeqCst);
         CONSOLES.store(0, Ordering::SeqCst);
         let mut deps = crate::platform::PlatformDeps::default();
-        deps.processes.shell = |request| {
-            assert_eq!(request, domain::features::processes::shell::ShellRequest::RunNewTask);
+        deps.services.shell = |request| {
+            assert_eq!(request, domain::platform::shell::ShellRequest::RunNewTask);
             TASKS.fetch_add(1, Ordering::SeqCst);
         };
-        deps.system.launch = |launch| {
-            assert_eq!(launch, domain::features::system::tools::Launch {
+        deps.services.launch = |launch| {
+            assert_eq!(launch, domain::platform::shell::Launch {
                 file: "services.msc".into(),
                 args: String::new(),
             });
             CONSOLES.fetch_add(1, Ordering::SeqCst);
         };
         crate::test_support::install_with(h, deps);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&deps.services).unwrap();
         let mut page: Mounted<'_, Services> =
             Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
         page.settle();
@@ -349,7 +349,7 @@ mod tests {
     #[guinea::test(iterations = 1)]
     fn services_use_the_native_scroll_viewer(h: &mut Harness) {
         crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let mut page: Mounted<'_, Services> =
             Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
@@ -374,7 +374,7 @@ mod tests {
     #[guinea::test(iterations = 8)]
     fn a_service_that_will_not_stop_says_why(h: &mut Harness) {
         crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let h = &*h;
         let mut page =
             Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
@@ -410,7 +410,7 @@ mod tests {
     #[guinea::test(iterations = 8)]
     fn uniproc_does_not_stop_its_own_service(h: &mut Harness) {
         crate::test_support::install(h);
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let h = &*h;
         let mut page: Mounted<'_, Services> =
             Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();

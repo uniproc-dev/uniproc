@@ -1,28 +1,13 @@
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, Result};
 use app_contracts::features::system::SystemTool;
-use windows_core::{HSTRING, PCWSTR};
+use windows_core::HSTRING;
+use crate::platform::shell::Launch;
 
 use crate::bindings::{
-    CoInitializeEx, RegGetValueW, ShellExecuteW, COINIT_APARTMENTTHREADED, HKEY, HKEY_CURRENT_USER,
-    HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, SW_SHOWNORMAL,
+    RegGetValueW, HKEY, HKEY_CURRENT_USER,
+    HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
 };
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct Launch {
-    pub file: String,
-    pub args: String,
-}
-
-impl Launch {
-    fn new(file: impl Into<String>, args: &str) -> Self {
-        Self {
-            file: file.into(),
-            args: args.to_owned(),
-        }
-    }
-}
 
 enum Target {
     Program { file: &'static str, args: &'static str },
@@ -176,36 +161,6 @@ fn registry_path(root: HKEY, key: &str) -> Option<String> {
         }
     }
     None
-}
-
-pub fn launch(launch: Launch) {
-    let spawned = std::thread::Builder::new().name("system-tool".into()).spawn(move || {
-        if let Err(err) = shell_open(&launch) {
-            tracing::warn!(?launch, %err, "system tool did not start");
-        }
-    });
-    if let Err(err) = spawned {
-        tracing::warn!(%err, "system tool launcher thread did not start");
-    }
-}
-
-fn shell_open(launch: &Launch) -> Result<()> {
-    let args = HSTRING::from(launch.args.as_str());
-    let instance = unsafe {
-        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED as u32);
-        ShellExecuteW(
-            None,
-            &HSTRING::from("open"),
-            &HSTRING::from(launch.file.as_str()),
-            if launch.args.is_empty() { PCWSTR::null() } else { PCWSTR(args.as_ptr()) },
-            PCWSTR::null(),
-            SW_SHOWNORMAL,
-        )
-    };
-    if (instance.0 as isize) <= 32 {
-        bail!("ShellExecuteW failed with {}", instance.0 as isize);
-    }
-    Ok(())
 }
 
 #[cfg(test)]

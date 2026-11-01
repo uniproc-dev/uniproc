@@ -1,9 +1,10 @@
+use app_contracts::machine::MachineSummary;
 use crate::widgets::selection::selection_indicator_for as selection_bar_for;
 use std::rc::Rc;
 
 use app_contracts::features::agents::{Architecture, EnvironmentKind, Isolation};
 use app_contracts::features::processes::{
-    HostedService, MachineSummary, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus, ProcessWindow,
+    HostedService, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus, ProcessWindow,
 };
 use app_contracts::features::settings::Units;
 use guicons::icon;

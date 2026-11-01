@@ -1,9 +1,10 @@
+use crate::machine::MachineSummary;
 use crate::features::agents::{ActionFailure, AgentConnectionState};
 use guinea::prelude::*;
 use std::rc::Rc;
 
 use super::messages::ProcessesMsg;
-use super::model::{MachineSummary, ProcessColumn, ProcessRow, WslEnvironment, WslProcess};
+use super::model::{ProcessColumn, ProcessRow, WslEnvironment, WslProcess};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct ProcessesState {

@@ -1,5 +1,6 @@
+use app_contracts::machine::MachineSummary;
 use app_contracts::features::metrics::{History, MetricsState};
-use app_contracts::features::processes::MachineSummary;
+
 use app_contracts::features::settings::{SidebarChart, SidebarCharts, Units};
 use guicons::icon;
 use guinea::prelude::Load;

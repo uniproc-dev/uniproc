@@ -1,6 +1,6 @@
+use crate::machine::MachineSummary;
 use std::collections::VecDeque;
 
-use crate::features::processes::MachineSummary;
 use guinea::prelude::*;
 
 use super::messages::MetricsMsg;

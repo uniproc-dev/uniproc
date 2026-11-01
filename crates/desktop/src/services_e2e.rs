@@ -174,7 +174,7 @@ fn services_scm_e2e(h: &mut Harness) {
             Ok(())
         })
         .unwrap();
-        h.install::<ServicesFeature>(&()).unwrap();
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         h.publish(WindowsTransport::Connected(Arc::new(Transport(
             live.send.clone(),
         ))));

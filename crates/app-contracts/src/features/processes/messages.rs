@@ -1,8 +1,9 @@
+use crate::machine::MachineSummary;
 use crate::features::agents::{ActionFailure, AgentConnectionState, ProcessPriority};
 use serde::Deserialize;
 use std::rc::Rc;
 
-use super::model::{MachineSummary, ProcessColumn, ProcessRow, WslEnvironment};
+use super::model::{ProcessColumn, ProcessRow, WslEnvironment};
 
 #[derive(Clone)]
 pub enum ProcessesMsg {

@@ -7,7 +7,8 @@ use amethystate::Store;
 
 use super::actor::{favourites, Rescan, SystemActor};
 use super::settings::SystemSettings;
-use super::tools::{self, Launch};
+use super::tools;
+use crate::platform::shell::{self, Launch};
 
 #[derive(Clone, Copy, Debug)]
 pub struct SystemDeps {
@@ -19,7 +20,7 @@ impl Default for SystemDeps {
     fn default() -> Self {
         Self {
             locate: tools::locate,
-            launch: tools::launch,
+            launch: shell::launch,
         }
     }
 }

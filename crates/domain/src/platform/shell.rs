@@ -83,34 +83,6 @@ fn file_properties(path: &str) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn executable_path(command: &str) -> Result<String> {
-    use crate::bindings::{CommandLineToArgvW, ExpandEnvironmentStringsW, HANDLE, LocalFree};
-    use windows_core::PWSTR;
-    let command = command.trim();
-    anyhow::ensure!(!command.is_empty() && !command.contains('\0'), "invalid executable command line");
-    let source = HSTRING::from(command);
-    let length = unsafe { ExpandEnvironmentStringsW(&source, None, 0) };
-    anyhow::ensure!(length != 0, "could not expand executable path");
-    let mut expanded = vec![0u16; length as usize];
-    let written = unsafe { ExpandEnvironmentStringsW(&source, Some(PWSTR(expanded.as_mut_ptr())), length) };
-    anyhow::ensure!(written != 0 && written <= length, "could not expand executable path");
-    let expanded = String::from_utf16(&expanded[..written as usize - 1])?;
-    if !expanded.starts_with('"') {
-        let mut candidates = expanded.char_indices().filter(|(_, ch)| ch.is_whitespace()).map(|(at, _)| &expanded[..at])
-            .chain(std::iter::once(expanded.as_str()));
-        if let Some(path) = candidates.find(|path| std::path::Path::new(path).is_file()) { return Ok(path.to_owned()); }
-    }
-    let source = HSTRING::from(expanded.as_str());
-    let mut count = 0;
-    let args = unsafe { CommandLineToArgvW(&source, &mut count) };
-    anyhow::ensure!(!args.is_null(), "could not parse executable command line");
-    let path = if count > 0 { unsafe { (*args).to_string() } } else { Ok(String::new()) };
-    unsafe { LocalFree(HANDLE(args.cast())); }
-    let path = path?;
-    anyhow::ensure!(!path.is_empty(), "executable path is empty");
-    Ok(path)
-}
-
 fn search_online(query: &str) -> Result<()> {
     let url = format!("https://www.bing.com/search?q={}", encode_query(query));
     let instance = unsafe {
@@ -175,32 +147,55 @@ mod tests {
     use super::*;
 
     #[test]
-    fn service_executable_paths_keep_quotes_and_drop_arguments() {
-        assert_eq!(executable_path(r#""C:\Service Fixtures\host.exe" --service "a b""#).unwrap(),
-            r"C:\Service Fixtures\host.exe");
-        assert!(executable_path("  ").is_err());
-        assert!(executable_path("host.exe\0other.exe").is_err());
-        let root = std::env::var("SystemRoot").unwrap();
-        assert_eq!(executable_path(r"%SystemRoot%\System32\svchost.exe -k LocalService").unwrap(),
-            format!(r"{root}\System32\svchost.exe"));
-    }
-
-    #[test]
-    fn an_existing_unquoted_executable_can_contain_spaces() {
-        let directory = std::env::temp_dir().join(format!("uniproc service path {}", uuid::Uuid::new_v4()));
-        std::fs::create_dir(&directory).unwrap();
-        let path = directory.join("host.exe");
-        std::fs::write(&path, []).unwrap();
-        let actual = executable_path(&format!("{} --service", path.display()));
-        std::fs::remove_file(&path).unwrap();
-        std::fs::remove_dir(&directory).unwrap();
-        assert_eq!(actual.unwrap(), path.to_string_lossy());
-    }
-
-    #[test]
     fn a_query_is_percent_encoded() {
         assert_eq!(encode_query("my app.exe"), "my+app.exe");
         assert_eq!(encode_query("a&b=c"), "a%26b%3Dc");
         assert_eq!(encode_query("проц"), "%D0%BF%D1%80%D0%BE%D1%86");
     }
 }
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Launch {
+    pub file: String,
+    pub args: String,
+}
+
+impl Launch {
+    pub fn new(file: impl Into<String>, args: &str) -> Self {
+        Self {
+            file: file.into(),
+            args: args.to_owned(),
+        }
+    }
+}
+
+pub fn launch(launch: Launch) {
+    let spawned = std::thread::Builder::new().name("system-tool".into()).spawn(move || {
+        if let Err(err) = shell_open(&launch) {
+            tracing::warn!(?launch, %err, "system tool did not start");
+        }
+    });
+    if let Err(err) = spawned {
+        tracing::warn!(%err, "system tool launcher thread did not start");
+    }
+}
+
+fn shell_open(launch: &Launch) -> Result<()> {
+    let args = HSTRING::from(launch.args.as_str());
+    let instance = unsafe {
+        let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED as u32);
+        ShellExecuteW(
+            None,
+            &HSTRING::from("open"),
+            &HSTRING::from(launch.file.as_str()),
+            if launch.args.is_empty() { PCWSTR::null() } else { PCWSTR(args.as_ptr()) },
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    if (instance.0 as isize) <= 32 {
+        bail!("ShellExecuteW failed with {}", instance.0 as isize);
+    }
+    Ok(())
+}
+

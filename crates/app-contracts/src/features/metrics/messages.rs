@@ -1,4 +1,5 @@
-use crate::features::processes::MachineSummary;
+use crate::machine::MachineSummary;
+
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum MetricsMsg {

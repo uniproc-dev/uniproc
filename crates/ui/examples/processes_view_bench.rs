@@ -1,10 +1,11 @@
+use app_contracts::machine::MachineSummary;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use app_contracts::features::agents::AgentConnectionState;
 use app_contracts::features::settings::Units;
 use app_contracts::features::processes::{
-    MachineSummary, ProcessCategory, ProcessColumn, ProcessRow, ProcessesState,
+    ProcessCategory, ProcessColumn, ProcessRow, ProcessesState,
 };
 use guinea::prelude::{Dispatch, Load};
 use guinea_plugin_l10n::Localization;

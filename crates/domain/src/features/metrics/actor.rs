@@ -1,8 +1,9 @@
+use app_contracts::machine::MachineSummary;
 use std::collections::VecDeque;
 
 use app_contracts::features::agents::{WindowsMachineSample, WindowsReportMessage};
 use app_contracts::features::metrics::{MetricsMsg, MetricsState};
-use app_contracts::features::processes::MachineSummary;
+
 use guinea::prelude::*;
 
 #[derive(Clone, Copy, Debug)]

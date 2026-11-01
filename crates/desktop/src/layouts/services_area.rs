@@ -8,8 +8,8 @@ pub struct ServicesArea;
 
 #[layout]
 impl Layout for ServicesArea {
-    fn install(_cx: &Install) -> anyhow::Result<Self> {
-        _cx.install::<domain::features::services::ServicesFeature>(&())?;
+    fn install(cx: &Install, deps: domain::features::services::ServicesDeps) -> anyhow::Result<Self> {
+        cx.install::<domain::features::services::ServicesFeature>(&deps)?;
         Ok(Self)
     }
 
