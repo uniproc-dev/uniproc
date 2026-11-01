@@ -1,0 +1,42 @@
+[activity-navigation-probe-0.out]
+ACTIVITY_PROBE seed events=0 wall_ms=0.138
+ACTIVITY_PROBE visit=0 events=0 harness_ms=13.132 rows=0 dots=0 nodes=165
+ACTIVITY_PROBE visit=1 events=0 harness_ms=5.848 rows=0 dots=0 nodes=165
+ACTIVITY_PROBE visit=2 events=0 harness_ms=6.034 rows=0 dots=0 nodes=165
+ACTIVITY_PROBE visit=3 events=0 harness_ms=4.634 rows=0 dots=0 nodes=165
+[activity-navigation-probe-200.out]
+ACTIVITY_PROBE seed events=200 wall_ms=2.301
+ACTIVITY_PROBE visit=0 events=200 harness_ms=48.530 rows=200 dots=200 nodes=2970
+ACTIVITY_PROBE visit=1 events=200 harness_ms=78.496 rows=200 dots=200 nodes=2970
+ACTIVITY_PROBE visit=2 events=200 harness_ms=81.859 rows=200 dots=200 nodes=2970
+ACTIVITY_PROBE visit=3 events=200 harness_ms=64.502 rows=200 dots=200 nodes=2970
+[activity-navigation-probe-10000.out]
+ACTIVITY_PROBE seed events=10000 wall_ms=167.719
+ACTIVITY_PROBE visit=0 events=10000 harness_ms=55.523 rows=200 dots=10000 nodes=2971
+ACTIVITY_PROBE visit=1 events=10000 harness_ms=64.161 rows=200 dots=10000 nodes=2971
+ACTIVITY_PROBE visit=2 events=10000 harness_ms=78.610 rows=200 dots=10000 nodes=2971
+ACTIVITY_PROBE visit=3 events=10000 harness_ms=75.172 rows=200 dots=10000 nodes=2971
+[activity-navigation-probe-100000.out]
+ACTIVITY_PROBE seed events=100000 wall_ms=2274.958
+ACTIVITY_PROBE visit=0 events=100000 harness_ms=133.412 rows=200 dots=100000 nodes=2970
+ACTIVITY_PROBE visit=1 events=100000 harness_ms=79.406 rows=200 dots=100000 nodes=2970
+ACTIVITY_PROBE visit=2 events=100000 harness_ms=66.463 rows=200 dots=100000 nodes=2970
+ACTIVITY_PROBE visit=3 events=100000 harness_ms=70.542 rows=200 dots=100000 nodes=2970
+[activity-navigation-probe-keep-200.out]
+ACTIVITY_PROBE seed events=200 wall_ms=2.567
+ACTIVITY_PROBE visit=0 events=200 harness_ms=50.486 rows=200 dots=200 nodes=2970
+ACTIVITY_PROBE visit=1 events=200 harness_ms=46.366 rows=200 dots=200 nodes=2970
+ACTIVITY_PROBE visit=2 events=200 harness_ms=42.191 rows=200 dots=200 nodes=2970
+ACTIVITY_PROBE visit=3 events=200 harness_ms=53.255 rows=200 dots=200 nodes=2970
+[activity-navigation-probe-keep-100000.out]
+ACTIVITY_PROBE seed events=100000 wall_ms=2107.189
+ACTIVITY_PROBE visit=0 events=100000 harness_ms=143.543 rows=200 dots=100000 nodes=2970
+ACTIVITY_PROBE visit=1 events=100000 harness_ms=44.588 rows=200 dots=100000 nodes=2970
+ACTIVITY_PROBE visit=2 events=100000 harness_ms=43.251 rows=200 dots=100000 nodes=2970
+ACTIVITY_PROBE visit=3 events=100000 harness_ms=43.310 rows=200 dots=100000 nodes=2970
+[activity-navigation-probe-final.out]
+ACTIVITY_PROBE seed events=10000 wall_ms=138.785
+ACTIVITY_PROBE visit=0 events=10000 harness_ms=58.763 rows=200 dots=10000 nodes=2971 activity_renders=2
+ACTIVITY_PROBE visit=1 events=10000 harness_ms=75.114 rows=200 dots=10000 nodes=2971 activity_renders=2
+ACTIVITY_PROBE visit=2 events=10000 harness_ms=61.319 rows=200 dots=10000 nodes=2971 activity_renders=2
+ACTIVITY_PROBE visit=3 events=10000 harness_ms=62.420 rows=200 dots=10000 nodes=2971 activity_renders=2

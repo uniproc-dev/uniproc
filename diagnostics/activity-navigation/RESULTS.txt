@@ -1,0 +1,92 @@
+Activity navigation investigation, 2026-11-01
+
+Scope
+Debug builds, the current Uniproc views and windows-reactor stack. Synthetic,
+neutral data; no input automation and no changes to the running application's
+navigation. This is a diagnosis and a measured candidate, not an integrated fix.
+
+Findings
+1. Shell mounts ActivityArea without keep(), unlike Processes, Services and WSL.
+   Leaving Activity discards ActivityPage, including its Scatter and Plotted cache.
+2. Activity's rows() creates every retained row under a StackPanel. The domain caps
+   the list at 200 rows, but the viewport does not limit native realization.
+3. Installing the overview calls activity::watch(), which immediately sends Refresh.
+   The app-lifetime state can already have a ready view, so an entry renders that
+   view and then the newly requested one. The navigation harness recorded two
+   renders of Activity on each of four visits with 10,000 events.
+4. A large graph has its own substantial native cost. Removing eager rows does not
+   remove the cost of mounting a graph containing 100,000 points.
+
+Native comparison
+The same ActivityPage is mounted, removed, and mounted again in a real WinUI window.
+Data is prepared before timing. Dispatch callbacks are inert. Four visits are made
+per row count, in order 0, 20, 200. The table uses medians of visits 1..3 for 200 rows.
+
+Graph points       StackPanel        ItemsRepeater experiment
+0                  274.277 ms        99.746 ms
+100,000            454.145 ms        256.968 ms
+
+Rust View construction with 200 rows and no points took 5.544..7.411 ms on the warm
+StackPanel visits, versus 0.492..0.682 ms with the repeater. Most of the native
+mount delay is therefore outside the pure Rust description builder.
+
+The metric ui_turn_ms is elapsed time from before ActivityPage::view() until the
+first following UI timer callback. max_gap_ms and p95_gap_ms additionally include
+350 ms of heartbeat samples after that callback. These are event-loop response
+measurements, not CPU time, frame-present latency or FPS. Timers have a Windows
+granularity floor. The graph test does not isolate upload, layout and drawing from
+one another. It does not attribute a defect to windows-reactor or guinea.
+
+The runs are small and sequential, not a statistical performance guarantee.
+The measured candidate reduced the median by about 64% without graph points and
+43% with 100,000 points. Real history, expanded rows, theme, viewport and DPI can
+change the numbers. Startup font/GPU initialization is not a steady-state sample.
+
+Navigation harness
+This separately exercises the actual application route and Activity actor with
+fakes; it does not create native WinUI controls. It is not first-paint timing.
+0 events: repeated entries 4.634..6.034 ms.
+200 events: repeated entries 64.502..81.859 ms, 200 rows.
+100,000 events: repeated entries 66.463..79.406 ms, still 200 rows.
+100,000 events: first entry 133.412 ms; initial log ingestion before navigation
+took 2,274.958 ms. History processing must not be mistaken for list realization.
+The tree contains about 2,970 harness nodes with 200 rows, versus 165 empty;
+these are logical harness nodes, not a count of WinRT allocations.
+A temporary keep() experiment reduced repeated entries to about 43..53 ms;
+keeping the scope alone did not make entry free.
+
+Candidate status
+repeater.patch contains only the experimental list conversion. The main Activity
+implementation and route retention were restored after the measurements.
+The baseline Activity checks pass: 39 tests. The repeater was not integrated:
+18 existing checks query eagerly mounted Row marks via the whole page tree and
+need to address virtual items through the harness list API. Their failures are
+not evidence that native selection works, and are not waived as passing tests.
+Before integrating it, preserve selection, pinning, expansion, context menus,
+variable row heights and the earlier-events footer with meaningful harness checks.
+
+Next implementation targets
+Preserve Activity's page/cache across navigation and define refresh on waking;
+avoid rebuilding all offscreen rows; measure/reuse graph resources on return.
+Do not add a delay or change the existing 250 ms event batching to hide the cost.
+
+Reproduction
+PowerShell from the repository root:
+  $env:UNIPROC_ACTIVITY_PROBE_EVENTS='10000'
+  cargo test -p desktop activity_navigation_probe -- --ignored --nocapture
+  cargo build -p desktop --example activity_mount_probe
+  $env:UNIPROC_ACTIVITY_NATIVE_DOTS='0'
+  $env:UNIPROC_ACTIVITY_NATIVE_REPORT='target/activity-native.csv'
+  & target/debug/examples/activity_mount_probe.exe
+Repeat with UNIPROC_ACTIVITY_NATIVE_DOTS='100000' for the graph control.
+The native example closes its own window after completing the measurements.
+Apply repeater.patch in an isolated checkout to reproduce the candidate,
+rebuild the example and repeat the same commands. Do not mix compilation with
+the native measurement; keep the viewport and runtime configuration unchanged.
+
+Files
+native-stackpanel.csv / native-stackpanel-100000.csv: baseline native measurements.
+native-repeater.csv / native-repeater-100000.csv: native candidate measurements.
+harness-results.txt: baseline, keep() and render-count harness measurements.
+../../crates/desktop/examples/activity_mount_probe.rs: native probe.
+../../crates/desktop/src/routes.rs: ignored route/actor probe.

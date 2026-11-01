@@ -1,0 +1,60 @@
+diff --git a/crates/ui/src/pages/activity/components/rows.rs b/crates/ui/src/pages/activity/components/rows.rs
+index ba40419..a268cb4 100644
+--- a/crates/ui/src/pages/activity/components/rows.rs
++++ b/crates/ui/src/pages/activity/components/rows.rs
+@@ -8,7 +8,7 @@ use guinea::winui::MarkExt;
+ use guinea::Mark;
+ use windows_reactor::{
+     keyed, Border, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment,
+-    KeyedView, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View,
++    ItemsRepeater, KeyedView, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View, VirtualSource,
+ };
+ 
+ use super::super::marks::ActivityMark;
+@@ -71,10 +71,18 @@ fn key(instance: ProcessInstance) -> String {
+ }
+ 
+ pub fn rows(list: Rows) -> View {
+-    let mut children: Vec<KeyedView> = list
+-        .rows
+-        .iter()
+-        .map(|row| {
++    let count = list.rows.len() + usize::from(list.earlier > 0);
++    let list = Rc::new(list);
++    let keys = list.clone();
++    let margin = crate::widgets::table::Look::standard(list.palette).rows_margin();
++    let source = VirtualSource::new(count as u64, count,
++        move |index| keys.rows.get(index).map(|row| key(row.key())).unwrap_or_else(|| "earlier".into()),
++        move |index| {
++            let Some(row) = list.rows.get(index) else {
++                return caption(list.l10n.activity_earlier(list.earlier as i64))
++                    .foreground(list.palette.secondary_text)
++                    .margin(Thickness::uniform(space::Cell)).into();
++            };
+             let item = Item {
+                 row: row.clone(),
+                 open: list.expanded.contains(&row.key()),
+@@ -83,20 +91,9 @@ pub fn rows(list: Rows) -> View {
+                 palette: list.palette,
+                 on_press: list.on_press.clone(),
+             };
+-            keyed(key(row.key()), item_view(&item))
+-        })
+-        .collect();
+-    if list.earlier > 0 {
+-        children.push(keyed(
+-            "earlier",
+-            caption(list.l10n.activity_earlier(list.earlier as i64))
+-                .foreground(list.palette.secondary_text)
+-                .margin(Thickness::uniform(space::Cell)),
+-        ));
+-    }
+-    StackPanel::new().mark(ActivityMark::Rows)
+-        .margin(crate::widgets::table::Look::standard(list.palette).rows_margin())
+-        .keyed_children(children).into()
++            item_view(&item)
++        });
++    ItemsRepeater::new().mark(ActivityMark::Rows).margin(margin).virtual_source(source).into()
+ }
+ 
+ fn centered(content: impl Into<String>) -> View {

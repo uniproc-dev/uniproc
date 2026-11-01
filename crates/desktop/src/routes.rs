@@ -160,6 +160,52 @@ mod tests {
         }
     }
 
+    #[guinea::test(iterations = 1, exclusive = "agent")]
+    #[ignore = "manual Activity navigation timing; UNIPROC_ACTIVITY_PROBE_EVENTS selects history size"]
+    fn activity_navigation_probe(h: &mut Harness) {
+        use app_contracts::features::activity::{ActivityState, ShowSeries};
+        use app_contracts::features::agents::{ProcessCame, ProcessEvent, ProcessInstance, WindowsProcessEvents};
+        use std::sync::Arc;
+        use std::time::Instant;
+        use guinea::prelude::Load;
+        start(h);
+        let h = &*h;
+        let count = std::env::var("UNIPROC_ACTIVITY_PROBE_EVENTS").ok().and_then(|value| value.parse::<u32>().ok()).unwrap_or(10_000);
+        let mut app = crate::test_support::mount_application(h, Route::Settings {}).unwrap();
+        h.advance(Duration::from_secs(1));
+        app.settle();
+        h.dispatch::<ActivityState>().emit(ShowSeries(false));
+        h.settled();
+        let now = (domain::features::activity::ActivityDeps::default().now)();
+        let events: Vec<_> = (0..count).map(|index| ProcessEvent::Came(ProcessCame {
+            instance: ProcessInstance { pid: 10_000 + index, sequence: 1 },
+            at: now - 10_000_000 - u64::from(index % 180) * 10_000_000,
+            image_path: format!(r"C:\Activity Fixture\process-{index}.exe").into(),
+            ..Default::default()
+        })).collect();
+        let seed = Instant::now();
+        h.publish(WindowsProcessEvents { events: Arc::from(events), ..Default::default() }).settle();
+        println!("ACTIVITY_PROBE seed events={count} wall_ms={:.3}", seed.elapsed().as_secs_f64() * 1000.0);
+        fn nodes(node: &Node) -> usize { 1 + node.children.iter().map(nodes).sum::<usize>() }
+        for visit in 0..4 {
+            let entered = Instant::now();
+            let navigation = app.navigate(Route::Activity(ActivityRoute::Overview));
+            app.settle();
+            let elapsed = entered.elapsed();
+            let tree = app.tree();
+            let state = h.state::<ActivityState>();
+            let (rows, dots) = match &state.view {
+                Load::Ready(view) => (view.rows.len(), view.scatter.dots().count()),
+                _ => (0, 0),
+            };
+            let renders = navigation.chain().points().into_iter().filter(|point| matches!(point,
+                Point::Render { segment, .. } if segment.ends_with("Activity"))).count();
+            println!("ACTIVITY_PROBE visit={visit} events={count} harness_ms={:.3} rows={rows} dots={dots} nodes={} activity_renders={renders}", elapsed.as_secs_f64() * 1000.0, nodes(&tree));
+            app.navigate(Route::Settings {});
+            app.settle();
+        }
+    }
+
     #[guinea::test(iterations = 4, exclusive = "agent")]
     fn a_machine_sample_redraws_the_sidebar_charts_and_not_the_shell_or_the_page(h: &mut Harness) {
         start(h);
