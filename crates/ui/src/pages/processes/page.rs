@@ -323,6 +323,7 @@ impl ProcessesPage {
         }
     }
 
+    #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.view")]
     pub fn view(
         &self,
         state: &ProcessesState,
@@ -477,6 +478,7 @@ impl ProcessesPage {
         status_bar(&counts, l10n, palette)
     }
 
+    #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.table")]
     fn table(
         &self,
         state: &ProcessesState,

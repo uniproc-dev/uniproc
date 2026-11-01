@@ -216,6 +216,32 @@ mod tests {
     }
 
     #[guinea::test(iterations = 1)]
+    #[ignore = "manual Processes render-count diagnostic"]
+    fn processes_render_count_probe(h: &mut Harness) {
+        use guinea::observability::trace::Point;
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        println!("PROCESSES_RENDERS case,visit,renders,harness_ms");
+        for visit in 0..10 {
+            let rows = (0..400).map(|index| process(1000 + index, &format!("Fixture {index:05}"),
+                ((index * 7 + visit) % 100) as f32 / 10.0)).collect();
+            let started = std::time::Instant::now();
+            let report = h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+                processes: rows,
+                services: vec![service("sample", "Fixture service")],
+                ..Default::default()
+            })));
+            report.settle();
+            page.settle();
+            let renders = report.chain().points().into_iter().filter(|point| matches!(point,
+                Point::Render { segment, .. } if segment.ends_with("Processes"))).count();
+            println!("PROCESSES_RENDERS report,{visit},{renders},{:.6}", started.elapsed().as_secs_f64()*1000.0);
+            if visit == 0 { println!("PROCESSES_CHAIN {:#?}", report.chain()); }
+        }
+    }
+
+    #[guinea::test(iterations = 1)]
     fn unreadable_settings_return_an_error(h: &mut Harness) {
         let store = crate::test_support::install(h);
         store.set(["processes", "scan_interval_ms"], &"often").unwrap();

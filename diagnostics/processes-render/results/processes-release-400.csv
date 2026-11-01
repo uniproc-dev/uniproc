@@ -1,0 +1,7 @@
+case,span,calls,total_ms,median_ms,p95_ms
+same_snapshot-400-group1,build,50,38.844700,0.535100,1.636400
+same_snapshot-400-group1,drop,50,9.579800,0.169900,0.340600
+new_equal_snapshot-400-group1,build,50,149.178400,2.860100,4.269100
+new_equal_snapshot-400-group1,drop,50,12.979000,0.219000,0.353000
+metrics_and_rank-400-group1,build,50,182.207000,3.285800,7.117800
+metrics_and_rank-400-group1,drop,50,14.075400,0.246500,0.501100

@@ -1,0 +1,187 @@
+Processes View construction investigation, 2026-11-01
+
+Scope
+Neutral synthetic process rows, the current production ProcessesPage and native
+table implementation. No change to grouping, sorting, selection or rendering
+behaviour. The added trace spans are disabled unless a subscriber enables them;
+release_max_level_warn removes them in the normal release configuration.
+
+There are distinct costs: report-to-row preparation in domain, grouping and View
+construction in ui, native realization/update, layout and GPU presentation. The
+old processes_view_bench measures only the second of these. It drops the View
+without mounting it; virtual row factories are not invoked. Its cold-icon-cache
+label does not establish that icons were loaded in the measured interval.
+
+CPU probe
+processes_cpu_probe runs five warmups and 50 measured frames per case. It keeps
+one page and one WSL Rc snapshot, changing only the Windows rows as specified.
+Synthetic row creation/cloning happens before timing; View destruction is timed
+separately. Column defaults and CPU descending order are used, with PID 1010
+selected. Names and metadata are neutral; no executable icon extraction is part
+of the headless measurements. No native row_view calls were observed here.
+
+Cases
+same_snapshot: identical row Rc and values.
+new_equal_snapshot: a fresh row Rc with equal values.
+metrics_and_rank: fresh rows with changing metrics and CPU ordering.
+
+The active-heavy fixture spreads CPU over 0..9.9%, with ties, and is not a live
+process capture. Group-size 8 cases have eight members per name, initially
+collapsed. These workloads diagnose mechanisms; their absolute times should not
+be assigned to every real process list. Measurements share the user's machine
+and show substantial scheduling variation; medians and p95 are saved.
+
+Initial debug measurements, milliseconds, medians
+rows   group size  case                   build    GroupsCache   group_by_name  flatten
+400    1           same_snapshot            2.148     0.008         absent         0.341
+400    1           new_equal_snapshot      12.053     8.941         1.581          0.446
+400    1           metrics_and_rank        13.435    11.038         1.682          0.506
+2000   1           same_snapshot            7.455     0.010         absent         2.237
+2000   1           new_equal_snapshot      76.008    68.371        10.954          2.433
+2000   1           metrics_and_rank        74.108    65.960        10.496          2.478
+10000  1           same_snapshot           38.134     0.012         absent        14.548
+10000  1           new_equal_snapshot     462.619   424.122        50.511         14.971
+10000  1           metrics_and_rank       506.977   460.971        55.071         16.947
+400    8           same_snapshot            1.936     0.008         absent         0.066
+400    8           new_equal_snapshot       5.594     3.778         0.544          0.099
+400    8           metrics_and_rank          6.281     4.467         0.607          0.104
+
+Span durations are inclusive and nested: do not add GroupsCache and group_by_name
+or table and View. Per-span medians also need not add to the median frame time.
+For 400 independent rows, column construction is around 0.31 ms and table header/
+source View construction around 0.37 ms. Destruction of the headless View is
+around 0.4 ms, excluded from build above.
+
+Control without the profiling subscriber, 400 rows, group size 1
+same_snapshot 2.066 ms; new_equal_snapshot 12.625 ms; metrics_and_rank 11.516 ms.
+The close order of magnitude supports the attribution; no precise overhead ratio
+is claimed from independent shared-machine runs.
+
+Follow-up spans isolate sort_groups_with_cpu, 400 rows, group size 1
+CPU order: equal snapshot sort 5.572 ms / complete build 10.911 ms; changing
+metrics sort 6.057 ms / complete build 12.506 ms.
+PID order: equal snapshot sort 2.196 ms / complete build 8.013 ms; changing
+metrics sort 2.236 ms / complete build 8.564 ms.
+These compare different ordering workloads, not the same ordering with and
+without hysteresis. They do not establish a 4 ms gain from removing hysteresis.
+
+Native probe, debug, 1000x720 content
+The same ProcessesPage is mounted through a windows-reactor Component. It opens
+one window and updates every ~600 ms, allowing 300 ms of heartbeat observation
+after each update. Six updates per case; the first same-snapshot update is omitted
+from the summary because selected-section bookkeeping causes one further cache
+miss. Initial mount is recorded separately. Row factories are counted by the
+row_view span; no COM control identities or GPU timestamps are measured here.
+
+400 input processes, median milliseconds
+group size  subscriber  case                  Rust View   next UI callback
+1           enabled     same_snapshot          3.005        29.586
+1           enabled     new_equal_snapshot    12.205        39.433
+1           enabled     metrics_and_rank      11.825       122.415
+1           disabled    same_snapshot          1.919        22.857
+1           disabled    new_equal_snapshot    10.313        35.213
+1           disabled    metrics_and_rank      18.598       137.778
+8           enabled     same_snapshot          1.779        31.968
+8           enabled     new_equal_snapshot     6.051        35.622
+8           enabled     metrics_and_rank       5.844        89.440
+
+The independent-row run invoked 34 row factories at first mount and 35 per
+subsequent update. Their total Rust builder time was about 5.3..9.3 ms per update,
+outside the page View call. This demonstrates bounded native realization rather
+than creation of all 400 rows. It does not count native allocation/recycling.
+Even unchanged data caused row factories to be invoked on a new page View.
+
+The next-callback measurement begins before View construction and ends at a
+requested 1 ms UI timer. It includes native projection, layout and scheduling;
+timer granularity and unrelated work can affect it. It is not isolated CPU busy
+time, GPU time or presentation latency. The large additional interval for changed
+metrics/rank is observed but not attributed to a particular native function.
+First mount was 337 ms in the instrumented run; do not average that cold cost
+into the repeated-update numbers.
+
+Further native control separates metrics from ordering
+The extended probe adds metrics_stable_order: update the other metrics while
+holding each process's CPU value fixed. Its first update resets CPU values and
+is excluded from this case's summary. rank_only alternates ascending/descending
+order without changing the last row snapshot. Each case has six visits.
+
+In this later run (400 independent rows), median View / next callback ms:
+same snapshot 1.780 / 23.261; equal snapshot 8.262 / 29.590;
+metrics and rank 8.541 / 81.576; metrics with stable rank 6.958 / 37.973;
+rank alone 6.419 / 73.195. These independent runs also show why absolute wall
+times should be treated as shared-machine observations, not universal timings.
+Changing which processes occupy the visible slots increases the interval even
+with fixed metric values. The precise native costs still need stack attribution.
+
+Release control (the repository's opt-level=s, LTO, codegen-units=1)
+The trace spans are compiled out despite UNIPROC_PROFILE_SPANS=1. This is a
+headless View construction comparison; native release projection was not measured.
+Median build ms, same snapshot / new equal snapshot / changed metrics and rank:
+400 independent rows: 0.535 / 2.860 / 3.286.
+400 rows in 8-member groups: 0.216 / 0.567 / 0.606.
+2000 independent rows: 2.533 / 17.833 / 21.926.
+10000 independent rows: 19.450 / 132.992 / 62.432.
+The large stress run has substantial variation; its unequal equal/changed times
+are not used to claim that changing metrics makes rendering faster.
+
+Application-level render count
+The ignored processes_render_count_probe mounts the real Processes page and its
+real Processes/Services actors with platform fakes. Ten reports of 400 neutral
+processes each caused two Processes Render points per report. The closed menu
+does not prevent the page from reading/subscribing to the entire ServicesState.
+The saved causal chain has one Processes Render below the ProcessesState reducer
+and another below the ServicesState reducer. This is measured duplicate View
+construction in the harness, not proof of two native presents per report.
+No render-coalescing or subscription behaviour was changed in this investigation.
+
+This cross-feature subscription is an additional optimization candidate: narrow
+the service data consumed by the page, or mount its dependent surface separately,
+while preserving menu state, service properties/actions and failure feedback.
+
+Code findings
+1. GroupsCache::get tests Rc pointer identity for both Windows rows and WSL rows.
+   A new row snapshot rebuilds groups even if every row value is unchanged. It
+   detaches consoles, clones/group rows, rebuilds sections, attaches consoles and
+   sorts groups and members. A hit skips this work but not flattening or the rest
+   of ProcessesPage::table.
+2. CpuSort::sort builds a new map of active identities and creates/hashes each
+   row's identity again inside every comparator call. Function arguments are
+   evaluated eagerly, so CPU key lookups happen even when sorting by PID/name.
+   Equal primary values additionally compare names case-insensitively on demand.
+3. flatten_for_display materializes a new Vec<DisplayRow> with owned ProcessRow
+   clones for every displayed logical row, not just the viewport. The page then
+   builds press and context-menu target vectors for all these rows. Native
+   virtualization starts downstream of these operations.
+4. build_columns scans the report repeatedly for maxima/totals and recreates
+   columns/callbacks on every view. The status bar makes further category scans.
+   These are smaller than group rebuilding in this fixture.
+5. Native row identity is already the rank/index slot, not PID. This investigation
+   does not propose custom table drawing or undo the existing recycling design.
+
+Next candidates
+Separate stable group membership/topology from per-tick metrics; precompute sort
+keys once per item while preserving hysteresis; avoid constructing full menu
+targets for rows whose menu is not open. These are proposals, not implemented
+optimizations. A new grouping cache must still handle names/categories, ownership,
+service/window children, pinned/exited selection and WSL changes correctly.
+
+Run from the repository root in PowerShell
+cargo build -p ui --example processes_cpu_probe
+$env:UNIPROC_PROFILE_SPANS='1'
+$env:UNIPROC_PROFILE_GROUP_SIZE='1'
+$env:UNIPROC_PROFILE_REPORT='target/processes-cpu.csv'
+target/debug/examples/processes_cpu_probe.exe 400
+
+Set UNIPROC_PROFILE_SPANS=0 for the control. UNIPROC_PROFILE_SORT=pid selects PID;
+unset it for CPU. Native probe: build desktop example processes_render_probe,
+set UNIPROC_PROFILE_ROWS, UNIPROC_PROFILE_GROUP_SIZE and UNIPROC_PROFILE_REPORT,
+then launch it. It opens its own window, drives updates and closes normally.
+No mouse/keyboard input or changes to the running Uniproc are required.
+
+Validation
+Both CPU probe profiles and the native probe compiled successfully. All native
+runs closed their own windows normally, without stderr errors. The manual
+processes_render_count_probe passed. cargo test --workspace --offline passed:
+502 tests, 4 ignored (including this new manual diagnostic); application
+declaration and generated binding checks passed. The main application was not
+rebuilt/restarted by the probes. No grouping/sorting optimization is integrated.

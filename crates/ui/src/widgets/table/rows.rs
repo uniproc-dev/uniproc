@@ -46,6 +46,7 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
     )
 }
 
+#[tracing::instrument(skip_all, level = "trace", name = "processes_probe.row_view")]
 fn row_view<T, C: Mark>(row: &T, columns: &[ColumnSpec<T, C>], laid: &Laid) -> View {
     let cells = columns.iter().enumerate().map(|(at, column)| {
         let cell = Border::new()

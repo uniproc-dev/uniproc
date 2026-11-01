@@ -1,0 +1,136 @@
+PROCESSES_RENDERS case,visit,renders,harness_ms
+PROCESSES_RENDERS report,0,2,24.893600
+PROCESSES_CHAIN Chain {
+    point: Action {
+        message: "windows::WindowsReportMessage",
+    },
+    then: [
+        Chain {
+            point: Publish {
+                event: "windows::WindowsReportMessage",
+                subscribers: 2,
+            },
+            then: [
+                Chain {
+                    point: Deliver {
+                        event: "windows::WindowsReportMessage",
+                    },
+                    then: [
+                        Chain {
+                            point: Send {
+                                actor: "actor::ProcessesActor",
+                                message: "windows::WindowsReportMessage",
+                            },
+                            then: [
+                                Chain {
+                                    point: Handle {
+                                        actor: "actor::ProcessesActor",
+                                        message: "windows::WindowsReportMessage",
+                                    },
+                                    then: [
+                                        Chain {
+                                            point: Spawn {
+                                                actor: "actor::ProcessesActor",
+                                                actor_id: 5,
+                                                output: "actor::Built",
+                                            },
+                                            then: [
+                                                Chain {
+                                                    point: Settled {
+                                                        actor: "actor::ProcessesActor",
+                                                        actor_id: 5,
+                                                        output: "actor::Built",
+                                                        took_us: 957,
+                                                    },
+                                                    then: [
+                                                        Chain {
+                                                            point: Send {
+                                                                actor: "actor::ProcessesActor",
+                                                                message: "actor::Built",
+                                                            },
+                                                            then: [
+                                                                Chain {
+                                                                    point: Handle {
+                                                                        actor: "actor::ProcessesActor",
+                                                                        message: "actor::Built",
+                                                                    },
+                                                                    then: [
+                                                                        Chain {
+                                                                            point: Push {
+                                                                                reducer: "state::ProcessesState",
+                                                                            },
+                                                                            then: [],
+                                                                        },
+                                                                        Chain {
+                                                                            point: Render {
+                                                                                segment: "uniproc::pages::processes::Processes",
+                                                                                took_us: 2425,
+                                                                            },
+                                                                            then: [],
+                                                                        },
+                                                                    ],
+                                                                },
+                                                            ],
+                                                        },
+                                                    ],
+                                                },
+                                            ],
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+                Chain {
+                    point: Deliver {
+                        event: "windows::WindowsReportMessage",
+                    },
+                    then: [
+                        Chain {
+                            point: Send {
+                                actor: "actor::ServicesActor",
+                                message: "windows::WindowsReportMessage",
+                            },
+                            then: [
+                                Chain {
+                                    point: Handle {
+                                        actor: "actor::ServicesActor",
+                                        message: "windows::WindowsReportMessage",
+                                    },
+                                    then: [
+                                        Chain {
+                                            point: Push {
+                                                reducer: "state::ServicesState",
+                                            },
+                                            then: [],
+                                        },
+                                        Chain {
+                                            point: Render {
+                                                segment: "uniproc::pages::processes::Processes",
+                                                took_us: 15175,
+                                            },
+                                            then: [],
+                                        },
+                                    ],
+                                },
+                            ],
+                        },
+                    ],
+                },
+            ],
+        },
+    ],
+}
+PROCESSES_RENDERS report,1,2,27.492900
+PROCESSES_RENDERS report,2,2,32.826900
+PROCESSES_RENDERS report,3,2,29.304100
+PROCESSES_RENDERS report,4,2,25.861100
+PROCESSES_RENDERS report,5,2,18.115200
+PROCESSES_RENDERS report,6,2,31.684100
+PROCESSES_RENDERS report,7,2,25.499400
+PROCESSES_RENDERS report,8,2,15.809800
+PROCESSES_RENDERS report,9,2,14.777000
+test pages::processes::tests::processes_render_count_probe ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 195 filtered out; finished in 0.31s

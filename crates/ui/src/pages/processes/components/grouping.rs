@@ -41,6 +41,7 @@ fn group_key(row: &ProcessRow) -> GroupKey {
     (row.name.clone(), alone)
 }
 
+#[tracing::instrument(skip_all, level = "trace", name = "processes_probe.group_by_name")]
 pub(crate) fn group_by_name(rows: &[ProcessRow], leader_pid: Option<u32>) -> Vec<ProcessGroup> {
     let mut order: Vec<GroupKey> = Vec::new();
     let mut groups: HashMap<GroupKey, Vec<ProcessRow>> = HashMap::new();
@@ -599,6 +600,7 @@ fn push_with_details(out: &mut Vec<DisplayRow>, host: DisplayRow, section: &Sect
     }
 }
 
+#[tracing::instrument(skip_all, level = "trace", name = "processes_probe.flatten")]
 pub(crate) fn flatten_for_display(sections: &[Section], expanded: &ViewState<'_>) -> Vec<DisplayRow> {
     let mut out = Vec::new();
 
@@ -792,6 +794,7 @@ fn sort_groups(sections: &mut [Section], order: &Order) {
     sort_groups_with_cpu(sections, order, &mut CpuSort::default());
 }
 
+#[tracing::instrument(skip_all, level = "trace", name = "processes_probe.sort")]
 fn sort_groups_with_cpu(sections: &mut [Section], order: &Order, cpu: &mut CpuSort) {
     let mut next = HashMap::new();
     for section in sections {
@@ -877,6 +880,7 @@ impl GroupsCache {
         }
     }
 
+    #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.groups_cache")]
     pub(crate) fn get(
         &mut self,
         rows: &Rc<[ProcessRow]>,

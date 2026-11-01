@@ -784,6 +784,7 @@ pub(crate) struct ColumnInputs<'a> {
     pub(crate) header_menu: Callback<()>,
 }
 
+#[tracing::instrument(skip_all, level = "trace", name = "processes_probe.columns")]
 pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
     let ColumnInputs {
         layout,

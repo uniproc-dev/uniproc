@@ -103,6 +103,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         self
     }
 
+    #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.table_view")]
     pub fn build(self) -> View {
         let Self {
             rows,
