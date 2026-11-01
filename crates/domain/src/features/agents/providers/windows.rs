@@ -1,9 +1,7 @@
 use crate::features::agents::actions::{ActsOnWindows, WindowsTransport};
-use crate::features::agents::actor::{GenericAgentActor, Init, Ping};
+use crate::features::agents::actor::GenericAgentActor;
 use crate::features::agents::backend::{AgentBackend, InProcessError, Outdated};
-use crate::features::agents::settings::AgentSettings;
 use crate::features::agents::windows_feed::WindowsFeed;
-use crate::features::settings::settings::GeneralSettings;
 use amethystate::Field;
 use app_contracts::features::agents::{
     AgentConnectionState, WindowsAction, WindowsAgentInProcess,
@@ -12,7 +10,6 @@ use app_contracts::features::agents::{
 use futures::future::BoxFuture;
 use futures::StreamExt;
 use guinea::prelude::*;
-use guinea_plugin_store::StoreAccess;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::instrument;
@@ -234,19 +231,4 @@ impl AgentBackend for WindowsBackend {
     fn scan_unavailable(state: AgentConnectionState) -> Self::ScanMessage {
         WindowsReportMessage::Unavailable(state)
     }
-}
-
-pub fn windows_agent_feature(app: &mut FeatureBuilder, store: &amethystate::Store) -> anyhow::Result<()> {
-    let settings = store.try_settings::<AgentSettings>()?;
-    let general = store.try_settings::<GeneralSettings>()?;
-    let addr = app.spawn(GenericAgentActor::<WindowsBackend>::new(
-        settings.connect_attempt_secs(),
-        general.update_interval_ms(),
-    ));
-
-    app.every(settings.ping_period(), || Ping, addr.clone()).named("windows-agent-ping");
-
-    addr.send(Init);
-
-    Ok(())
 }

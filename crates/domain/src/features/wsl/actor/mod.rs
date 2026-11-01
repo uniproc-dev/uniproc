@@ -1,14 +1,17 @@
+mod actions;
+mod events;
+mod tasks;
+
+use super::scanner::DistroScan;
+use amethystate::Field;
+use app_contracts::features::agents::RemoteScanResult;
+use guinea::prelude::*;
 use std::rc::Rc;
 use std::time::Duration;
 
-use amethystate::Field;
-use app_contracts::features::agents::RemoteScanResult;
 use app_contracts::features::wsl::{
     AgentPresence, DistroRow, LinuxMachineSummary, WslMsg, WslState,
 };
-use guinea::prelude::*;
-
-use super::scanner::DistroScan;
 
 #[derive(Clone, Copy, Debug)]
 struct CpuSample {
@@ -45,7 +48,11 @@ pub struct WslActor {
 }
 
 impl WslActor {
-    pub fn new(push: Push<WslState>, configured: Field<String>, scan: fn(Duration) -> DistroScan) -> Self {
+    pub fn new(
+        push: Push<WslState>,
+        configured: Field<String>,
+        scan: fn(Duration) -> DistroScan,
+    ) -> Self {
         Self {
             push,
             distros: Rc::from(Vec::new()),
@@ -78,7 +85,10 @@ impl WslActor {
         if !configured.is_empty() {
             return Some(configured);
         }
-        self.distros.iter().find(|row| row.is_default).map(|row| row.name.clone())
+        self.distros
+            .iter()
+            .find(|row| row.is_default)
+            .map(|row| row.name.clone())
     }
 
     fn apply_presence(&mut self) {
@@ -106,7 +116,10 @@ impl WslActor {
     fn carry_known_metrics(&self, rows: &mut [DistroRow]) {
         for row in rows {
             if row.metrics.is_none()
-                && let Some(known) = self.distros.iter().find(|previous| previous.name == row.name)
+                && let Some(known) = self
+                    .distros
+                    .iter()
+                    .find(|previous| previous.name == row.name)
             {
                 row.metrics = known.metrics.clone();
             }
@@ -138,78 +151,14 @@ actor! {
     }
 }
 
-#[handler]
-fn handle_refresh(In(this, _, cx): In<WslActor, RefreshDistros>) {
-    if this.scanning {
-        return;
-    }
-    this.scanning = true;
-    let scan = (this.scan)(Scan::Timeout);
-    cx.task().spawn(async move {
-        match scan.await {
-            Ok(distros) => ScanResult::Distros(distros),
-            Err(err) => {
-                tracing::warn!(%err, "wsl distribution scan failed");
-                ScanResult::Failed
-            }
-        }
-    });
-}
-
-#[handler]
-fn on_scan_result(In(this, msg, _): In<WslActor, ScanResult>) {
-    this.scanning = false;
-    let ScanResult::Distros(mut distros) = msg else {
-        return;
-    };
-    this.carry_known_metrics(&mut distros);
-    this.distros = Rc::from(distros);
-    this.apply_presence();
-    this.publish();
-}
-
-#[handler]
-fn on_remote_scan(In(this, msg, _): In<WslActor, RemoteScanResult>) {
-    match msg {
-        RemoteScanResult::Scan(scan) => {
-            let sample = CpuSample {
-                busy_ns: scan.machine.busy_ns,
-                at_ns: scan.machine.last_tsc,
-            };
-            let known_percent = this.machine.as_ref().and_then(|m| m.cpu_percent);
-            let percent =
-                cpu_percent(this.previous_cpu, sample, scan.machine.cpu_count).or(known_percent);
-            this.previous_cpu = Some(sample);
-
-            let m = &scan.machine;
-            this.machine = Some(LinuxMachineSummary {
-                cpu_percent: percent,
-                memory_used_bytes: m.used_kb * 1024,
-                memory_total_bytes: m.total_kb * 1024,
-                disk_bytes: m.disk_read_bytes + m.disk_write_bytes,
-                net_bytes: m.tcp_rx_remote_bytes
-                    + m.tcp_tx_remote_bytes
-                    + m.udp_rx_remote_bytes
-                    + m.udp_tx_remote_bytes,
-                process_count: scan.processes.len(),
-                container_count: scan.docker_containers.len(),
-            });
-        }
-        RemoteScanResult::Unavailable(_) => {
-            this.machine = None;
-            this.previous_cpu = None;
-            this.forget_metrics();
-        }
-    }
-    this.apply_presence();
-    this.publish();
-}
-
 fn cpu_percent(previous: Option<CpuSample>, current: CpuSample, cpu_count: u32) -> Option<f32> {
     let previous = previous?;
     let cores = cpu_count.max(1) as f64;
 
-    let elapsed_ns = current.at_ns.checked_sub(previous.at_ns).filter(|elapsed| *elapsed > 0)? as f64;
+    let elapsed_ns = current
+        .at_ns
+        .checked_sub(previous.at_ns)
+        .filter(|elapsed| *elapsed > 0)? as f64;
     let busy_ns = current.busy_ns.checked_sub(previous.busy_ns)? as f64;
     Some(((busy_ns / (elapsed_ns * cores)) * 100.0).clamp(0.0, 100.0) as f32)
 }
@@ -277,7 +226,9 @@ mod tests {
 
     fn configured_for(h: &guinea::app::Harness, distro: &str, distros: Vec<DistroRow>) -> WslActor {
         let configured = Field::new_volatile(["wsl-test", "distro"], distro.to_string());
-        let mut actor = WslActor::new(detached_port(h), configured, |_| Box::pin(std::future::pending()));
+        let mut actor = WslActor::new(detached_port(h), configured, |_| {
+            Box::pin(std::future::pending())
+        });
         actor.distros = Rc::from(distros);
         actor
     }
@@ -288,9 +239,16 @@ mod tests {
 
     #[guinea::test]
     fn with_no_distribution_chosen_the_agent_is_in_the_wsl_default(h: &mut guinea::app::Harness) {
-        let mut actor = configured_for(h,
+        let mut actor = configured_for(
+            h,
             "",
-            vec![distro("Ubuntu", true), DistroRow { is_default: true, ..distro("Ubuntu-24.04", true) }],
+            vec![
+                distro("Ubuntu", true),
+                DistroRow {
+                    is_default: true,
+                    ..distro("Ubuntu-24.04", true)
+                },
+            ],
         );
         actor.apply_presence();
 
@@ -347,7 +305,10 @@ mod tests {
         actor.apply_presence();
 
         assert_eq!(
-            actor.distros[0].metrics.as_ref().map(|m| m.memory_used_bytes),
+            actor.distros[0]
+                .metrics
+                .as_ref()
+                .map(|m| m.memory_used_bytes),
             Some(512),
             "a fresh actor with no report yet must not blank what the page already showed"
         );
@@ -355,13 +316,16 @@ mod tests {
 
     #[guinea::test]
     fn a_rescan_carries_the_known_figures_onto_the_new_rows(h: &mut guinea::app::Harness) {
-        let actor = actor_with(h, vec![DistroRow {
-            metrics: Some(LinuxMachineSummary {
-                memory_used_bytes: 512,
-                ..LinuxMachineSummary::default()
-            }),
-            ..distro("Ubuntu", true)
-        }]);
+        let actor = actor_with(
+            h,
+            vec![DistroRow {
+                metrics: Some(LinuxMachineSummary {
+                    memory_used_bytes: 512,
+                    ..LinuxMachineSummary::default()
+                }),
+                ..distro("Ubuntu", true)
+            }],
+        );
 
         let mut scanned = vec![distro("Ubuntu", true)];
         actor.carry_known_metrics(&mut scanned);

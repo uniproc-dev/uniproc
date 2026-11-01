@@ -1,10 +1,8 @@
-use crate::features::agents::actor::{GenericAgentActor, Init, Ping};
+use crate::features::agents::actor::GenericAgentActor;
 use crate::features::agents::backend::AgentBackend;
 use crate::features::agents::decode;
 use crate::features::agents::linux_report::{LinuxReports, Update};
 use crate::features::agents::rpc::{RpcHandle, RpcService};
-use crate::features::agents::settings::AgentSettings;
-use crate::features::settings::settings::GeneralSettings;
 use amethystate::Field;
 use anyhow::{anyhow, bail};
 use app_contracts::features::agents::{
@@ -13,7 +11,6 @@ use app_contracts::features::agents::{
 use futures::StreamExt;
 use futures::channel::{mpsc, oneshot};
 use guinea::prelude::*;
-use guinea_plugin_store::StoreAccess;
 use ogurpchik::auth::handshake::{HandshakeMode, Protocol, authenticate_client};
 use ogurpchik::endpoint::Endpoint;
 use ogurpchik::rpc::{RpcSession, Side, spawn_session};
@@ -410,22 +407,4 @@ impl AgentBackend for WslBackend {
     fn scan_unavailable(state: AgentConnectionState) -> Self::ScanMessage {
         RemoteScanResult::Unavailable(state)
     }
-}
-
-pub fn wsl_agent_feature(app: &mut FeatureBuilder, store: &amethystate::Store) -> anyhow::Result<()> {
-    let settings = store.try_settings::<AgentSettings>()?;
-    let general = store.try_settings::<GeneralSettings>()?;
-    let (distro, agent_path) = (settings.wsl_distro(), settings.wsl_agent_path());
-    set_launch_config(move || (distro.get(), agent_path.get()));
-
-    let addr = app.spawn(GenericAgentActor::<WslBackend>::new(
-        settings.wsl_connect_timeout_secs(),
-        general.update_interval_ms(),
-    ));
-
-    app.every(settings.ping_period(), || Ping, addr.clone()).named("wsl-agent-ping");
-
-    addr.send(Init);
-
-    Ok(())
 }

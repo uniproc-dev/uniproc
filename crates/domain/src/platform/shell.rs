@@ -2,14 +2,14 @@ use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::sync::Arc;
 
-use anyhow::{bail, Result};
+use anyhow::{Result, bail};
 use app_contracts::features::processes::WindowCommand;
 use windows_core::{HSTRING, PCWSTR};
 
 use crate::bindings::{
-    CoInitializeEx, IsIconic, PostMessageW, SHObjectProperties, SetForegroundWindow, ShellExecuteW,
-    ShowWindow, COINIT_APARTMENTTHREADED, HWND, LPARAM, SHOP_FILEPATH, SW_MAXIMIZE, SW_MINIMIZE,
-    SW_RESTORE, SW_SHOWNORMAL, WM_CLOSE, WPARAM,
+    COINIT_APARTMENTTHREADED, CoInitializeEx, HWND, IsIconic, LPARAM, PostMessageW, SHOP_FILEPATH,
+    SHObjectProperties, SW_MAXIMIZE, SW_MINIMIZE, SW_RESTORE, SW_SHOWNORMAL, SetForegroundWindow,
+    ShellExecuteW, ShowWindow, WM_CLOSE, WPARAM,
 };
 
 #[link(name = "shell32", kind = "raw-dylib")]
@@ -33,7 +33,10 @@ pub enum ShellRequest {
     RevealFile(Arc<str>),
     FileProperties(Arc<str>),
     SearchOnline(Arc<str>),
-    Window { handle: isize, command: WindowCommand },
+    Window {
+        handle: isize,
+        command: WindowCommand,
+    },
 }
 
 pub fn run(request: ShellRequest) {
@@ -75,7 +78,12 @@ fn reveal_file(path: &str) -> Result<()> {
 
 fn file_properties(path: &str) -> Result<()> {
     let shown = unsafe {
-        SHObjectProperties(None, SHOP_FILEPATH as u32, &HSTRING::from(path), PCWSTR::null())
+        SHObjectProperties(
+            None,
+            SHOP_FILEPATH as u32,
+            &HSTRING::from(path),
+            PCWSTR::null(),
+        )
     };
     if !shown.as_bool() {
         bail!("SHObjectProperties refused {path}");
@@ -170,11 +178,13 @@ impl Launch {
 }
 
 pub fn launch(launch: Launch) {
-    let spawned = std::thread::Builder::new().name("system-tool".into()).spawn(move || {
-        if let Err(err) = shell_open(&launch) {
-            tracing::warn!(?launch, %err, "system tool did not start");
-        }
-    });
+    let spawned = std::thread::Builder::new()
+        .name("system-tool".into())
+        .spawn(move || {
+            if let Err(err) = shell_open(&launch) {
+                tracing::warn!(?launch, %err, "system tool did not start");
+            }
+        });
     if let Err(err) = spawned {
         tracing::warn!(%err, "system tool launcher thread did not start");
     }
@@ -188,7 +198,11 @@ fn shell_open(launch: &Launch) -> Result<()> {
             None,
             &HSTRING::from("open"),
             &HSTRING::from(launch.file.as_str()),
-            if launch.args.is_empty() { PCWSTR::null() } else { PCWSTR(args.as_ptr()) },
+            if launch.args.is_empty() {
+                PCWSTR::null()
+            } else {
+                PCWSTR(args.as_ptr())
+            },
             PCWSTR::null(),
             SW_SHOWNORMAL,
         )
@@ -198,4 +212,3 @@ fn shell_open(launch: &Launch) -> Result<()> {
     }
     Ok(())
 }
-

@@ -1,0 +1,46 @@
+mod actions;
+
+use super::settings::GeneralSettings;
+use guinea::prelude::*;
+
+use app_contracts::features::settings::{
+    SetByteUnits, SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SettingsMsg,
+    SettingsState, ShowSidebarChart, UpdateIntervalChanged,
+};
+
+#[derive(Debug)]
+pub struct SettingsActor {
+    push: Push<SettingsState>,
+    settings: GeneralSettings,
+}
+
+impl SettingsActor {
+    pub fn new(push: Push<SettingsState>, settings: GeneralSettings) -> Self {
+        Self { push, settings }
+    }
+
+    fn publish(&self) {
+        let state = self.settings.snapshot();
+        self.push.send(SettingsMsg::Set {
+            theme: state.theme,
+            start_page: state.start_page,
+            update_interval_ms: state.update_interval_ms,
+            units: state.units,
+            sidebar_charts: state.sidebar_charts,
+        });
+    }
+}
+
+actor! {
+    SettingsActor {
+        handlers {
+            SetTheme,
+            SetStartPage,
+            SetUpdateInterval,
+            SetByteUnits,
+            SetNetworkUnits,
+            ShowSidebarChart,
+        }
+        publishes { UpdateIntervalChanged }
+    }
+}

@@ -231,6 +231,10 @@ mod tests {
                 windows: desktop_windows,
                 shell: fake_shell,
             },
+            services: domain::features::services::ServicesDeps {
+                shell: fake_shell,
+                launch: |_| {},
+            },
             ..Default::default()
         })
     }

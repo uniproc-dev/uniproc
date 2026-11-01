@@ -57,12 +57,22 @@ process termination is never substituted for an action on a hosted service.
 | layer | file |
 |---|---|
 | contract | `app-contracts/src/features/<f>/{model,state,messages}.rs` |
-| behaviour | `domain/src/features/<f>/{actor,install}.rs` |
+| behaviour | `domain/src/features/<f>/actor/{mod,actions,events,tasks}.rs`, `install.rs` |
 | view | `ui/src/pages/<f>/` |
 | wiring | `desktop/src/pages/<f>.rs` or a layout in `desktop/src/layouts/` |
 
 - **State** is a `#[reducer]` over `<F>Msg`. Only the feature's actor sends `<F>Msg`,
   through its `Push<State>` port.
+- **Actor files**: `actor/mod.rs` owns the actor, its declaration and coordination;
+  `actions.rs` handles user actions, `events.rs` handles incoming data and task results,
+  and `tasks.rs` performs background work. Omit files with no role in the feature.
+  Selection, pending work, epochs and publication remain with the actor. Row building,
+  sorting, rate calculations and group rules live in the feature's own subject modules.
+- **Shared Windows operations** live in `domain/src/platform`: `shell` opens files,
+  launches programs and controls windows; `executable` resolves a service command line.
+  Processes, Services and System use these operations through their own dependency
+  parameters. Services receives `ServicesDeps`, not another feature's dependency bundle.
+  Shared machine summaries belong to `app_contracts::machine`.
 - **Actions** are `#[derive(guinea::Remote)] #[remote(action)]` structs. The view
   dispatches them; the actor handles them.
 - **The installer** (`#[installs]`) builds the state with `cx.state::<S>().driven_by(..)`,

@@ -1,332 +1,21 @@
 use app_contracts::machine::MachineSummary;
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::sync::Arc;
-use futures::future::BoxFuture;
 
 use app_contracts::features::agents::{
-    ActionFailure, ActionOutcome, AgentConnectionState, AgentStateRequest, GpuEngineId, ProcessRunState, RemoteScanResult, SignatureStatus,
-    WindowsAction, WindowsGpu, WindowsProcessStats, WindowsReport, WindowsReportMessage,
+    GpuEngineId, ProcessRunState, SignatureStatus, WindowsGpu, WindowsProcessStats, WindowsReport,
 };
 use app_contracts::features::processes::{
-    Deselect, DismissFailure, GpuEngineLabel, HostedService, Owner, ProcessCategory, ProcessColumn, ProcessCommand,
-    ProcessDetails, ProcessRow, ProcessStatus, ProcessesMsg, ProcessesState, RunImageCommand, RunProcessCommand,
-    RunWindowCommand, Select, RunNewTask, SelectLinux, Sort, Terminate, GroupCommand, RunGroupCommand, WslEnvironment,
+    GpuEngineLabel, HostedService, Owner, ProcessCategory, ProcessDetails, ProcessRow,
+    ProcessStatus,
 };
-use app_contracts::features::window::PressedAway;
-use guinea::prelude::*;
 use tracing::instrument;
 use uniproc_windows_agent::api::SERVICE_NAME;
 
-use super::rates::IoRates;
-use crate::features::agents::actions;
-use crate::platform::shell::ShellRequest;
 use super::windows_scan::AppWindows;
-use super::wsl_rows::environments_from_scan;
-
-#[derive(Clone, Debug)]
-pub struct Woke;
-
-pub struct Built {
-    epoch: u64,
-    rows: Vec<ProcessRow>,
-    machine: MachineSummary,
-    rates: IoRates,
-}
-
-pub struct Acted {
-    action: WindowsAction,
-    target: Arc<str>,
-    outcome: ActionOutcome,
-}
 
 const CONSOLE_HOSTS: [&str; 2] = ["conhost.exe", "OpenConsole.exe"];
 const SERVICE_HOST: &str = "svchost.exe";
-
-#[derive(Debug)]
-pub struct ProcessesActor {
-    push: Push<ProcessesState>,
-    rows: Rc<[ProcessRow]>,
-    wsl: Rc<[WslEnvironment]>,
-    machine_summary: MachineSummary,
-    sort_column: ProcessColumn,
-    descending: bool,
-    selected: Option<u32>,
-    selected_linux: Option<u32>,
-    agent_state: AgentConnectionState,
-    io_rates: IoRates,
-    building: bool,
-    pending: Option<Arc<WindowsReport>>,
-    epoch: u64,
-    linux_rates: IoRates,
-    windows: fn() -> AppWindows,
-    shell: fn(ShellRequest),
-}
-
-impl ProcessesActor {
-    pub fn new(push: Push<ProcessesState>, windows: fn() -> AppWindows, shell: fn(ShellRequest)) -> Self {
-        Self {
-            push,
-            windows,
-            shell,
-            rows: Rc::from(Vec::new()),
-            wsl: Rc::from(Vec::new()),
-            machine_summary: MachineSummary::default(),
-            agent_state: AgentConnectionState::Disconnected,
-            io_rates: IoRates::default(),
-            building: false,
-            pending: None,
-            epoch: 0,
-            linux_rates: IoRates::default(),
-            sort_column: ProcessColumn::Cpu,
-            descending: true,
-            selected: None,
-            selected_linux: None,
-        }
-    }
-
-    fn selected_row(&self) -> Option<&ProcessRow> {
-        let pid = self.selected?;
-        self.rows.iter().find(|row| row.pid == pid)
-    }
-
-    fn select_windows(&mut self, pid: Option<u32>) {
-        self.selected = pid;
-        self.push.send(ProcessesMsg::SetSelected(pid));
-        if self.selected_linux.take().is_some() {
-            self.push.send(ProcessesMsg::SetSelectedLinux(None));
-        }
-    }
-
-    fn clear_selection(&mut self) {
-        self.select_windows(None);
-    }
-
-    fn publish_wsl(&mut self, environments: Vec<WslEnvironment>) {
-        if *self.wsl == *environments {
-            return;
-        }
-        self.wsl = Rc::from(environments);
-        self.push.send(ProcessesMsg::SetWsl(self.wsl.clone()));
-    }
-
-    #[instrument(skip_all, level = "debug", fields(rows = self.rows.len()))]
-    fn publish_rows(&self) {
-        self.push.send(ProcessesMsg::SetRows {
-            rows: self.rows.clone(),
-            machine: self.machine_summary.clone(),
-            agent_state: self.agent_state,
-        });
-    }
-}
-
-actor! {
-    ProcessesActor {
-        handlers {
-            Sort,
-            Select,
-            SelectLinux,
-            Deselect,
-            Terminate => { task Acted }
-            RunGroupCommand => { task Acted }
-            RunNewTask,
-            RunProcessCommand => { task Acted }
-            RunImageCommand,
-            RunWindowCommand,
-            Built => { task Built loop }
-            Woke,
-            Acted,
-            DismissFailure,
-        }
-        subscribes {
-            WindowsReportMessage => { task Built }
-            RemoteScanResult,
-            PressedAway,
-        }
-        publishes { AgentStateRequest }
-    }
-}
-
-#[handler]
-fn sort(In(this, Sort(column), _): In<ProcessesActor, Sort>) {
-    if this.sort_column == column {
-        this.descending = !this.descending;
-    } else {
-        this.descending = !column.sorts_ascending_first();
-        this.sort_column = column;
-    }
-    this.push.send(ProcessesMsg::SetSort {
-        column: this.sort_column,
-        descending: this.descending,
-    });
-}
-
-#[handler]
-fn select(In(this, Select(pid), _): In<ProcessesActor, Select>) {
-    this.select_windows(Some(pid));
-}
-
-#[handler]
-fn select_linux(In(this, SelectLinux(key), _): In<ProcessesActor, SelectLinux>) {
-    if this.selected.take().is_some() {
-        this.push.send(ProcessesMsg::SetSelected(None));
-    }
-    this.selected_linux = Some(key);
-    this.push.send(ProcessesMsg::SetSelectedLinux(this.selected_linux));
-}
-
-#[handler]
-fn deselect(In(this, _msg, _): In<ProcessesActor, Deselect>) {
-    this.clear_selection();
-}
-
-#[handler]
-fn terminate(In(this, _msg, cx): In<ProcessesActor, Terminate>) {
-    let Some(row) = this.selected_row() else {
-        return;
-    };
-    if !row.takes_actions() {
-        tracing::debug!(pid = row.pid, "a kernel process or the monitor itself is not ended");
-        return;
-    }
-    cx.task().spawn(act(WindowsAction::Kill { pid: row.pid }, row.display_name.clone(), cx.async_ctx()));
-}
-
-#[handler]
-fn run_group_command(In(this, RunGroupCommand { pids, command }, cx): In<ProcessesActor, RunGroupCommand>) {
-    for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
-        let pid = row.pid;
-        if !row.takes_actions() {
-            tracing::debug!(pid, ?command, "a kernel process or the monitor itself is left out of its group");
-            continue;
-        }
-        let action = match command {
-            GroupCommand::End => WindowsAction::Kill { pid },
-            GroupCommand::Suspend => WindowsAction::Suspend { pid },
-            GroupCommand::Resume => WindowsAction::Resume { pid },
-        };
-        cx.task().spawn(act(action, row.display_name.clone(), cx.async_ctx()));
-    }
-}
-
-#[handler]
-fn run_new_task(In(this, _msg, _): In<ProcessesActor, RunNewTask>) {
-    (this.shell)(ShellRequest::RunNewTask);
-}
-
-#[handler]
-fn run_process_command(In(this, RunProcessCommand(command), cx): In<ProcessesActor, RunProcessCommand>) {
-    let Some(row) = this.selected_row() else {
-        return;
-    };
-    let pid = row.pid;
-    let action = match command {
-        ProcessCommand::Suspend => Some(WindowsAction::Suspend { pid }),
-        ProcessCommand::Resume => Some(WindowsAction::Resume { pid }),
-        ProcessCommand::Priority(priority) => Some(WindowsAction::SetPriority { pid, priority }),
-        ProcessCommand::OpenFileLocation | ProcessCommand::Properties | ProcessCommand::SearchOnline => None,
-    };
-    if let Some(action) = action {
-        if row.takes_actions() {
-            cx.task().spawn(act(action, row.display_name.clone(), cx.async_ctx()));
-        } else {
-            tracing::debug!(pid, ?command, "a kernel process or the monitor itself is left alone");
-        }
-        return;
-    }
-    if let Some(request) = image_request(command, &row.exe_path, &row.name) {
-        (this.shell)(request);
-    }
-}
-
-#[handler]
-fn run_image_command(In(this, RunImageCommand { command, exe_path, name }, _): In<ProcessesActor, RunImageCommand>) {
-    let exe_path: Arc<str> = Arc::from(exe_path);
-    let name: Arc<str> = Arc::from(name);
-    if let Some(request) = image_request(command, &exe_path, &name) {
-        (this.shell)(request);
-    }
-}
-
-#[handler]
-fn run_window_command(In(this, RunWindowCommand { handle, command }, _): In<ProcessesActor, RunWindowCommand>) {
-    (this.shell)(ShellRequest::Window { handle, command });
-}
-
-#[handler]
-fn on_windows_report(In(this, msg, cx): In<ProcessesActor, WindowsReportMessage>) {
-    match msg {
-        WindowsReportMessage::Report(report) => {
-            if let Some(work) = build(this, report) {
-                cx.task().spawn(work);
-            }
-        }
-        WindowsReportMessage::Unavailable(state) => {
-            this.epoch += 1;
-            this.pending = None;
-            this.agent_state = state;
-            this.publish_rows();
-        }
-    }
-}
-
-#[handler]
-fn on_built(In(this, Built { epoch, rows, machine, rates }, cx): In<ProcessesActor, Built>) {
-    this.building = false;
-    if epoch == this.epoch {
-        this.io_rates = rates;
-        this.agent_state = AgentConnectionState::Connected;
-        this.machine_summary = machine;
-        this.rows = Rc::from(rows);
-        this.publish_rows();
-    }
-    if let Some(report) = this.pending.take() {
-        if let Some(work) = build(this, report) {
-            cx.task().spawn(work);
-        }
-    }
-}
-
-#[handler]
-fn on_linux_scan(In(this, msg, _): In<ProcessesActor, RemoteScanResult>) {
-    let environments = match msg {
-        RemoteScanResult::Scan(scan) => {
-            environments_from_scan(&scan, &mut this.linux_rates, tokio::time::Instant::now())
-        }
-        RemoteScanResult::Unavailable(_) => {
-            this.linux_rates = IoRates::default();
-            Vec::new()
-        }
-    };
-    this.publish_wsl(environments);
-}
-
-#[handler]
-fn on_pressed_away(In(this, _msg, _): In<ProcessesActor, PressedAway>) {
-    this.clear_selection();
-}
-
-#[handler]
-fn on_woke(In(this, Woke, cx): In<ProcessesActor, Woke>) {
-    this.epoch += 1;
-    this.io_rates = IoRates::default();
-    this.linux_rates = IoRates::default();
-    cx.publish(AgentStateRequest);
-}
-
-#[handler]
-fn on_acted(In(this, Acted { action, target, outcome }, _): In<ProcessesActor, Acted>) {
-    if outcome == ActionOutcome::Done {
-        return;
-    }
-    tracing::warn!(?action, ?outcome, "the action did not go through");
-    this.push.send(ProcessesMsg::SetFailure(Some(ActionFailure { action, target, outcome })));
-}
-
-#[handler]
-fn dismiss_failure(In(this, _msg, _): In<ProcessesActor, DismissFailure>) {
-    this.push.send(ProcessesMsg::SetFailure(None));
-}
 
 fn shown_name(p: &WindowsProcessStats) -> Arc<str> {
     if p.display_name.is_empty() {
@@ -337,7 +26,9 @@ fn shown_name(p: &WindowsProcessStats) -> Arc<str> {
 }
 
 fn is_console_host(p: &WindowsProcessStats) -> bool {
-    CONSOLE_HOSTS.iter().any(|host| p.name.eq_ignore_ascii_case(host))
+    CONSOLE_HOSTS
+        .iter()
+        .any(|host| p.name.eq_ignore_ascii_case(host))
 }
 
 fn console_owner<'a>(
@@ -375,7 +66,10 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
     let mut console_clients: HashMap<u32, Vec<&WindowsProcessStats>> = HashMap::new();
     if has_console_hosts {
         for p in report.processes.iter().filter(|p| p.console_host_pid != 0) {
-            console_clients.entry(p.console_host_pid).or_default().push(p);
+            console_clients
+                .entry(p.console_host_pid)
+                .or_default()
+                .push(p);
         }
     }
     let mut known_signatures: HashMap<&str, SignatureStatus> = HashMap::new();
@@ -482,8 +176,16 @@ fn status(state: &ProcessRunState) -> ProcessStatus {
 }
 
 fn gpu_engine(engine: GpuEngineId, gpus: &[WindowsGpu]) -> Option<GpuEngineLabel> {
-    let (adapter, gpu) = gpus.iter().enumerate().find(|(_, gpu)| gpu.luid == engine.adapter_luid)?;
-    let name = gpu.engines.iter().find(|known| known.ordinal == engine.ordinal)?.name.clone();
+    let (adapter, gpu) = gpus
+        .iter()
+        .enumerate()
+        .find(|(_, gpu)| gpu.luid == engine.adapter_luid)?;
+    let name = gpu
+        .engines
+        .iter()
+        .find(|known| known.ordinal == engine.ordinal)?
+        .name
+        .clone();
     Some(GpuEngineLabel {
         adapter: adapter as u32,
         engine: name,
@@ -507,7 +209,7 @@ fn details(p: &WindowsProcessStats, gpus: &[WindowsGpu]) -> ProcessDetails {
     }
 }
 
-fn machine_summary(report: &WindowsReport) -> MachineSummary {
+pub(super) fn machine_summary(report: &WindowsReport) -> MachineSummary {
     let machine = &report.machine;
     MachineSummary {
         cpu_percent: machine.cpu_percent,
@@ -518,41 +220,6 @@ fn machine_summary(report: &WindowsReport) -> MachineSummary {
         gpu_percent: machine.gpu_percent(),
         gpu_memory_used_bytes: machine.gpu_dedicated_used_bytes(),
         ..MachineSummary::default()
-    }
-}
-
-fn build(this: &mut ProcessesActor, report: Arc<WindowsReport>) -> Option<BoxFuture<'static, Built>> {
-    if this.building {
-        this.pending = Some(report);
-        return None;
-    }
-    this.building = true;
-    let epoch = this.epoch;
-    let windows = this.windows;
-    let mut rates = std::mem::take(&mut this.io_rates);
-    Some(Box::pin(async move {
-        let mut rows = rows_from_report(&report, &windows());
-        rates.apply(&mut rows, tokio::time::Instant::now());
-        Built {
-            epoch,
-            rows,
-            machine: machine_summary(&report),
-            rates,
-        }
-    }))
-}
-
-async fn act(action: WindowsAction, target: Arc<str>, cx: AsyncContext<ProcessesActor>) -> Acted {
-    let outcome = actions::request(cx, action.clone()).await;
-    Acted { action, target, outcome }
-}
-
-fn image_request(command: ProcessCommand, exe_path: &Arc<str>, name: &Arc<str>) -> Option<ShellRequest> {
-    match command {
-        ProcessCommand::OpenFileLocation if !exe_path.is_empty() => Some(ShellRequest::RevealFile(exe_path.clone())),
-        ProcessCommand::Properties if !exe_path.is_empty() => Some(ShellRequest::FileProperties(exe_path.clone())),
-        ProcessCommand::SearchOnline => Some(ShellRequest::SearchOnline(name.clone())),
-        _ => None,
     }
 }
 
@@ -593,7 +260,8 @@ mod tests {
 
     #[test]
     fn a_console_host_is_not_owned_by_a_process_that_took_its_parents_pid_later() {
-        let started = |p: WindowsProcessStats, start_time: u64| WindowsProcessStats { start_time, ..p };
+        let started =
+            |p: WindowsProcessStats, start_time: u64| WindowsProcessStats { start_time, ..p };
         let report = WindowsReport {
             processes: vec![
                 started(stats(500, 1234, "conhost.exe", "Console Window Host"), 100),
@@ -659,7 +327,11 @@ mod tests {
 
         let rows = rows_from_report(&report, &AppWindows::default());
         let player = &rows[0].details;
-        assert_eq!(player.status, ProcessStatus::Suspended, "suspended wins over efficiency mode");
+        assert_eq!(
+            player.status,
+            ProcessStatus::Suspended,
+            "suspended wins over efficiency mode"
+        );
         assert_eq!(&*player.publisher, "Contoso");
         assert_eq!(
             player.gpu_engine,
@@ -668,7 +340,10 @@ mod tests {
                 engine: "Video Decode".into(),
             })
         );
-        assert_eq!(rows[1].details.gpu_engine, None, "an engine that is not busy is not named");
+        assert_eq!(
+            rows[1].details.gpu_engine, None,
+            "an engine that is not busy is not named"
+        );
         assert_eq!(rows[1].details.status, ProcessStatus::Running);
     }
 
@@ -691,9 +366,17 @@ mod tests {
         let rows = rows_from_report(&report, &AppWindows::default());
         let memory = |pid: u32| rows.iter().find(|r| r.pid == pid).unwrap().memory_bytes;
 
-        assert_eq!(memory(1), 2_000, "the guest's RAM is mapped, the private set leaves it out");
+        assert_eq!(
+            memory(1),
+            2_000,
+            "the guest's RAM is mapped, the private set leaves it out"
+        );
         assert_eq!(memory(2), 300);
-        assert_eq!(memory(3), 300, "not yet checked reads as an ordinary process");
+        assert_eq!(
+            memory(3),
+            300,
+            "not yet checked reads as an ordinary process"
+        );
     }
 
     fn owned_by(rows: &[ProcessRow], pid: u32) -> Option<(&str, usize)> {
@@ -727,13 +410,25 @@ mod tests {
         let rows = rows_from_report(&report, &AppWindows::default());
         let owner = |pid: u32| owned_by(&rows, pid).map(|(name, _)| name);
 
-        assert_eq!(owner(20), Some("app.exe"), "its creator is gone, the client remains");
+        assert_eq!(
+            owner(20),
+            Some("app.exe"),
+            "its creator is gone, the client remains"
+        );
         let owner_pid = |pid: u32| rows.iter().find(|r| r.pid == pid).and_then(|r| r.owner_pid);
         assert_eq!(owner_pid(20), Some(21));
         assert_eq!(owner_pid(31), Some(32));
         assert_eq!(owner_pid(21), None, "only console hosts point at an owner");
-        assert_eq!(owner(31), Some("cmd.exe"), "the root client, not the one it started");
-        assert_eq!(owner(40), Some("pwsh.exe"), "OpenConsole is a console host too");
+        assert_eq!(
+            owner(31),
+            Some("cmd.exe"),
+            "the root client, not the one it started"
+        );
+        assert_eq!(
+            owner(40),
+            Some("pwsh.exe"),
+            "OpenConsole is a console host too"
+        );
     }
 
     use app_contracts::features::agents::WindowsServiceStats;
@@ -803,5 +498,4 @@ mod tests {
         assert_eq!(category(2), ProcessCategory::BackgroundMicrosoft);
         assert_eq!(category(3), ProcessCategory::BackgroundThirdParty);
     }
-
 }

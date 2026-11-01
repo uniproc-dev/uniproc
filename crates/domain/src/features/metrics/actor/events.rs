@@ -1,0 +1,54 @@
+use super::*;
+
+#[handler]
+fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
+    let report = match msg {
+        WindowsReportMessage::Report(report) => report,
+        WindowsReportMessage::Unavailable(_) => {
+            this.totals.clear();
+            return;
+        }
+    };
+    let machine = &report.machine;
+    let memory_percent = if machine.total_physical_bytes > 0 {
+        (machine.used_physical_bytes() as f32 / machine.total_physical_bytes as f32) * 100.0
+    } else {
+        0.0
+    };
+
+    this.publish(MetricsMsg::Machine {
+        at: now_ms(),
+        cpu: machine.cpu_percent,
+        memory: memory_percent,
+        gpu: machine.gpu_percent(),
+        machine: MachineSummary {
+            cpu_percent: machine.cpu_percent,
+            cpu_current_mhz: machine.cpu_current_mhz,
+            cpu_max_mhz: machine.cpu_max_mhz,
+            memory_used_bytes: machine.used_physical_bytes(),
+            memory_total_bytes: machine.total_physical_bytes,
+            gpu_percent: machine.gpu_percent(),
+            gpu_memory_used_bytes: machine.gpu_dedicated_used_bytes(),
+            ..MachineSummary::default()
+        },
+    });
+}
+
+#[handler]
+fn on_machine_sample(In(this, sample, _): In<MetricsActor, WindowsMachineSample>) {
+    let machine = &sample.machine;
+    let totals = Totals {
+        clock_100ns: sample.clock_100ns,
+        disk_bytes: machine.disk_read_bytes + machine.disk_write_bytes,
+        network_bytes: machine.net_rx_bytes + machine.net_tx_bytes,
+    };
+    let Some((disk, network)) = this.totals.push(totals) else {
+        return;
+    };
+
+    this.publish(MetricsMsg::Rates {
+        at: now_ms(),
+        disk,
+        network,
+    });
+}
