@@ -115,7 +115,7 @@ impl Component for Probe {
                 self.settling = None;
                 self.pending = Instant::now();
                 self.last = self.pending;
-                self.scene = self.page.view(
+                let table = self.page.view(
                     &self.state,
                     &Dispatch::nowhere(),
                     &self.l10n,
@@ -126,6 +126,12 @@ impl Component for Probe {
                     &Default::default(),
                     &Dispatch::nowhere(),
                 );
+                self.scene = Grid::new()
+                    .children((
+                        table,
+                        ui::widgets::action_failure::action_failure(None, &self.l10n, || {}),
+                    ))
+                    .into();
                 self.build = self.pending.elapsed().as_secs_f64() * 1000.0;
                 self.timer = Some(cx.set_timeout(Duration::from_millis(1), Message::Measured));
             }

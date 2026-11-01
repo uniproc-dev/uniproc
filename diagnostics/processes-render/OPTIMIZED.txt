@@ -1,0 +1,83 @@
+Processes preparation optimization, 2026-11-01
+
+Implemented
+Processes is now a layout with an independently mounted ProcessesFeedback page.
+The table subscribes to ServicesState only while its service menu is open.
+Process/service failure feedback retains the original precedence and dismiss
+actions. A report now builds the Processes table once, instead of twice, in the
+same real-page harness probe. The menu remains live while open and unsubscribes
+after closing. Feedback can update independently of the table.
+
+CPU sort keys are computed once per item using sort_by_cached_key. The key keeps
+the original direction, idle handling, Unicode char-lowercase comparison, raw
+name and PID tie breakers. Hysteresis still uses the original 0.2/0.3/0.4 bounds;
+raw metric values are untouched. Other sort columns no longer compute CPU keys
+inside each comparison. History is still updated and pruned for every column.
+
+GroupsCache distinguishes equal data from stable topology. An equal new Rc
+updates the held snapshot without regrouping. Stable input PID order, names,
+categories and console ownership allow rows and aggregates to refresh inside
+existing groups. Member sums use PID order to preserve floating-point results.
+Windows and WSL host groups retain their members; multiple VM hosts preserve
+their aggregate metrics. WSL changes refresh environment data without rebuilding
+Windows groups while the presence/absence of the environment section is stable.
+Membership, input order, grouping/selection/pin/layout changes and held exited
+rows conservatively retain the full rebuild path. All row metadata, window and
+service children, monitor flags and metric values are copied from the new data.
+
+Measurements
+The baseline is preserved in results/. Post-change samples are in optimized/;
+optimized/comparison.csv joins the same cases. Synthetic fixtures, 5 warmups and
+50 frames, upper sample medians; shared machine, so absolute times vary. These
+are View preparation costs, not complete frame/present latency.
+
+The probes now compose a closed failure tip beside ProcessesPage because that
+tip moved into its own application scope. The measured headless/native scene
+thus retains the original logical widgets; the gain is not measured by simply
+omitting the old closed tip. The standalone probes do not include the new
+guinea child scope's scheduling overhead; the real-page harness checks that
+composition independently.
+
+400 independent rows, median build milliseconds, before -> final run
+case                  debug             release
+same snapshot         2.148 -> 1.273     0.535 -> 0.260
+new equal snapshot   12.053 -> 0.874     2.860 -> 0.341
+metrics and rank     13.435 -> 2.990     3.286 -> 1.052
+
+During the series, the optimized release metrics/rank case ranged around
+0.7..1.1 ms in separate runs. Do not treat one ratio as a universal guarantee.
+For 400 rows in 8-member groups, the final release metrics/rank case was
+0.527 ms versus 0.606 ms before; the larger gain is for independent groups.
+The cache's group_by_name span is absent from steady metrics-only updates.
+
+Native debug probe, final median View / next-callback milliseconds
+same snapshot: 1.093 / 15.846
+equal snapshot: 1.102 / 15.409
+metrics and rank: 3.121 / 53.538
+metrics with fixed CPU ordering: 3.055 / 25.212
+rank direction alone: 4.317 / 55.487
+
+The native intervals include projection, layout, timer granularity and scheduling.
+They are not GPU timestamps or isolated CPU busy time. Native update costs during
+reordering remain material and have not been attributed to a native stack here.
+The table still uses native ItemsRepeater, ScrollViewer and View cells; no custom
+rendering or new scrolling code was added.
+
+Validation
+cargo test --workspace --offline: 505 passed, 4 ignored, including application
+declaration validation and generated binding checks. The ignored render-count
+probe was also run separately and passed: 10 reports, one table render each.
+New regressions compare incremental groups against forced rebuilds through
+metadata, ownership, membership, pin, input-order and WSL changes, including
+multiple VM hosts and hysteresis. Unicode tie ordering is checked against the
+original comparator. A page test covers live service controls and closing the
+menu without duplicate table renders. Existing selection, pinned-position,
+process/service actions, failure feedback and navigation tests passed.
+
+The normal debug application also builds with cargo build -p desktop --offline.
+The running old executable was preserved as target/debug/uniproc-before-processes-opt.exe
+because Windows prevented replacing it. The current target/debug/uniproc.exe is
+the new build; the already open application was not restarted.
+
+Reproduce using the commands in RESULTS.txt. To verify report isolation:
+cargo test -p desktop processes_render_count_probe -- --ignored --nocapture

@@ -48,7 +48,12 @@ visibility and widths. The overview and settings page use that same catalogue;
 `ServicesSettings` persists visibility, widths and order. `ServicesArea` owns the feature
 across both routes. Service startup type, account and control capabilities come from
 the Windows service, never from SCM calls made by the UI.
-The Processes overview installs ServicesFeature for actions on hosted-service rows.
+The Processes overview is a layout and installs ServicesFeature for actions on hosted-service rows.
+Its table reads ServicesState only while a service menu is open; ProcessesFeedback
+owns failure feedback and its state subscriptions separately. Unrelated service reports
+must not rebuild the process table. The grouping cache refreshes existing Windows groups
+when input PID order, names, categories and console ownership are unchanged; topology or
+layout changes rebuild them. CPU sorting caches comparison keys and retains hysteresis.
 Both pages use `widgets::service_menu` and the Services actor for Start, Stop and Restart;
 process termination is never substituted for an action on a hosted service.
 

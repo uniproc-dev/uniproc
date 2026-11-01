@@ -1,6 +1,7 @@
 mod activity;
 mod activity_groups;
 mod processes;
+mod processes_feedback;
 mod processes_settings;
 mod services;
 mod service_operations;

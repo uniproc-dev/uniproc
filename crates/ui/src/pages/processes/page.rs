@@ -7,7 +7,7 @@ use std::sync::Arc;
 use amethystate::{Field, ReactiveMap};
 use app_contracts::features::agents::AgentConnectionState;
 use app_contracts::features::processes::{
-    ColumnConfig, Deselect, DismissFailure, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessesState, RunNewTask,
+    ColumnConfig, Deselect, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessesState, RunNewTask,
     RunProcessCommand,
     RunImageCommand, RunWindowCommand, Select, SelectLinux, Sort, Terminate, GroupCommand, RunGroupCommand,
 };
@@ -35,7 +35,6 @@ use super::components::status::{status_bar, StatusCounts};
 use super::marks::ProcessesMark;
 use crate::l10n::L10n;
 use crate::theme::{radius, size, space, Palette};
-use crate::widgets::action_failure::action_failure;
 use crate::widgets::button::{command_button, command_divider, icon_button};
 use crate::widgets::page::{loading, page_frame, page_title};
 use crate::widgets::selection::SelectionMark;
@@ -191,6 +190,10 @@ fn toggle_pin(map: Option<&ReactiveMap<String, PinnedProcess>>, name: String, pi
 }
 
 impl ProcessesPage {
+    pub fn needs_services(&self) -> bool {
+        self.menu.as_ref().is_some_and(|menu| matches!(menu.target, MenuTarget::Service { .. }))
+    }
+
     pub fn new(settings: Option<ProcessesSettingsMaps>) -> Self {
         let memory_as_percent = settings.as_ref().is_some_and(|maps| maps.memory_as_percent.get());
         let (columns, column_order, collapsed_sections, pins, by_type_setting, section_ranks) = match settings {
@@ -450,18 +453,7 @@ impl ProcessesPage {
                 .into()
         };
 
-        let dismiss = dispatch.clone();
-        let service_dismiss = service_dispatch.clone();
-        let process_failed = state.failure.is_some();
-        Grid::new()
-            .children((
-                page_frame(header, body, Self::status(state, l10n, palette), palette),
-                action_failure(state.failure.as_ref().or(services.failure.as_ref()), l10n, move || {
-                    if process_failed { dismiss.emit(DismissFailure); }
-                    else { service_dismiss.emit(services::DismissFailure); }
-                }),
-            ))
-            .into()
+        page_frame(header, body, Self::status(state, l10n, palette), palette).into()
     }
 
     fn status(state: &ProcessesState, l10n: &L10n, palette: Palette) -> View {

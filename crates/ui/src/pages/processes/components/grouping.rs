@@ -25,6 +25,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 use std::sync::Arc;
 
+#[derive(Debug, PartialEq)]
 pub(crate) struct ProcessGroup {
     leader: ProcessRow,
     members: Vec<ProcessRow>,
@@ -68,23 +69,30 @@ pub(crate) fn group_by_name(rows: &[ProcessRow], leader_pid: Option<u32>) -> Vec
                 .and_then(|pid| members.iter().position(|r| r.pid == pid))
                 .unwrap_or(0);
 
-            let leader = if members.len() > 1 {
-                ProcessRow {
-                    cpu_percent: members.iter().map(|r| r.cpu_percent).sum(),
-                    memory_bytes: members.iter().map(|r| r.memory_bytes).sum(),
-                    disk_bytes: members.iter().map(|r| r.disk_bytes).sum(),
-                    net_bytes: members.iter().map(|r| r.net_bytes).fold(0, u64::saturating_add),
-                    gpu_percent: members.iter().map(|r| r.gpu_percent).sum(),
-                    gpu_memory_bytes: members.iter().map(|r| r.gpu_memory_bytes).sum(),
-                    ..members[leader_idx].clone()
-                }
-            } else {
-                members[0].clone()
-            };
+            let leader = group_leader(&members, &members[leader_idx]);
 
             Some(ProcessGroup { leader, members })
         })
         .collect()
+}
+
+fn group_leader(members: &[ProcessRow], leader: &ProcessRow) -> ProcessRow {
+    if members.len() > 1 {
+        ProcessRow {
+            cpu_percent: members.iter().map(|r| r.cpu_percent).sum(),
+            memory_bytes: members.iter().map(|r| r.memory_bytes).sum(),
+            disk_bytes: members.iter().map(|r| r.disk_bytes).sum(),
+            net_bytes: members
+                .iter()
+                .map(|r| r.net_bytes)
+                .fold(0, u64::saturating_add),
+            gpu_percent: members.iter().map(|r| r.gpu_percent).sum(),
+            gpu_memory_bytes: members.iter().map(|r| r.gpu_memory_bytes).sum(),
+            ..leader.clone()
+        }
+    } else {
+        leader.clone()
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -200,7 +208,10 @@ impl Environment {
             cpu_percent: processes.iter().map(|p| p.row.cpu_percent).sum(),
             memory_bytes: processes.iter().map(|p| p.row.memory_bytes).sum(),
             disk_bytes: processes.iter().map(|p| p.row.disk_bytes).sum(),
-            net_bytes: processes.iter().map(|p| p.row.net_bytes).fold(0, u64::saturating_add),
+            net_bytes: processes
+                .iter()
+                .map(|p| p.row.net_bytes)
+                .fold(0, u64::saturating_add),
             gpu_percent: processes.iter().map(|p| p.row.gpu_percent).sum(),
             gpu_memory_bytes: processes.iter().map(|p| p.row.gpu_memory_bytes).sum(),
             exe_path: "".into(),
@@ -241,7 +252,7 @@ pub(crate) struct Section {
     groups: Vec<ProcessGroup>,
     absent: Vec<(Arc<str>, PinnedProcess)>,
     environments: Vec<Environment>,
-    host: Option<ProcessRow>,
+    host: Option<ProcessGroup>,
     environments_under: Option<u32>,
     consoles: HashMap<u32, Vec<ProcessRow>>,
 }
@@ -284,7 +295,7 @@ impl Section {
         })
     }
 
-    fn wsl(host: Option<ProcessRow>, environments: Vec<Environment>) -> Option<Self> {
+    fn wsl(host: Option<ProcessGroup>, environments: Vec<Environment>) -> Option<Self> {
         (host.is_some() || !environments.is_empty()).then(|| Self {
             host,
             environments,
@@ -309,7 +320,8 @@ fn absent_pins(groups: &[ProcessGroup], pins: &Pins) -> Vec<(Arc<str>, PinnedPro
 
 fn one_section(groups: Vec<ProcessGroup>, pins: &Pins, wsl: &[WslEnvironment]) -> Vec<Section> {
     let absent = absent_pins(&groups, pins);
-    let (pinned, rest): (Vec<_>, Vec<_>) = groups.into_iter().partition(|group| is_pinned(group, pins));
+    let (pinned, rest): (Vec<_>, Vec<_>) =
+        groups.into_iter().partition(|group| is_pinned(group, pins));
     let rest_id = SectionId::Category(ProcessCategory::ORDER[0]);
     let mut sections: Vec<Section> = [
         Section::with_absent(SectionId::Pinned, false, pinned, absent),
@@ -356,7 +368,7 @@ fn split_keeping(
 ) -> Vec<Section> {
     let mut absent = absent_pins(&groups, pins);
     let (hosts, groups): (Vec<_>, Vec<_>) = groups.into_iter().partition(is_wsl_host);
-    let mut wsl_section = Section::wsl(hosts.into_iter().next().map(|host| host.leader), environments_of(wsl));
+    let mut wsl_section = Section::wsl(hosts.into_iter().next(), environments_of(wsl));
     let mut by_section: HashMap<SectionId, Vec<ProcessGroup>> = HashMap::new();
     for group in groups {
         let id = if is_pinned(&group, pins) {
@@ -482,7 +494,7 @@ impl SectionTotals {
                 group_count,
                 ..Self::default()
             };
-            totals.add(host);
+            totals.add(&host.leader);
         }
         totals
     }
@@ -782,10 +794,29 @@ impl CpuSort {
             };
             next.insert(key, active);
         }
-        let cpu = |item: &T| {
-            sorted_cpu(row(item)).map(|value| if next[&identity(item)] { value } else { 0 })
-        };
-        rows.sort_by(|a, b| compare_rows(order, row(a), row(b), cpu(a), cpu(b)));
+        if order.column == ProcessColumn::Cpu {
+            let key = |item: &T| {
+                let row = row(item);
+                let cpu =
+                    sorted_cpu(row).map(|value| if next[&identity(item)] { value } else { 0 });
+                let name: String = row
+                    .display_name
+                    .chars()
+                    .flat_map(char::to_lowercase)
+                    .collect();
+                (cpu, name, row.name.clone(), row.pid)
+            };
+            if order.descending {
+                rows.sort_by_cached_key(|item| {
+                    let (cpu, name, raw, pid) = key(item);
+                    (std::cmp::Reverse(cpu), name, raw, pid)
+                });
+            } else {
+                rows.sort_by_cached_key(key);
+            }
+        } else {
+            rows.sort_by(|a, b| compare_rows(order, row(a), row(b), None, None));
+        }
     }
 }
 
@@ -863,6 +894,40 @@ fn same<T: ?Sized>(held: &Option<Rc<T>>, now: &Rc<T>) -> bool {
     held.as_ref().is_some_and(|held| Rc::ptr_eq(held, now))
 }
 
+fn same_topology(before: &[ProcessRow], after: &[ProcessRow]) -> bool {
+    before.len() == after.len()
+        && before.iter().zip(after).all(|(before, after)| {
+            before.pid == after.pid
+                && before.name == after.name
+                && before.category == after.category
+                && before.owner_pid == after.owner_pid
+        })
+}
+
+impl ProcessGroup {
+    fn refresh(&mut self, latest: &HashMap<u32, &ProcessRow>) {
+        for member in &mut self.members {
+            member.clone_from(latest[&member.pid]);
+        }
+        self.members.sort_unstable_by_key(|row| row.pid);
+        self.leader = group_leader(&self.members, latest[&self.leader.pid]);
+    }
+}
+
+fn refresh_groups(sections: &mut [Section], latest: &HashMap<u32, &ProcessRow>) {
+    for section in sections {
+        for group in &mut section.groups {
+            group.refresh(latest);
+        }
+        for console in section.consoles.values_mut().flatten() {
+            console.clone_from(latest[&console.pid]);
+        }
+        if let Some(host) = &mut section.host {
+            host.refresh(latest);
+        }
+    }
+}
+
 impl GroupsCache {
     pub(crate) fn empty() -> Self {
         Self {
@@ -897,28 +962,70 @@ impl GroupsCache {
             section_order,
         } = grouping;
         let same_exited = self.exited.len() == exited.len()
-            && self.exited.iter().zip(exited).all(|(pid, row)| *pid == row.pid);
-        if !same(&self.rows, rows)
-            || !same(&self.wsl, wsl)
-            || !same_exited
+            && self
+                .exited
+                .iter()
+                .zip(exited)
+                .all(|(pid, row)| *pid == row.pid);
+        let layout_changed = !same_exited
             || self.selected != selected
             || self.kept != kept
             || self.order != *order
             || self.by_type != by_type
             || self.pins != *pins
-            || self.section_order != *section_order
-        {
-            let (mut rest, consoles) = detach_consoles(rows);
-            rest.extend(exited.iter().cloned());
-            let groups = group_by_name(&rest, selected);
-            self.sections = if by_type {
-                split_keeping(groups, pins, wsl, selected.zip(kept), section_order)
+            || self.section_order != *section_order;
+        if !same(&self.rows, rows) || !same(&self.wsl, wsl) || layout_changed {
+            let same_wsl = same(&self.wsl, wsl)
+                || self
+                    .wsl
+                    .as_ref()
+                    .is_some_and(|before| before.as_ref() == wsl.as_ref());
+            let same_rows = same(&self.rows, rows)
+                || self.rows.as_ref().is_some_and(|before| before.as_ref() == rows.as_ref());
+            let same_wsl_layout = self.wsl.as_ref().is_some_and(|before| before.is_empty() == wsl.is_empty());
+            if !layout_changed
+                && exited.is_empty()
+                && same_wsl
+                && same_rows
+            {
+                self.rows = Some(rows.clone());
+                self.wsl = Some(wsl.clone());
+                return &mut self.sections;
+            }
+            let reusable = !layout_changed
+                && exited.is_empty()
+                && same_wsl_layout
+                && self
+                    .rows
+                    .as_ref()
+                    .is_some_and(|before| same_topology(before, rows));
+            let latest: HashMap<_, _> = if reusable && !same_rows {
+                rows.iter().map(|row| (row.pid, row)).collect()
             } else {
-                one_section(groups, pins, wsl)
+                HashMap::new()
             };
+            if reusable && (same_rows || latest.len() == rows.len()) {
+                if !same_rows { refresh_groups(&mut self.sections, &latest); }
+                if !same_wsl {
+                    for section in &mut self.sections {
+                        if !section.environments.is_empty() {
+                            section.environments = environments_of(wsl);
+                        }
+                    }
+                }
+            } else {
+                let (mut rest, consoles) = detach_consoles(rows);
+                rest.extend(exited.iter().cloned());
+                let groups = group_by_name(&rest, selected);
+                self.sections = if by_type {
+                    split_keeping(groups, pins, wsl, selected.zip(kept), section_order)
+                } else {
+                    one_section(groups, pins, wsl)
+                };
+                attach_consoles(&mut self.sections, consoles);
+            }
             self.pins.clone_from(pins);
             self.section_order.clone_from(section_order);
-            attach_consoles(&mut self.sections, consoles);
             sort_groups_with_cpu(&mut self.sections, order, &mut self.cpu);
             self.rows = Some(rows.clone());
             self.wsl = Some(wsl.clone());
@@ -1033,7 +1140,8 @@ fn section_of(sections: &[Section], selection: Option<Selection>) -> Option<Sect
 
 impl Held {
     pub(crate) fn section(&self, selection: Option<Selection>) -> Option<SectionId> {
-        self.section.filter(|_| selection.is_some() && self.selection == selection)
+        self.section
+            .filter(|_| selection.is_some() && self.selection == selection)
     }
 
     pub(crate) fn exited(&self, selection: Option<Selection>, rows: &[ProcessRow]) -> Vec<ProcessRow> {
@@ -1352,6 +1460,158 @@ pub(crate) mod tests {
         let mut members = vec![leader.clone()];
         members.extend(rest);
         ProcessGroup { leader, members }
+    }
+
+    #[test]
+    fn cached_cpu_keys_keep_unicode_ties_and_direction() {
+        let names = ["ΟΣ", "ΟΣΑ", "οσ", "ος", "İ", "I", "ß", "ёж", "ЁЖ"];
+        for descending in [false, true] {
+            let order = Order {
+                column: ProcessColumn::Cpu,
+                descending,
+            };
+            let mut actual: Vec<_> = names
+                .iter()
+                .enumerate()
+                .map(|(index, name)| {
+                    let mut row = row(index as u32 + 1, name);
+                    row.cpu_percent = 1.0;
+                    row
+                })
+                .collect();
+            let mut expected = actual.clone();
+            expected.sort_by(|a, b| compare_rows(&order, a, b, sorted_cpu(a), sorted_cpu(b)));
+            CpuSort::default().sort(
+                &mut HashMap::new(),
+                &mut actual,
+                &order,
+                |row| row,
+                |row| CpuIdentity::Process(row.pid, row.name.clone()),
+            );
+            assert_eq!(actual, expected);
+        }
+    }
+
+    fn assert_same_sections(actual: &[Section], expected: &[Section]) {
+        assert_eq!(actual.len(), expected.len());
+        for (actual, expected) in actual.iter().zip(expected) {
+            assert_eq!(
+                (
+                    actual.id,
+                    actual.headed,
+                    actual.ruled,
+                    actual.environments_under
+                ),
+                (
+                    expected.id,
+                    expected.headed,
+                    expected.ruled,
+                    expected.environments_under
+                )
+            );
+            assert_eq!(actual.absent, expected.absent);
+            assert_eq!(actual.host, expected.host);
+            assert_eq!(actual.consoles, expected.consoles);
+            assert_eq!(actual.groups.len(), expected.groups.len());
+            for (actual, expected) in actual.groups.iter().zip(&expected.groups) {
+                assert_eq!(actual.leader, expected.leader);
+                assert_eq!(actual.members, expected.members);
+            }
+            assert_eq!(actual.environments.len(), expected.environments.len());
+            for (actual, expected) in actual.environments.iter().zip(&expected.environments) {
+                assert_eq!(
+                    (actual.pid_ns, actual.kind),
+                    (expected.pid_ns, expected.kind)
+                );
+                assert_eq!(actual.leader, expected.leader);
+                assert_eq!(actual.processes, expected.processes);
+            }
+        }
+    }
+
+    #[test]
+    fn refreshing_groups_matches_rebuilding_through_metrics_and_topology_changes() {
+        for by_type in [false, true] {
+            let mut actual = GroupsCache::empty();
+            let mut expected = GroupsCache::empty();
+            let order = cpu_order();
+            let mut pins = Pins::new();
+            let mut input: Vec<_> = (1..=24)
+                .map(|pid| {
+                    categorised(
+                        pid,
+                        &format!("Fixture {}", pid / 4),
+                        ProcessCategory::ORDER[(pid as usize / 4) % ProcessCategory::ORDER.len()],
+                    )
+                })
+                .collect();
+            input.push(vm(100));
+            input.push(vm(102));
+            let mut console = row(101, "conhost.exe");
+            console.owner_pid = Some(1);
+            input.push(console);
+            let mut wsl: Rc<[WslEnvironment]> = ubuntu_and_web().into();
+            for tick in 0..40 {
+                for row in input.iter_mut().filter(|_| tick < 35) {
+                    row.cpu_percent = ((row.pid + tick) % 9) as f32 * 0.1;
+                    row.gpu_percent = ((row.pid + tick) % 4) as f32 * 0.25;
+                    row.memory_bytes = u64::from(row.pid + tick) * 4096;
+                    row.disk_bytes = u64::from(tick) * 256;
+                    row.net_bytes = u64::from(tick) * 512;
+                    row.display_name = format!("Fixture {} tick {tick}", row.pid).into();
+                }
+                match tick {
+                    4 => input[0].windows = main_window(),
+                    6 => input[1].services = hosting(2, "unused", &["Fixture service"]).services,
+                    8 => input[2].name = "renamed.exe".into(),
+                    10 => input[3].category = ProcessCategory::WindowsService,
+                    12 => input.last_mut().unwrap().owner_pid = Some(2),
+                    14 => input.push(row(200, "new.exe")),
+                    16 => {
+                        input.remove(4);
+                    }
+                    18 => input.reverse(),
+                    20 => {
+                        pins.insert(input[0].name.clone(), PinnedProcess::default());
+                    }
+                    22 => wsl = Rc::from([]),
+                    24 => wsl = ubuntu_and_web().into(),
+                    26 => {
+                        let mut changed = wsl.to_vec();
+                        changed[0].name = "Renamed distro".into();
+                        changed[0].processes = vec![linux(100, 1, "init"), linux(105, 5, "worker")].into();
+                        wsl = changed.into();
+                    },
+                    28 => {
+                        let mut changed = wsl.to_vec();
+                        changed.push(environment(555, "another", EnvironmentKind::DockerContainer, vec![linux(555, 1, "init")]));
+                        wsl = changed.into();
+                    },
+                    30 => wsl = wsl[1..].to_vec().into(),
+                    36 => wsl = ubuntu_and_web().into(),
+                    _ => {}
+                }
+                let rows: Rc<[ProcessRow]> = input.clone().into();
+                expected.rows = None;
+                let actual = actual.get(
+                    &rows,
+                    &[],
+                    Grouping {
+                        wsl: &wsl,
+                        ..grouped(by_type, &order, &pins)
+                    },
+                );
+                let expected = expected.get(
+                    &rows,
+                    &[],
+                    Grouping {
+                        wsl: &wsl,
+                        ..grouped(by_type, &order, &pins)
+                    },
+                );
+                assert_same_sections(actual, expected);
+            }
+        }
     }
 
     #[test]
@@ -2061,7 +2321,8 @@ pub(crate) mod tests {
         console
     }
 
-    static DEFAULT_ORDER: std::sync::LazyLock<SectionOrder> = std::sync::LazyLock::new(SectionOrder::default);
+    static DEFAULT_ORDER: std::sync::LazyLock<SectionOrder> =
+        std::sync::LazyLock::new(SectionOrder::default);
 
     fn no_wsl() -> &'static Rc<[WslEnvironment]> {
         Box::leak(Box::new(Rc::from(Vec::new())))
@@ -2262,7 +2523,10 @@ pub(crate) mod tests {
     }
 
     fn absent(rows: &[DisplayRow]) -> Vec<&str> {
-        rows.iter().filter(|d| d.absent).map(|d| &*d.row.name).collect()
+        rows.iter()
+            .filter(|d| d.absent)
+            .map(|d| &*d.row.name)
+            .collect()
     }
 
     #[test]

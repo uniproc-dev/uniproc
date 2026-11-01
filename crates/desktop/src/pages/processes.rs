@@ -2,11 +2,11 @@ use app_contracts::features::processes::ProcessesState;
 use app_contracts::features::settings::SettingsState;
 use domain::features::processes::settings::ProcessesSettings;
 use guinea::feature::Install;
-use guinea::winui::{page, Page, PageCx, UpdateCx};
+use guinea::winui::{layout, Layout, LayoutCx, UpdateCx};
 use guinea_plugin_store::StoreAccess;
 use ui::pages::processes::{ProcessesMsg, ProcessesPage, ProcessesSettingsMaps};
 use ui::theme::{scheme_context, Palette};
-use windows_reactor::{Callback, View};
+use windows_reactor::{Callback, Grid, View};
 
 use crate::routes::ProcessesRoute;
 
@@ -26,8 +26,8 @@ pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<Proces
     })
 }
 
-#[page]
-impl Page for Processes {
+#[layout]
+impl Layout for Processes {
     type Message = ProcessesMsg;
 
     fn install(_ctx: &Install, store: amethystate::Store, services: domain::features::services::ServicesDeps) -> anyhow::Result<Self> {
@@ -39,13 +39,17 @@ impl Page for Processes {
         self.0.update(message);
     }
 
-    fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
+    fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let (state, dispatch) = cx.read::<ProcessesState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ProcessesMsg| message);
         let menu = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ProcessesMsg::MenuDismiss))), None);
+        let bus = cx.bus();
+        let dismiss_menu = Callback::new(move |()| menu.call(ProcessesMsg::MenuDismiss));
+        cx.use_effect_guard("uniproc::table_events", (), move || {
+            crate::table_events::subscribe(bus, Some(dismiss_menu), None)
+        });
         let dismiss = forward.clone();
         let selected = state.selected;
         cx.use_effect("uniproc::processes::menu_needs_a_selection", selected, move || {
@@ -58,8 +62,17 @@ impl Page for Processes {
         let open_settings = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Settings); });
         let (settings, _) = cx.read::<SettingsState>();
         let units = settings.units;
-        let (services, service_dispatch) = cx.read::<app_contracts::features::services::ServicesState>();
-        self.0.view(&state, &dispatch, &l10n, palette, forward, open_settings, units, &services, &service_dispatch)
+        let draw = |services: &app_contracts::features::services::ServicesState, service_dispatch: &guinea::prelude::Dispatch| {
+            self.0.view(&state, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch)
+        };
+        let table = if self.0.needs_services() {
+            let (services, service_dispatch) = cx.read::<app_contracts::features::services::ServicesState>();
+            draw(&services, &service_dispatch)
+        } else {
+            draw(&Default::default(), &guinea::prelude::Dispatch::nowhere())
+        };
+        let feedback: View = cx.mount::<super::processes_feedback::ProcessesFeedback>(&()).into();
+        Grid::new().children((table, feedback)).into()
     }
 }
 
@@ -238,6 +251,36 @@ mod tests {
                 Point::Render { segment, .. } if segment.ends_with("Processes"))).count();
             println!("PROCESSES_RENDERS report,{visit},{renders},{:.6}", started.elapsed().as_secs_f64()*1000.0);
             if visit == 0 { println!("PROCESSES_CHAIN {:#?}", report.chain()); }
+        }
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn service_menu_updates_without_duplicate_closed_table_renders(h: &mut Harness) {
+        use guinea::observability::trace::Point;
+        use ui::widgets::service_menu::ServiceMenuMark;
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        open(&mut page, "DHCP Client +1 — svchost.exe");
+        for menu_open in [false, true, false] {
+            if menu_open { right_click(&mut page, "Windows Audio"); }
+            else { page.send(ProcessesMsg::MenuDismiss); page.settle(); }
+            let mut audio = service("Audiosrv", "Windows Audio");
+            if menu_open { audio.state = WindowsServiceState::Stopped; }
+            let report = h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+                processes: machine(), services: vec![audio, service("Dhcp", "DHCP Client")],
+                ..Default::default()
+            })));
+            report.settle(); page.settle();
+            let renders = report.chain().points().into_iter().filter(|point| matches!(point,
+                Point::Render { segment, .. } if segment.ends_with("Processes"))).count();
+            if !menu_open { assert!(renders <= 1, "closed menu caused {renders} table renders"); }
+            if menu_open {
+                let start = page.find(ServiceMenuMark::MenuStart).unwrap();
+                assert_eq!(page.property(start, PropertyId::IsEnabled), Some(&PropertyValue::Bool(true)));
+                let stop = page.find(ServiceMenuMark::MenuStop).unwrap();
+                assert_eq!(page.property(stop, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
+            }
         }
     }
 

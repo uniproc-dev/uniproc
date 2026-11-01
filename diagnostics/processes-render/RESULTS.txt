@@ -1,5 +1,8 @@
 Processes View construction investigation, 2026-11-01
 
+This records the baseline investigation. See OPTIMIZED.txt for the implemented
+optimization, post-change measurements and current composition.
+
 Scope
 Neutral synthetic process rows, the current production ProcessesPage and native
 table implementation. No change to grouping, sorting, selection or rendering

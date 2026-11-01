@@ -32,8 +32,8 @@ fn main() {
     for case in ["same_snapshot", "new_equal_snapshot", "metrics_and_rank"] {
         let page = ProcessesPage::new(None);
         let mut state = fixture::state(fixture::rows(count, group_size, 0));
-        let draw = |state: &_| {
-            page.view(
+        let draw = |state: &_| -> windows_reactor::View {
+            let table = page.view(
                 state,
                 &dispatch,
                 &l10n,
@@ -43,7 +43,13 @@ fn main() {
                 Units::default(),
                 &services,
                 &dispatch,
-            )
+            );
+            windows_reactor::Grid::new()
+                .children((
+                    table,
+                    ui::widgets::action_failure::action_failure(None, &l10n, || {}),
+                ))
+                .into()
         };
         for _ in 0..5 {
             drop(draw(&state));
