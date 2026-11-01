@@ -1,0 +1,144 @@
+Activity GPU experiments, 2026-11-01
+
+Scope
+Standalone, headless release probe on NVIDIA GeForce RTX 3060. No renderer or
+behaviour in Uniproc was changed. This compares candidate pipelines, not the
+complete Scatter widget, application navigation latency, FPS or presentation.
+
+Method
+25 measured repetitions after 5 warmups. Medians are reported below. D3D11
+timestamp/disjoint queries measure the GPU interval; wall time includes an
+explicit completion wait. Submit time includes native calls and any blocking
+inside them: it is not isolated CPU busy time. These intervals overlap and must
+not be added. Timestamp spans can include stalls and idle gaps between commands.
+Resource allocation and HLSL compilation are outside repeated measurements.
+
+Inputs use absolute 100 ns timestamps split into uint32 halves. Relative-time
+subtraction happens before conversion to float. Packed input is 16 bytes per
+point, output coordinates 8 bytes. The application's full Dot is 32 bytes; these
+upload measurements are not for the full application record.
+
+The compute shader transforms time/duration into x/logarithmic-y coordinates.
+CPU comparison is a scalar Rust loop with preallocated output, not all possible
+CPU implementations. Every mode is read back outside timing and checked against
+the CPU result. Maximum accepted error is 0.02 px, observed below 0.0002 px.
+Full upload and 1% upload use UpdateSubresource. upload_readback GPU timestamps
+exclude the subsequent copy/readback; its wall interval includes both and the
+allocation/copy of a CPU Vec.
+
+Rendering targets a 1000x300 offscreen texture. Direct2D gets precomputed CPU
+coordinates and issues one fill_ellipse per opaque radius-2.5 circle. D3D11 uses
+one DrawInstanced call and computes coordinates in its vertex shader; no compute
+pass is required for this drawing path. Both use hard, aliased edges. Alpha-mask
+intersection-over-union checks occupancy, not exact colours or antialiased image
+equivalence. The initial 10k/100k comparisons exceeded 0.994 IoU. Later probes
+record each IoU and reject values <=0.95; low-count boundary differences can be
+proportionally larger. This is not proof of full visual equivalence.
+
+Missing from this renderer: antialiasing, per-point styles/opacity, rings, labels,
+hit testing, brushing, selection, native surface lifetime and device-loss handling.
+No claim of a drop-in replacement or the same speedup in Activity is justified.
+
+Initial correlated dataset, saved in results/compute-correlated.json and
+results/render-correlated.json
+The duration grows with index, producing a dense curved band. It is a synthetic
+overlap-heavy case, not a captured workload. Later spread runs use deterministic
+hashed durations uniform on the log axis, distributed across the plot.
+
+Coordinate transform, milliseconds
+points   CPU      resident GPU/wall   1% upload GPU/wall   full upload GPU/wall   full upload+readback wall
+10k      0.1265   0.0041 / 0.0746    0.0051 / 0.0719     0.0389 / 0.1377       0.1904
+100k     0.8117   0.0080 / 0.0519    0.0102 / 0.0805     0.1587 / 0.3979       0.9805
+1m       8.9705   0.0747 / 0.1220    0.1106 / 0.1742     1.6021 / 4.2323       7.9047
+
+Rendering with resident input, milliseconds
+points   path                  submit     GPU interval   wall including wait
+10k      individual Direct2D    10.7768      0.6717         11.7800
+10k      instanced D3D11         0.0016      0.0164          0.0581
+100k     individual Direct2D   113.8640     54.2218        125.6103
+100k     instanced D3D11         0.0258      0.4792          2.6627
+
+Direct2D geometry experiments
+Paths contain clockwise circular contours with winding fill. Cached realizations
+are created with flattening tolerance 0.1. Path construction and realization
+creation are measured separately as call latency, outside steady drawing. A
+single filled path can incur processing on each draw; a geometry realization
+prepares a reusable resource. Overlapping contour processing is a significant
+cost for these inputs.
+
+Single path, correlated 1k: path construction 0.948 ms, realization creation
+53.993 ms. Repeated FillGeometry submit 32.462 ms, versus individual ellipses
+1.095 ms and cached realization 0.0295 ms. The early run stopped at a stricter
+0.98 occupancy check for the instanced image (observed 0.97958); completed timings
+are preserved in geometry-single-small.txt, not presented as an all-mode pass.
+
+Blocks of 256, correlated 10k: path construction 8.483 ms, realizations 2800.843 ms.
+The 100k realization construction was stopped while still running; the process
+had consumed 62.61 s CPU including the preceding 10k case. This is a lower-bound
+observation, not a completed build measurement. Completed 10k results are saved
+in results/geometry-correlated-partial.json. Earlier uninstrumented/combined-path runs
+were aborted too; their exact slow stage was not established.
+
+Distributed dataset, saved in results/spread-chunk16.json,
+results/spread-chunk256.json and results/spread-repeat.json
+100k points, milliseconds; each row reports medians of its own 25 repetitions.
+path                         submit    GPU interval    wall including wait
+individual D2D, chunk16 run   111.906     57.302        126.264
+cached D2D, blocks of 16       54.696     23.641         85.519
+instanced, chunk16 run          0.008      0.333          0.444
+individual D2D, chunk256 run  123.288     62.516        141.242
+cached D2D, blocks of 256      13.221      6.374         31.501
+instanced, chunk256 run         0.022      0.461         15.887
+individual D2D, repeat        112.255     53.761        125.405
+instanced, repeat              0.025      0.335         15.409
+
+Raw sample arrays accompany these runs. For the chunk16 instanced run, wall p95
+is 1.838 ms; for the independent repeat it is 16.498 ms. Full wait intervals vary
+substantially between runs despite sub-millisecond GPU timestamp spans. The
+cause of that scheduling/wait variation was not established. Do not turn the GPU
+timestamp alone into a frame-latency/FPS or Activity-entry promise.
+
+Cold setup for 100k: 16-point blocks took 121.143 ms path construction plus
+862.766 ms realization creation; 256-point blocks took 107.576 plus 2132.172 ms.
+That makes full geometry reconstruction unattractive on each update even when
+steady drawing improves. Incremental reuse may change the balance but has not
+been measured here. Cached D2D occupancy IoU exceeded 0.999; instanced at 100k
+was 0.999756. The spread 10k instanced comparison was 0.983930, so differences
+in edge coverage are real; the images are not claimed pixel-identical.
+
+Compute repeat on spread data, saved in results/compute-spread.json
+100k: CPU transform 0.755 ms; resident GPU/wall 0.008/0.052 ms; full upload
+0.229/0.636 ms; upload+readback wall 1.930 ms.
+1m: CPU transform 11.326 ms; resident GPU/wall 0.075/0.156 ms; full upload
+2.089/15.519 ms; upload+readback wall 15.647 ms. These full-transfer waits also
+vary between runs; the transfer-heavy path is not an unconditional improvement
+over CPU. Incremental updates avoid most of that transfer: 1% upload at 1m took
+0.115 ms GPU interval and 0.260 ms wall in this repeat.
+
+Implications
+The cheap coordinate loop alone is unlikely to explain the native Activity entry
+delay measured separately. The stronger candidate is replacing per-point native
+calls with bulk drawing while keeping data resident. Full upload/readback can
+consume much of the transform benefit. Geometry caching needs its cold cost,
+input distribution and invalidation frequency measured, not just steady frames.
+Incremental blocks and GPU-resident data are backend experiments; the application
+continues to use the existing chart API.
+
+Reproduce in PowerShell from the repository root
+$env:RUSTC_WRAPPER=''
+cargo build --manifest-path diagnostics/gpu-scatter/Cargo.toml --target-dir target/gpu-scatter --release --offline
+$env:GPU_PROBE_PHASE='all'
+$env:GPU_PROBE_COUNTS='10000,100000'
+$env:GPU_PROBE_DISTRIBUTION='spread'
+$env:GPU_PROBE_GEOMETRY='none'
+target/gpu-scatter/release/activity-gpu-probe.exe target/gpu-results.json
+
+Options
+GPU_PROBE_PHASE: all, compute, render. GPU_PROBE_MAX defaults to 1000000.
+GPU_PROBE_COUNTS: comma-separated counts, default 10000,100000,1000000.
+GPU_PROBE_DISTRIBUTION: spread or correlated (default).
+GPU_PROBE_GEOMETRY: none (default), single, chunked.
+GPU_PROBE_CHUNK: positive block size, default 256. Only affects chunked geometry.
+Render cases above 100000 are skipped. Overlapping single/large-block geometry
+can be extremely expensive; run those cases with an external process timeout.
+Query waits have a 5 s deadline, which cannot interrupt synchronous Direct2D calls.

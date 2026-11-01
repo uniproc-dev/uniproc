@@ -1,0 +1,20 @@
+GPU: NVIDIA GeForce RTX 3060
+{"count":100,"geometry_build_ms":0.2129,"gpu_ms":0.01024,"kind":"render","mode":"d2d_individual_aliased","realization_build_ms":1.3444,"samples":25,"submit_ms":0.1418,"wall_ms":0.2099}
+RENDER_VALIDATION count=100 occupied_iou=0.997043169722058
+{"count":100,"geometry_build_ms":0.2129,"gpu_ms":0.011264,"kind":"render","mode":"d2d_path_cached","realization_build_ms":1.3444,"samples":25,"submit_ms":1.1360000000000001,"wall_ms":1.4423000000000001}
+RENDER_VALIDATION count=100 occupied_iou=1
+{"count":100,"geometry_build_ms":0.2129,"gpu_ms":0.016384,"kind":"render","mode":"d2d_realization_cached","realization_build_ms":1.3444,"samples":25,"submit_ms":0.036399999999999995,"wall_ms":0.1248}
+RENDER_VALIDATION count=100 occupied_iou=0.9837019790454016
+{"count":100,"geometry_build_ms":0.2129,"gpu_ms":0.00304,"kind":"render","mode":"gpu_instanced_aliased","realization_build_ms":1.3444,"samples":25,"submit_ms":0.0023,"wall_ms":0.0653}
+{"count":1000,"geometry_build_ms":0.9481,"gpu_ms":0.065536,"kind":"render","mode":"d2d_individual_aliased","realization_build_ms":53.992900000000006,"samples":25,"submit_ms":1.0954000000000002,"wall_ms":1.2892}
+RENDER_VALIDATION count=1000 occupied_iou=0.9993806771263418
+{"count":1000,"geometry_build_ms":0.9481,"gpu_ms":0.016384,"kind":"render","mode":"d2d_path_cached","realization_build_ms":53.992900000000006,"samples":25,"submit_ms":32.4617,"wall_ms":32.7396}
+RENDER_VALIDATION count=1000 occupied_iou=0.9991747472663504
+{"count":1000,"geometry_build_ms":0.9481,"gpu_ms":0.034816,"kind":"render","mode":"d2d_realization_cached","realization_build_ms":53.992900000000006,"samples":25,"submit_ms":0.0295,"wall_ms":0.1159}
+GEOMETRY_BEGIN count=100
+GEOMETRY_END count=100 ms=0.2129
+REALIZATION_END count=100 ms=1.3444
+GEOMETRY_BEGIN count=1000
+GEOMETRY_END count=1000 ms=0.9481
+REALIZATION_END count=1000 ms=53.992900000000006
+Error: rendered masks disagree: 0.9795753286147624

@@ -1,0 +1,21 @@
+[package]
+name = "activity-gpu-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+anyhow = "1"
+serde_json = "1"
+windows-core = "=0.100.0"
+windows-numerics = "=0.100.0"
+windows-canvas = { package = "windows-canvas-pre", version = "=0.107.0" }
+
+[build-dependencies]
+windows-bindgen = "=0.100.0"
+
+[profile.release]
+debug = 0
+opt-level = 3

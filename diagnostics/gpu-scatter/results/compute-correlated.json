@@ -1,0 +1,113 @@
+{
+  "adapter": "NVIDIA GeForce RTX 3060",
+  "results": [
+    {
+      "count": 10000,
+      "cpu_ms": 0.1265,
+      "gpu_ms": 0.004096,
+      "max_error_px": 0.0001220703125,
+      "mode": "resident",
+      "samples": 25,
+      "wall_ms": 0.0746
+    },
+    {
+      "count": 10000,
+      "cpu_ms": 0.1265,
+      "gpu_ms": 0.00512,
+      "max_error_px": 0.0001220703125,
+      "mode": "upload_1pct",
+      "samples": 25,
+      "wall_ms": 0.0719
+    },
+    {
+      "count": 10000,
+      "cpu_ms": 0.1265,
+      "gpu_ms": 0.038912,
+      "max_error_px": 0.0001220703125,
+      "mode": "upload",
+      "samples": 25,
+      "wall_ms": 0.13770000000000002
+    },
+    {
+      "count": 10000,
+      "cpu_ms": 0.1265,
+      "gpu_ms": 0.038912,
+      "max_error_px": 0.0001220703125,
+      "mode": "upload_readback",
+      "samples": 25,
+      "wall_ms": 0.19039999999999999
+    },
+    {
+      "count": 100000,
+      "cpu_ms": 0.8117000000000001,
+      "gpu_ms": 0.007968,
+      "max_error_px": 0.00018310546875,
+      "mode": "resident",
+      "samples": 25,
+      "wall_ms": 0.0519
+    },
+    {
+      "count": 100000,
+      "cpu_ms": 0.8117000000000001,
+      "gpu_ms": 0.01024,
+      "max_error_px": 0.00018310546875,
+      "mode": "upload_1pct",
+      "samples": 25,
+      "wall_ms": 0.0805
+    },
+    {
+      "count": 100000,
+      "cpu_ms": 0.8117000000000001,
+      "gpu_ms": 0.15872,
+      "max_error_px": 0.00018310546875,
+      "mode": "upload",
+      "samples": 25,
+      "wall_ms": 0.39790000000000003
+    },
+    {
+      "count": 100000,
+      "cpu_ms": 0.8117000000000001,
+      "gpu_ms": 0.1536,
+      "max_error_px": 0.00018310546875,
+      "mode": "upload_readback",
+      "samples": 25,
+      "wall_ms": 0.9805
+    },
+    {
+      "count": 1000000,
+      "cpu_ms": 8.9705,
+      "gpu_ms": 0.074656,
+      "max_error_px": 0.00018310546875,
+      "mode": "resident",
+      "samples": 25,
+      "wall_ms": 0.122
+    },
+    {
+      "count": 1000000,
+      "cpu_ms": 8.9705,
+      "gpu_ms": 0.110592,
+      "max_error_px": 0.00018310546875,
+      "mode": "upload_1pct",
+      "samples": 25,
+      "wall_ms": 0.1742
+    },
+    {
+      "count": 1000000,
+      "cpu_ms": 8.9705,
+      "gpu_ms": 1.602144,
+      "max_error_px": 0.00018310546875,
+      "mode": "upload",
+      "samples": 25,
+      "wall_ms": 4.2322999999999995
+    },
+    {
+      "count": 1000000,
+      "cpu_ms": 8.9705,
+      "gpu_ms": 1.43424,
+      "max_error_px": 0.00018310546875,
+      "mode": "upload_readback",
+      "samples": 25,
+      "wall_ms": 7.904700000000001
+    }
+  ]
+}
