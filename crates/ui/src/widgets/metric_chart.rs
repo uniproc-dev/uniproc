@@ -194,13 +194,6 @@ pub struct MetricChart<'a> {
     pub palette: Palette,
 }
 
-fn window_points(history: &History, lag: u64) -> Vec<(u64, f32)> {
-    let newest = history.last().map_or(0, |(at, _)| at);
-    let oldest = newest.saturating_sub(Timeline::Window.saturating_add(lag));
-    let visible = history.iter().rev().take_while(|&&(at, _)| at >= oldest).count();
-    history.iter().skip(history.iter().len().saturating_sub(visible + 1)).copied().collect()
-}
-
 pub fn metric_chart(props: MetricChart<'_>) -> View {
     let MetricChart {
         l10n,
@@ -215,7 +208,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         palette,
     } = props;
 
-    let points: Vec<(u64, f32)> = history.ready().map(|history| window_points(history, cadence_ms)).unwrap_or_default();
+    let points: Vec<(u64, f32)> = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
     let now = points.last().map_or(0.0, |&(_, v)| v);
     let (ceiling, reading, bound) = match scale {
         Scale::Percent => (100.0, format::percent(now), None),
@@ -291,29 +284,6 @@ mod tests {
     use super::*;
 
     const BYTES: Rate = Rate::Bytes(ByteUnits::Windows);
-
-    #[test]
-    fn published_history_keeps_the_window_lag_and_one_point_before_it() {
-        let mut history = History::default();
-        for at in 0..600 {
-            history.push((at * 1_000, at as f32));
-        }
-        let points = window_points(&history, 1_000);
-        assert_eq!(points.len(), 63);
-        assert_eq!(points.first(), Some(&(537_000, 537.0)));
-        assert_eq!(points.last(), history.last().as_ref());
-        assert_eq!(rate_ceiling(&points, BYTES), rate_ceiling(history.iter(), BYTES));
-    }
-
-    #[test]
-    fn published_history_preserves_empty_short_and_sparse_inputs() {
-        let mut history = History::default();
-        assert!(window_points(&history, 1_000).is_empty());
-        history.push((1, 2.0));
-        history.push((200_000, 3.0));
-        assert_eq!(window_points(&history, 1_000), vec![(1, 2.0), (200_000, 3.0)]);
-        assert_eq!(window_points(&history, u64::MAX), vec![(1, 2.0), (200_000, 3.0)]);
-    }
 
     #[test]
     fn a_rate_scale_rounds_the_peak_up_to_a_step() {
