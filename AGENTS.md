@@ -289,6 +289,17 @@ migrations or compatibility shims for old local data.
     a generated Windows report of `n` processes instead of the service.
   - `dhat-heap` feature + `UNIPROC_DHAT_FILE` — heap profile.
 
+For correlated CPU and Guinea recordings, install `guinea-profile` with
+`cargo install --locked guinea-profile`, build Uniproc with symbols and run
+`guinea-profile record -- <uniproc.exe> <args>`. The desktop attaches the Perfetto
+recorder to the application's current sink before installing features and finishes
+it after WinUI shutdown. Without `GUINEA_TRACE_FILE` no recording is created.
+Use `guinea-profile view <recording-directory>` to reopen a recording. Keep ordinary
+build settings unchanged; profiling builds must override `/DEBUG:NONE` to produce
+PDBs. Windows recording requires Windows Performance Toolkit; the initial Perfetto
+UI build requires WSL. Follow `D:/projects/guinea/tools/perfetto/AGENT_GUIDE.md` for
+recording and interpretation.
+
 ## Dependencies
 
 - Our crates come from two organisations: `guinea-rs` (guinea, guinea-plugins, guicons,

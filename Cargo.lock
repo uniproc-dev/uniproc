@@ -2121,9 +2121,9 @@ dependencies = [
 
 [[package]]
 name = "guinea"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "28836387278beb6f88041f2e22950b5ef0cbc9c5fcc6e7bf1e86562e6277c2b8"
+checksum = "adcd47a08b57330ab0b76b7b57c16f5be0c9bb7a4f86905dec42e355f92a3563"
 dependencies = [
  "guinea-app",
  "guinea-core",
@@ -2136,9 +2136,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-app"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "020f90a7d2fa1732b2df39cc7c481047985d668c5bb49acb245488eef24b9630"
+checksum = "73a33e06a95a70b0faf3580cb3032b5266644c3ee01b8761fccf6b49b1b5bb67"
 dependencies = [
  "anyhow",
  "guinea-core",
@@ -2152,15 +2152,15 @@ dependencies = [
 
 [[package]]
 name = "guinea-codegen"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a41ec49f882ae8473356c0b9c0903bc1f79099890cbf52c4090536ce929aa94f"
+checksum = "401af8b3d09cc85ce8e716fd2dabbf63c8058048ab28d6fa824c32c446d3e6cc"
 
 [[package]]
 name = "guinea-core"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "6702d777ee1e7f186f5403873ab31fa532a5e79fc700fbf5f2ad5e00f5b2c0bc"
+checksum = "0744fcec9525b8b440551a675c53a3064a37e28ecf4e1eb6b4463f15265827e8"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2169,6 +2169,7 @@ dependencies = [
  "guinea-mark",
  "guinea-trace",
  "inventory",
+ "json-patch",
  "once_cell",
  "parking_lot",
  "serde",
@@ -2181,8 +2182,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-devtools-protocol"
-version = "0.34.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.34.0#770c8bb3c0dca1253e9365aa0c53f14dbd8617ad"
+version = "0.35.0"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.35.0#c609f124765d4f9f71c6c9543e5873ed9c1d5fed"
 dependencies = [
  "capnp",
  "capnp-rpc",
@@ -2194,9 +2195,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-eframe"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "19c47dc50e2785cbe984100bcc1f8dda6511eed2765c08eeb62dfc06557e8e5a"
+checksum = "ab41c8cc3ca30ba901a760cd7772539ccc077a09f4638a784190d9d97ce328be"
 dependencies = [
  "anyhow",
  "eframe",
@@ -2210,9 +2211,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-macros"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0d0eb41af2b9947d0a71b49ade198e52c34730a78cbc1e8a114912223d23c589"
+checksum = "50891cc24496c190873c84557969524f56694874058053338a16a08476469a1f"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2223,21 +2224,21 @@ dependencies = [
 
 [[package]]
 name = "guinea-mark"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "59ed61a06cc11299c312e56eff9bacd8c36735f1531a69dee27b8d3ad760bca6"
+checksum = "d1dd43f6566b40aa68e1f403a2ed40ce208129a4a58fc567c6505c4c42dc1d22"
 
 [[package]]
 name = "guinea-meta"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ff3af0a49cac4bdcd93b67d527254dd298484811472a8070fc2ccedf608a09d"
+checksum = "ee1f58cb17c5dc2fa224e24faa4f624f97e8c8e97c0e64e927f9a83d4d489dc4"
 
 [[package]]
 name = "guinea-meta-build"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74bba2f298b8e5a8b5445e4e87e1eb4f43f7dd9122ca76c6924ccd305c192a7d"
+checksum = "1ee954e5f922fa2920a91cad7b189e45748f6abdc90cf0c2ba55d9ca492a777d"
 dependencies = [
  "guinea-codegen",
  "serde",
@@ -2247,8 +2248,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-devtools"
-version = "0.34.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.34.0#770c8bb3c0dca1253e9365aa0c53f14dbd8617ad"
+version = "0.35.0"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.35.0#c609f124765d4f9f71c6c9543e5873ed9c1d5fed"
 dependencies = [
  "anyhow",
  "capnp",
@@ -2265,8 +2266,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-l10n"
-version = "0.34.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.34.0#770c8bb3c0dca1253e9365aa0c53f14dbd8617ad"
+version = "0.35.0"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.35.0#c609f124765d4f9f71c6c9543e5873ed9c1d5fed"
 dependencies = [
  "anyhow",
  "fluent-bundle",
@@ -2279,8 +2280,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-l10n-build"
-version = "0.34.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.34.0#770c8bb3c0dca1253e9365aa0c53f14dbd8617ad"
+version = "0.35.0"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.35.0#c609f124765d4f9f71c6c9543e5873ed9c1d5fed"
 dependencies = [
  "fluent-syntax",
  "proc-macro2",
@@ -2291,8 +2292,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-single-instance"
-version = "0.34.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.34.0#770c8bb3c0dca1253e9365aa0c53f14dbd8617ad"
+version = "0.35.0"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.35.0#c609f124765d4f9f71c6c9543e5873ed9c1d5fed"
 dependencies = [
  "anyhow",
  "guinea",
@@ -2302,7 +2303,7 @@ dependencies = [
 [[package]]
 name = "guinea-plugin-store"
 version = "0.29.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.34.0#770c8bb3c0dca1253e9365aa0c53f14dbd8617ad"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.35.0#c609f124765d4f9f71c6c9543e5873ed9c1d5fed"
 dependencies = [
  "amethystate",
  "anyhow",
@@ -2312,9 +2313,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-router"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "691ca5bb19c172b4b2a17437078645832c667e2332be1eae16577d29b71e2ac8"
+checksum = "632c5b6f33263b0a278a67770a3692bf54b59355788cc87447f8493db1349e4d"
 dependencies = [
  "anyhow",
  "guinea-app",
@@ -2325,20 +2326,24 @@ dependencies = [
 
 [[package]]
 name = "guinea-trace"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "7c26e49ba8e9bdbe3f4f2e72cf21ad106a1798ad4b1f582ed417f3c5810ee9e7"
+checksum = "53f024ba5928858cc804c7bd402154a27b5fc8fef86e12fdb62ef88c75d988b1"
 dependencies = [
+ "libc",
+ "perfetto_protos",
  "pin-project-lite",
+ "protobuf",
  "serde_json",
  "tracing",
  "tracing-subscriber",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
 name = "guinea-widgets"
-version = "0.34.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.34.0#770c8bb3c0dca1253e9365aa0c53f14dbd8617ad"
+version = "0.35.0"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.35.0#c609f124765d4f9f71c6c9543e5873ed9c1d5fed"
 dependencies = [
  "guinea-mark",
  "tracing",
@@ -2350,9 +2355,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-winui"
-version = "0.34.0"
+version = "0.35.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cb20d8abe62a476895ec4a2c8ecb7aaeb5235264cb4e3ce1edc231b3ae108de9"
+checksum = "52ca072fe078b5edf4414c130fe2386d4d501506d68d3f53026e0b04745632b8"
 dependencies = [
  "anyhow",
  "guinea-app",
@@ -2434,6 +2439,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6c49c37c09c17a53d937dfbb742eb3a961d65a994e6bcdcf37e7399d0cc8ab5e"
 dependencies = [
  "digest",
+]
+
+[[package]]
+name = "home"
+version = "0.5.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "cc627f471c528ff0c4a49e1d5e60450c8f6461dd6d10ba9dcd3a61d3dff7728d"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -2749,6 +2763,28 @@ dependencies = [
  "cfg-if",
  "futures-util",
  "wasm-bindgen",
+]
+
+[[package]]
+name = "json-patch"
+version = "4.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7421438de105a0827e44fadd05377727847d717c80ce29a229f85fd04c427b72"
+dependencies = [
+ "jsonptr",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
+name = "jsonptr"
+version = "0.7.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a5a3cc660ba5d72bce0b3bb295bf20847ccbb40fd423f3f05b61273672e561fe"
+dependencies = [
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3565,6 +3601,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
+name = "perfetto_protos"
+version = "0.51.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "634f88ebef917643d9e470dbf99637fbfa8295f54525954d156641f06823f9ac"
+dependencies = [
+ "protobuf",
+ "protobuf-codegen",
+ "protoc-bin-vendored",
+]
+
+[[package]]
 name = "petgraph"
 version = "0.6.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3730,6 +3777,121 @@ name = "profiling"
 version = "1.0.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3d595e54a326bc53c1c197b32d295e14b169e3cfeaa8dc82b529f947fba6bcf5"
+
+[[package]]
+name = "protobuf"
+version = "3.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d65a1d4ddae7d8b5de68153b48f6aa3bba8cb002b243dbdbc55a5afbc98f99f4"
+dependencies = [
+ "once_cell",
+ "protobuf-support",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "protobuf-codegen"
+version = "3.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5d3976825c0014bbd2f3b34f0001876604fe87e0c86cd8fa54251530f1544ace"
+dependencies = [
+ "anyhow",
+ "once_cell",
+ "protobuf",
+ "protobuf-parse",
+ "regex",
+ "tempfile",
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "protobuf-parse"
+version = "3.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4aeaa1f2460f1d348eeaeed86aea999ce98c1bded6f089ff8514c9d9dbdc973"
+dependencies = [
+ "anyhow",
+ "indexmap",
+ "log",
+ "protobuf",
+ "protobuf-support",
+ "tempfile",
+ "thiserror 1.0.69",
+ "which",
+]
+
+[[package]]
+name = "protobuf-support"
+version = "3.7.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3e36c2f31e0a47f9280fb347ef5e461ffcd2c52dd520d8e216b52f93b0b0d7d6"
+dependencies = [
+ "thiserror 1.0.69",
+]
+
+[[package]]
+name = "protoc-bin-vendored"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8760a25b6ff9c620324822737e468478fa092234190d2e449760344354896ed9"
+dependencies = [
+ "protoc-bin-vendored-linux-aarch_64",
+ "protoc-bin-vendored-linux-ppcle_64",
+ "protoc-bin-vendored-linux-s390_64",
+ "protoc-bin-vendored-linux-x86_32",
+ "protoc-bin-vendored-linux-x86_64",
+ "protoc-bin-vendored-macos-aarch_64",
+ "protoc-bin-vendored-macos-x86_64",
+ "protoc-bin-vendored-win32",
+]
+
+[[package]]
+name = "protoc-bin-vendored-linux-aarch_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73fa2624782ca04cd44f51554566717377acd240e4c0016d757dd74fccc9324f"
+
+[[package]]
+name = "protoc-bin-vendored-linux-ppcle_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e2417e9817fa237dab803ad4dda7357a111656e242959cc6b8f9a1a583367d42"
+
+[[package]]
+name = "protoc-bin-vendored-linux-s390_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4d189c34636356a46a7ed3188233dc8a88c431278cc54d4a19b096a2d270e985"
+
+[[package]]
+name = "protoc-bin-vendored-linux-x86_32"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "171e39f1e846e5f322ced1ac3b8d4cd3a3833ca24b6e5d58b3632574fe6204fa"
+
+[[package]]
+name = "protoc-bin-vendored-linux-x86_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "873cdcc097593432086661aa432b8078f1cd87bfb02847c332e98ae2c119e966"
+
+[[package]]
+name = "protoc-bin-vendored-macos-aarch_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "eeb72df001783b8297847fe8f5f874ee400fd742c843d60583e8c23d96977c7f"
+
+[[package]]
+name = "protoc-bin-vendored-macos-x86_64"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b04652167eca899dda05f32f5481adeaf25c623a98ce2fc146a001cc59a2add7"
+
+[[package]]
+name = "protoc-bin-vendored-win32"
+version = "3.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "263a3f48f01e7309e857138bd47f785585b4a005e8e56c6d2824ce91195999c3"
 
 [[package]]
 name = "pxfm"
@@ -3910,6 +4072,18 @@ checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "regex"
+version = "1.13.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f020237b6c8eed93db2e2cb53c00c60a8e1bc73da7d073199a1180401450218d"
+dependencies = [
+ "aho-corasick",
+ "memchr",
+ "regex-automata",
+ "regex-syntax",
 ]
 
 [[package]]
@@ -5403,6 +5577,18 @@ dependencies = [
  "raw-window-handle",
  "static_assertions",
  "web-sys",
+]
+
+[[package]]
+name = "which"
+version = "4.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "87ba24419a2078cd2b0f2ede2691b6c66d8e47836da3b6db8265ebad47afbfc7"
+dependencies = [
+ "either",
+ "home",
+ "once_cell",
+ "rustix 0.38.44",
 ]
 
 [[package]]

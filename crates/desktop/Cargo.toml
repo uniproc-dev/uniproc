@@ -11,7 +11,7 @@ path = "src/main.rs"
 [dependencies]
 app-contracts = { workspace = true }
 domain = { workspace = true }
-guinea = { workspace = true }
+guinea = { workspace = true, features = ["perfetto"] }
 ui = { workspace = true }
 guicons = { workspace = true, features = ["windows-reactor"] }
 amethystate = { workspace = true }

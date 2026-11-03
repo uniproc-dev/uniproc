@@ -25,6 +25,10 @@ mod meta {
     guinea::meta::manifest!();
 }
 
+use std::{cell::RefCell, rc::Rc};
+
+use anyhow::Context as _;
+use guinea::observability::trace;
 use guinea::winui::run;
 
 #[cfg(feature = "dhat-heap")]
@@ -40,5 +44,15 @@ fn main() -> anyhow::Result<()> {
     tracing_init::init()?;
     domain::features::agent_link::wait_for_the_copy_it_replaces();
 
-    run(app::app)
+    let recording = Rc::new(RefCell::new(None));
+    let started = Rc::clone(&recording);
+    let app_result = run(move |cx| {
+        let sink = trace::current_sink().context("Guinea application trace sink is unavailable")?;
+        *started.borrow_mut() = trace::perfetto::from_env(&sink)?;
+        app::app(cx)
+    });
+    let trace_result = recording.borrow_mut().take().map(|recording| recording.finish()).transpose();
+    app_result?;
+    trace_result?;
+    Ok(())
 }
