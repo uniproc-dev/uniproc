@@ -17,8 +17,8 @@ members = [
 
 [workspace.dependencies]
 # --- guinea ---
-guinea = "0.35.0"
-guinea-meta-build = "0.35.0"
+guinea = "0.35.1"
+guinea-meta-build = "0.35.1"
 
 guinea-plugin-store = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.35.1" }
 guinea-plugin-l10n = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.35.1" }
