@@ -300,6 +300,13 @@ PDBs. Windows recording requires Windows Performance Toolkit; the initial Perfet
 UI build requires WSL. Follow `D:/projects/guinea/tools/perfetto/AGENT_GUIDE.md` for
 recording and interpretation.
 
+Build the desktop with `--features trace-allocations` to record Rust allocations
+and attribute them to Guinea operations. This installs Guinea's allocator and
+allocation profiler before the application host starts. It can be combined with
+`dhat-heap`: one Guinea allocator wraps DHAT's allocator. Allocation instrumentation
+adds overhead; use matching features when comparing recordings. Native WinUI/COM/GPU
+allocations are outside the Rust allocator's coverage.
+
 ## Dependencies
 
 - Our crates come from two organisations: `guinea-rs` (guinea, guinea-plugins, guicons,
