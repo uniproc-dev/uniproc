@@ -1,19 +1,18 @@
-use app_contracts::features::agents::TemperatureCategory;
 use app_contracts::features::performance::{PerformanceState, Resource};
 use app_contracts::features::settings::{ByteUnits, SidebarChart};
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, Grid, GridLength, HorizontalAlignment,
-    ResourceOverrides, ScrollBarVisibility, ScrollViewer, StackPanel, TextTrimming, Thickness,
-    VerticalAlignment, View,
+    Border, Button, ButtonStyle, Callback, Color, CornerRadius, Grid, GridLength,
+    HorizontalAlignment, ResourceOverrides, ScrollBarVisibility, ScrollViewer, StackPanel,
+    TextTrimming, Thickness, VerticalAlignment, View,
 };
 
 use super::PerformanceMark;
 use super::components::{statistics, temperatures};
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{Palette, space};
+use crate::theme::{Palette, radius, space};
 use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
 use crate::widgets::page::{page_frame, page_title, status_text};
 use crate::widgets::text::{caption, subtitle, text};
@@ -105,7 +104,11 @@ fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize)
             Resource::Memory => PerformanceMark::Memory,
         })
         .style(ButtonStyle::Subtle)
-        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(0.0)))
+        .resource_overrides(
+            ResourceOverrides::new()
+                .set("ButtonPadding", Thickness::uniform(0.0))
+                .set("ControlCornerRadius", CornerRadius::from(radius::Control)),
+        )
         .horizontal_alignment(HorizontalAlignment::Stretch)
         .vertical_alignment(VerticalAlignment::Stretch)
         .horizontal_content_alignment(HorizontalAlignment::Stretch)
@@ -114,6 +117,7 @@ fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize)
         .content(caption(label(props, resource)).opacity(0.0));
     Border::new()
         .height(Layout::ResourceHeight)
+        .corner_radius(radius::Control)
         .background(if resource == props.selected {
             props.palette.row_selected
         } else {
@@ -128,12 +132,7 @@ fn identity(props: &PerformanceProps<'_>) -> String {
         return String::new();
     };
     match props.selected {
-        Resource::Cpu => sample
-            .temperatures
-            .devices
-            .iter()
-            .find(|device| device.category == TemperatureCategory::Cpu && !device.name.is_empty())
-            .map_or_else(String::new, |device| device.name.to_string()),
+        Resource::Cpu => sample.cpu_name.as_deref().unwrap_or_default().to_owned(),
         Resource::Memory => {
             if sample.total_bytes > 0 {
                 format::bytes(props.units, sample.total_bytes)
@@ -176,10 +175,25 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             )),
         graph(&props, props.selected, 2, false),
     ));
+    let information: View = if props.selected == Resource::Cpu {
+        Grid::new()
+            .columns([GridLength::Star(1.0), GridLength::Star(1.0)])
+            .column_spacing(space::Section)
+            .children((
+                Border::new().content(statistics(&props)),
+                Border::new().grid_column(1).content(temperatures(&props)),
+            ))
+            .into()
+    } else {
+        StackPanel::new()
+            .spacing(space::Section)
+            .children((statistics(&props), temperatures(&props)))
+            .into()
+    };
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
         .spacing(space::Section)
-        .children((title, chart, statistics(&props), temperatures(&props)));
+        .children((title, chart, information));
     let body = Grid::new()
         .columns([GridLength::Pixel(Layout::Resources), GridLength::Star(1.0)])
         .column_spacing(space::Section)

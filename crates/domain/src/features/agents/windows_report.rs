@@ -204,6 +204,7 @@ impl Reports {
             _ => Arc::from([]),
         };
         WindowsMachineStats {
+            cpu_name: sample.cpu_name.as_ref().map(|name| Arc::from(name.as_str())),
             total_physical_bytes: memory.total_physical,
             available_physical_bytes: memory.available_physical,
             commit_limit_bytes: memory.commit_limit,

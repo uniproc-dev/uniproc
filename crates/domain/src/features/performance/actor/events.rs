@@ -18,6 +18,7 @@ fn reported(In(this, message, _): In<PerformanceActor, WindowsReportMessage>) {
     this.push.send(PerformanceMsg::Sample {
         at,
         sample: PerformanceSample {
+            cpu_name: machine.cpu_name.clone(),
             cpu_percent: machine.cpu_percent,
             user_percent: machine.cpu_user_percent,
             kernel_percent: machine.cpu_kernel_percent,
@@ -29,6 +30,7 @@ fn reported(In(this, message, _): In<PerformanceActor, WindowsReportMessage>) {
             committed_bytes: machine.committed_bytes,
             commit_limit_bytes: machine.commit_limit_bytes,
             temperatures: machine.temperatures.clone(),
+            cores: super::super::temperatures::cores(&machine.temperatures),
         },
     });
 }

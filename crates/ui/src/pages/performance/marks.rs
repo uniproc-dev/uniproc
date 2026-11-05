@@ -3,4 +3,5 @@ pub enum PerformanceMark {
     Cpu,
     Memory,
     Details,
+    CoreTemperatures,
 }

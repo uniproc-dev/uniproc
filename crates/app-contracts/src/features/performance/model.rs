@@ -1,4 +1,13 @@
 use crate::features::agents::TemperatureSample;
+use std::sync::Arc;
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct CoreTemperature {
+    pub id: Arc<str>,
+    pub device: Arc<str>,
+    pub core: u32,
+    pub celsius: Option<f64>,
+}
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Resource {
@@ -9,6 +18,7 @@ pub enum Resource {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PerformanceSample {
+    pub cpu_name: Option<Arc<str>>,
     pub cpu_percent: f32,
     pub user_percent: f32,
     pub kernel_percent: f32,
@@ -20,6 +30,7 @@ pub struct PerformanceSample {
     pub committed_bytes: u64,
     pub commit_limit_bytes: u64,
     pub temperatures: TemperatureSample,
+    pub cores: Arc<[CoreTemperature]>,
 }
 
 impl PerformanceSample {

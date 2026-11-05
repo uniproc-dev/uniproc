@@ -185,6 +185,14 @@ another scan or timer. Its bounded histories begin when the page opens and are d
 when it closes or loses the service connection; the charts show the last 60 seconds.
 Physical memory usage and commit are separate measurements. Temperatures come from
 the service's temperature sample; unavailable sensors do not become zero readings.
+CPU identity comes from `WindowsMachineStats::cpu_name`, independently of temperature
+backend availability. Per-core tiles use the service's LHM `CPU Core #N` sensor names,
+not logical processor indices; package and aggregate sensors stay separate. Unknown
+sensor layouts remain ordinary named readings. Tile heat thresholds (80 and 95 °C)
+are presentation settings, not reported hardware limits. Performance's CPU statistics
+and temperature grid share the space below its chart.
+
+Product ideas not yet implemented are recorded in `BACKLOG.md`.
 
 ## UI
 

@@ -179,6 +179,7 @@ pub struct WindowsProcessorStats {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct WindowsMachineStats {
+    pub cpu_name: Option<Arc<str>>,
     pub total_physical_bytes: u64,
     pub available_physical_bytes: u64,
     pub commit_limit_bytes: u64,

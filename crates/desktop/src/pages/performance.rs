@@ -71,6 +71,7 @@ mod tests {
         WindowsReport {
             machine: WindowsMachineStats {
                 cpu_percent,
+                cpu_name: Some("Fixture processor model".into()),
                 cpu_current_mhz: 3200,
                 processors: vec![WindowsProcessorStats::default(); 8].into(),
                 total_physical_bytes: 8 << 30,
@@ -83,11 +84,23 @@ mod tests {
                         category: TemperatureCategory::Cpu,
                         status: TemperatureStatus::Available,
                         name: "Fixture CPU".into(),
-                        sensors: vec![TemperatureSensor {
-                            name: "Package".into(),
-                            celsius: Some(51.5),
-                            ..Default::default()
-                        }]
+                        sensors: vec![
+                            TemperatureSensor {
+                                id: "package".into(),
+                                name: "Package".into(),
+                                celsius: Some(51.5),
+                            },
+                            TemperatureSensor {
+                                id: "core-1".into(),
+                                name: "CPU Core #1".into(),
+                                celsius: Some(48.0),
+                            },
+                            TemperatureSensor {
+                                id: "core-2".into(),
+                                name: "CPU Core #2".into(),
+                                celsius: None,
+                            },
+                        ]
                         .into(),
                         ..Default::default()
                     }]
@@ -112,10 +125,16 @@ mod tests {
             .settle();
         page.settle();
         assert!(page.find_text("Utilization").is_some());
+        assert!(page.find_text("Fixture processor model").is_some());
+        assert!(page.find(PerformanceMark::CoreTemperatures).is_some());
+        assert!(says(&page.tree(), "Core 1"));
+        assert!(says(&page.tree(), "Core 2"));
+        assert!(says(&page.tree(), "48.0 °C"));
         assert!(says(&page.tree(), "3.2 GHz"));
         assert!(says(&page.tree(), "51.5 °C"));
         page.click(PerformanceMark::Memory).settle();
         assert!(page.find_text("In use").is_some());
+        assert!(page.find(PerformanceMark::CoreTemperatures).is_none());
         assert!(page.find_text("5.0 GB").is_some());
         assert!(says(&page.tree(), "9.0 GB / 16.0 GB"));
         assert!(!says(&page.tree(), "51.5 °C"));
@@ -123,6 +142,7 @@ mod tests {
             .settle();
         page.settle();
         assert!(page.find_text("In use").is_some());
+        assert!(page.find(PerformanceMark::CoreTemperatures).is_none());
         page.click(PerformanceMark::Cpu).settle();
         assert!(page.find_text("35.0%").is_some());
         h.publish(WindowsReportMessage::Unavailable(
