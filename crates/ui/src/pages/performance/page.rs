@@ -188,16 +188,16 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         Grid::new()
             .columns([
                 GridLength::Star(1.65).min(380.0),
-                GridLength::Star(0.85).min(260.0),
+                GridLength::Star(0.85).min(320.0),
             ])
             .column_spacing(space::Card)
             .children((
                 Border::new()
-                    .padding(Thickness::uniform(space::Card))
+                    .padding(Thickness::new(0.0, space::Card, 0.0, space::Card))
                     .content(statistics(&props)),
                 Border::new()
                     .grid_column(1)
-                    .padding(Thickness::uniform(space::Card))
+                    .padding(Thickness::new(0.0, space::Card, 0.0, space::Card))
                     .content(temperatures(&props)),
             ))
             .into()
@@ -231,7 +231,12 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             ),
             card().grid_column(1).content(
                 ScrollViewer::new()
-                    .margin(Thickness::new(space::Card, space::Header, 0.0, space::Header))
+                    .margin(Thickness::new(
+                        space::Card,
+                        space::Header,
+                        space::Compact,
+                        space::Header,
+                    ))
                     .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
                     .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .content(detail),

@@ -49,8 +49,8 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
     };
     if props.selected == Resource::Cpu {
         let primary = Grid::new()
-            .columns([GridLength::Star(1.0); 2])
-            .column_spacing(space::Card)
+            .columns([GridLength::Auto; 2])
+            .column_spacing(space::Header)
             .children((
                 statistic(
                     l10n.performance_utilization(),
@@ -64,8 +64,8 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
                 )),
             ));
         let counts = Grid::new()
-            .columns([GridLength::Star(1.0); 3])
-            .column_spacing(space::Control)
+            .columns([GridLength::Auto; 3])
+            .column_spacing(space::Header)
             .children(
                 [
                     l10n.performance_processes(),
@@ -82,6 +82,11 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
                 })
                 .collect::<Vec<View>>(),
             );
+        let live = StackPanel::new().spacing(space::Header).children((
+            primary,
+            counts,
+            statistic(l10n.performance_uptime(), unavailable(), props.palette),
+        ));
         let hardware = [
             (l10n.performance_base_speed(), unavailable()),
             (l10n.performance_sockets(), unavailable()),
@@ -100,14 +105,10 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
             (l10n.performance_l3_cache(), unavailable()),
         ];
         return Grid::new()
-            .columns([GridLength::Star(1.1), GridLength::Star(1.0)])
+            .columns([GridLength::Auto, GridLength::Star(1.0).min(150.0)])
             .column_spacing(space::Card)
             .children((
-                StackPanel::new().spacing(space::Header).children((
-                    primary,
-                    counts,
-                    statistic(l10n.performance_uptime(), unavailable(), props.palette),
-                )),
+                live,
                 StackPanel::new()
                     .grid_column(1)
                     .spacing(space::Compact)

@@ -188,19 +188,14 @@ the service's temperature sample; unavailable sensors do not become zero reading
 CPU identity comes from `WindowsMachineStats::cpu_name`, independently of temperature
 backend availability. Per-core readings use the service's LHM `CPU Core #N` sensor names,
 not logical processor indices; package and aggregate sensors stay separate. Unknown
-sensor layouts remain ordinary named readings. All temperatures share the yellow to
-red scale in `theme::temperature`, identical in both themes. Exact per-core values
-are hidden by default; GeneralSettings persists `show_temperature_values`, exposed by
-a switch on the Settings page. The CPU temperature card shows one large package
-temperature, compact current-core average and maximum readings on its right, and a
-full-width core grid with proportional yellow-to-red fill. It has no separate scale
-or bottom status bar. Missing core readings are excluded from the average and maximum.
-The core grid is sized from the number of
-available physical-core sensors. The 30–95 °C color range is a presentation scale,
-not reported hardware limits. Performance's CPU statistics
-and temperature grid occupy separate unframed sections below its chart. The large
-package reading is labelled Temperature. CPU inventory and process
-counters not yet provided by the service are shown as unavailable placeholders.
+sensor layouts remain ordinary named readings. The CPU temperature section shows a
+large package reading and smaller current-core average and maximum blocks with aligned
+labels and values. Missing core readings are excluded from the average and maximum.
+There is no core grid or bottom status bar. CPU statistics and temperatures occupy
+separate unframed sections below the chart. The statistics use independent content-sized columns per row:
+Utilization/Speed, then Processes/Threads/Handles, then an independent Up time block.
+CPU inventory and process counters not yet provided by the service are shown as
+unavailable placeholders.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.
 

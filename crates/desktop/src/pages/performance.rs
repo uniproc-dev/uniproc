@@ -127,7 +127,7 @@ mod tests {
         page.settle();
         assert!(page.find_text("Utilization").is_some());
         assert!(page.find_text("Fixture processor model").is_some());
-        assert!(page.find(PerformanceMark::CoreTemperatures).is_some());
+        assert!(page.find(PerformanceMark::CoreTemperatures).is_none());
         assert!(!says(&page.tree(), "Core 1"));
         assert!(!says(&page.tree(), "Core 2"));
         assert!(says(&page.tree(), "t° avg"));
