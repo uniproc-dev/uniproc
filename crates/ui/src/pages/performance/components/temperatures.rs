@@ -145,7 +145,14 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .column_spacing(space::Control)
                 .children((
-                    display(reading(current)).vertical_alignment(VerticalAlignment::Center),
+                    StackPanel::new()
+                        .spacing(space::Compact)
+                        .vertical_alignment(VerticalAlignment::Center)
+                        .children((
+                            caption(props.l10n.performance_temperature())
+                                .foreground(props.palette.secondary_text),
+                            display(reading(current)),
+                        )),
                     Grid::new()
                         .grid_column(1)
                         .vertical_alignment(VerticalAlignment::Center)

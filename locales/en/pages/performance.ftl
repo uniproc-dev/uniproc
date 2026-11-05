@@ -36,6 +36,7 @@ performance-temperature-range = { $from }–{ $to } °C
 performance-core-sensor = { $device } · { $core }
 performance-temperature-value = { $value } °C
 performance-temperature-average = t° avg
+performance-temperature = Temperature
 performance-temperature-maximum = t° max
 performance-temperature-unavailable = No temperature readings available
 performance-unavailable = —

@@ -192,10 +192,10 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             ])
             .column_spacing(space::Card)
             .children((
-                card()
+                Border::new()
                     .padding(Thickness::uniform(space::Card))
                     .content(statistics(&props)),
-                card()
+                Border::new()
                     .grid_column(1)
                     .padding(Thickness::uniform(space::Card))
                     .content(temperatures(&props)),
@@ -209,7 +209,6 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     };
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
-        .margin(Thickness::new(0.0, 0.0, space::Card, 0.0))
         .spacing(space::Control)
         .children((
             StackPanel::new()

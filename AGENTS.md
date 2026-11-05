@@ -198,7 +198,8 @@ or bottom status bar. Missing core readings are excluded from the average and ma
 The core grid is sized from the number of
 available physical-core sensors. The 30–95 °C color range is a presentation scale,
 not reported hardware limits. Performance's CPU statistics
-and temperature grid occupy separate cards below its chart. CPU inventory and process
+and temperature grid occupy separate unframed sections below its chart. The large
+package reading is labelled Temperature. CPU inventory and process
 counters not yet provided by the service are shown as unavailable placeholders.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.
