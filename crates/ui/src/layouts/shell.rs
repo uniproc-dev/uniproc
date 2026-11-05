@@ -9,6 +9,7 @@ use windows_reactor::{
 };
 
 use crate::l10n::L10n;
+use crate::theme::size;
 
 struct Title;
 
@@ -74,13 +75,13 @@ impl ShellNav {
     fn icon(self, monochrome: bool) -> Icon {
         if monochrome {
             return match self {
-                Self::Processes => icon!(nav_processes).build(),
-                Self::Performance => icon!(nav_performance).build(),
-                Self::Activity => icon!(nav_activity).build(),
-                Self::Services => icon!(nav_services).build(),
-                Self::Wsl => icon!(nav_linux).build(),
-                Self::System => icon!(nav_system).build(),
-                Self::Settings => icon!(settings_regular).build(),
+                Self::Processes => icon!(nav_processes).size(size::Icon).build(),
+                Self::Performance => icon!(nav_performance).size(size::Icon).build(),
+                Self::Activity => icon!(nav_activity).size(size::Icon).build(),
+                Self::Services => icon!(nav_services).size(size::Icon).build(),
+                Self::Wsl => icon!(nav_linux).size(size::Icon).build(),
+                Self::System => icon!(nav_system).size(size::Icon).build(),
+                Self::Settings => icon!(settings_regular).size(size::Icon).build(),
             };
         }
         match self {
