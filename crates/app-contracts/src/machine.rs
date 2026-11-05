@@ -1,6 +1,8 @@
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct MachineSummary {
     pub cpu_percent: f32,
+    pub cpu_temperature: Option<f64>,
+    pub gpu_temperature: Option<f64>,
     pub cpu_current_mhz: u64,
     pub cpu_max_mhz: u64,
     pub memory_used_bytes: u64,

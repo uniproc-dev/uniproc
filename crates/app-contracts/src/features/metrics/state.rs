@@ -75,6 +75,11 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
         ready(history);
     }
     match msg {
+        MetricsMsg::ClearTemperatures => {
+            let shown = ready(&mut this.machine);
+            shown.cpu_temperature = None;
+            shown.gpu_temperature = None;
+        }
         MetricsMsg::Machine {
             at,
             cpu,

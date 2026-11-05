@@ -120,6 +120,20 @@ mod tests {
         assert_eq!(value(&page, SettingsMark::TemperatureValues, PropertyId::IsOn), PropertyValue::Bool(true));
     }
 
+    #[guinea::test(iterations = 4)]
+    fn monochrome_navigation_choice_is_stored(h: &mut Harness) {
+        let store = start(h);
+        let mut page = mount(h);
+        assert_eq!(value(&page, SettingsMark::MonochromeNavigation, PropertyId::IsOn), PropertyValue::Bool(false));
+        page.click(SettingsMark::MonochromeNavigation).settle();
+        assert!(h.state::<SettingsState>().monochrome_navigation);
+        assert!(stored(&store).monochrome_navigation().get());
+        drop(page);
+        let mut page: Mounted<'_, Settings> = Mounted::mount(h.child(), ()).unwrap();
+        page.settle();
+        assert_eq!(value(&page, SettingsMark::MonochromeNavigation, PropertyId::IsOn), PropertyValue::Bool(true));
+    }
+
     fn ticked(page: &Mounted<'_, Settings>, chart: SidebarChart) -> PropertyValue {
         value(page, SettingsMark::sidebar_chart(chart), PropertyId::IsChecked)
     }

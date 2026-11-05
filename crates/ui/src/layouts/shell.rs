@@ -71,7 +71,18 @@ impl ShellNav {
         }
     }
 
-    fn icon(self) -> Icon {
+    fn icon(self, monochrome: bool) -> Icon {
+        if monochrome {
+            return match self {
+                Self::Processes => icon!(nav_processes).build(),
+                Self::Performance => icon!(nav_performance).build(),
+                Self::Activity => icon!(nav_activity).build(),
+                Self::Services => icon!(nav_services).build(),
+                Self::Wsl => icon!(nav_linux).build(),
+                Self::System => icon!(nav_system).build(),
+                Self::Settings => icon!(settings_regular).build(),
+            };
+        }
         match self {
             Self::Processes => icon!(apps_list).build(),
             Self::Performance => icon!(performance).build(),
@@ -87,6 +98,7 @@ impl ShellNav {
 pub struct ShellProps<'a> {
     pub l10n: &'a L10n,
     pub open: bool,
+    pub monochrome_navigation: bool,
     pub width: f64,
     pub menu: Vec<(ShellNav, bool)>,
     pub content: View,
@@ -137,7 +149,7 @@ fn navigation(props: &ShellProps<'_>) -> View {
             NavigationViewItem::new()
                 .tag(nav.tag())
                 .content(nav.label(l10n))
-                .icon(nav.icon())
+                .icon(nav.icon(props.monochrome_navigation))
                 .is_selected(current),
         )
     };

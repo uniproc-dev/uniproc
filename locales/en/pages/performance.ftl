@@ -46,3 +46,6 @@ performance-no-data = No readings available
 performance-live = Live
 performance-cpu-reading = { $percent } { $frequency }
 performance-memory-reading = { $used }/{ $total } ({ $percent })
+
+performance-disk = Disk
+performance-network = Network

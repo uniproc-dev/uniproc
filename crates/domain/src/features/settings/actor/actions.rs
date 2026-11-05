@@ -53,3 +53,9 @@ fn show_sidebar_chart(
         .set(charts.hidden_ids());
     this.publish();
 }
+
+#[handler]
+fn set_monochrome_navigation(In(this, SetMonochromeNavigation(enabled), _): In<SettingsActor, SetMonochromeNavigation>) {
+    this.settings.monochrome_navigation().set(enabled);
+    this.publish();
+}

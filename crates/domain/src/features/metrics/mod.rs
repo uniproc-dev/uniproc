@@ -4,3 +4,5 @@ pub mod install;
 pub use install::MetricsFeature;
 
 mod rates;
+
+mod temperatures;

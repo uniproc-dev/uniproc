@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use app_contracts::features::settings::{
     AppTheme, ByteUnits, NetworkUnits, SetByteUnits, SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SettingsState, ShowSidebarChart,
-    ShowTemperatureValues, SidebarChart, StartPage, UpdateInterval,
+    ShowTemperatureValues, SetMonochromeNavigation, SidebarChart, StartPage, UpdateInterval,
 };
 use guicons::icon;
 use guinea::prelude::Dispatch;
@@ -226,7 +226,7 @@ fn update_speed_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, pa
 pub fn settings_view(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
     let appearance = settings_section(
         l10n.settings_section_appearance(),
-        (theme_card(state, dispatch, l10n, palette),),
+        (theme_card(state, dispatch, l10n, palette), monochrome_navigation_card(state, dispatch, l10n, palette)),
     );
     let general = settings_section(
         l10n.settings_section_general(),
@@ -252,5 +252,17 @@ fn temperature_values_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L1
         control: setting_switch(SettingsMark::TemperatureValues, state.show_temperature_values, true,
             if state.show_temperature_values { l10n.settings_temperature_values_on() } else { l10n.settings_temperature_values_off() },
             palette, move |shown| dispatch.emit(ShowTemperatureValues(shown))),
+    }, palette)
+}
+
+fn monochrome_navigation_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+    let dispatch = dispatch.clone();
+    setting_card(SettingCard {
+        icon: None,
+        title: l10n.settings_monochrome_navigation(),
+        description: l10n.settings_monochrome_navigation_description(),
+        control: setting_switch(SettingsMark::MonochromeNavigation, state.monochrome_navigation, true,
+            if state.monochrome_navigation { l10n.settings_monochrome_navigation_on() } else { l10n.settings_monochrome_navigation_off() },
+            palette, move |enabled| dispatch.emit(SetMonochromeNavigation(enabled))),
     }, palette)
 }

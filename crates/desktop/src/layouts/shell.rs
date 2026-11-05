@@ -59,6 +59,7 @@ impl Layout for Shell {
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let (sidebar, _) = cx.read::<SidebarState>();
+        let (settings, _) = cx.read::<app_contracts::features::settings::SettingsState>();
         let l10n = ui::l10n::use_tr(cx);
         let navigate = cx.navigate::<Route>();
         let route = navigate.current();
@@ -102,6 +103,7 @@ impl Layout for Shell {
         ui::shell_view(ui::ShellProps {
             l10n: &l10n,
             open: sidebar.open,
+            monochrome_navigation: settings.monochrome_navigation,
             width: sidebar.width as f64,
             menu,
             content,

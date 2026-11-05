@@ -145,11 +145,17 @@ fn identity(props: &PerformanceProps<'_>) -> String {
 }
 
 pub fn performance_view(props: PerformanceProps<'_>) -> View {
-    let resources: Vec<View> = [Resource::Cpu, Resource::Memory]
+    let mut resources: Vec<View> = [Resource::Cpu, Resource::Memory]
         .into_iter()
         .enumerate()
         .map(|(index, resource)| resource_card(&props, resource, index))
         .collect();
+    for heading in [props.l10n.performance_disk(), props.l10n.performance_network()] {
+        resources.push(caption(heading)
+            .foreground(props.palette.secondary_text)
+            .margin(Thickness::new(space::Header, space::Header, space::Header, 0.0))
+            .into());
+    }
     let title = Grid::new()
         .columns([GridLength::Auto, GridLength::Star(1.0)])
         .column_spacing(space::Section)

@@ -6,6 +6,7 @@ fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
         WindowsReportMessage::Report(report) => report,
         WindowsReportMessage::Unavailable(_) => {
             this.totals.clear();
+            this.publish(MetricsMsg::ClearTemperatures);
             return;
         }
     };
@@ -23,6 +24,8 @@ fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
         gpu: machine.gpu_percent(),
         machine: MachineSummary {
             cpu_percent: machine.cpu_percent,
+            cpu_temperature: super::super::temperatures::reading(&machine.temperatures, app_contracts::features::agents::TemperatureCategory::Cpu),
+            gpu_temperature: super::super::temperatures::reading(&machine.temperatures, app_contracts::features::agents::TemperatureCategory::Gpu),
             cpu_current_mhz: machine.cpu_current_mhz,
             cpu_max_mhz: machine.cpu_max_mhz,
             memory_used_bytes: machine.used_physical_bytes(),

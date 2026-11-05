@@ -17,3 +17,5 @@ shell-chart-memory = Memory
 shell-chart-disk = Disk
 shell-chart-network = Network
 shell-chart-gpu = GPU
+
+shell-chart-temperature = { $value } °C

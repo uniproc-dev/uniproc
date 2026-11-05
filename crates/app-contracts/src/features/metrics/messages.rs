@@ -3,6 +3,7 @@ use crate::machine::MachineSummary;
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum MetricsMsg {
+    ClearTemperatures,
     Machine {
         at: u64,
         cpu: f32,

@@ -26,6 +26,9 @@ pub struct GeneralSettings {
 
     #[amestate(default = false)]
     pub show_temperature_values: bool,
+
+    #[amestate(default = false)]
+    pub monochrome_navigation: bool,
 }
 
 impl GeneralSettings {
@@ -68,6 +71,7 @@ impl GeneralSettings {
             units: self.units(),
             sidebar_charts: self.sidebar_charts(),
             show_temperature_values: self.show_temperature_values().get(),
+            monochrome_navigation: self.monochrome_navigation().get(),
         }
     }
 }

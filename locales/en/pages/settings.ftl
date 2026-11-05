@@ -41,3 +41,8 @@ settings-sidebar-chart-memory = Memory
 settings-sidebar-chart-disk = Disk
 settings-sidebar-chart-network = Network
 settings-sidebar-chart-gpu = GPU
+
+settings-monochrome-navigation = Monochrome navigation icons
+settings-monochrome-navigation-description = Use single-color icons in navigation.
+settings-monochrome-navigation-on = On
+settings-monochrome-navigation-off = Off

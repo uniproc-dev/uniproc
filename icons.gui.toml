@@ -348,3 +348,21 @@ paint = "none"
 file = "app.svg"
 windows-ico = "icon.ico"
 paint = "none"
+
+[nav-processes]
+iconify = "fluent:apps-list-24-regular"
+
+[nav-performance]
+iconify = "fluent:poll-24-regular"
+
+[nav-activity]
+iconify = "fluent:history-24-regular"
+
+[nav-services]
+iconify = "fluent:puzzle-piece-24-regular"
+
+[nav-linux]
+iconify = "simple-icons:linux"
+
+[nav-system]
+iconify = "fluent:desktop-24-regular"

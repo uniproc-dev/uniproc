@@ -12,6 +12,7 @@ pub enum SettingsMsg {
         units: Units,
         sidebar_charts: SidebarCharts,
         show_temperature_values: bool,
+        monochrome_navigation: bool,
     },
 }
 
@@ -46,3 +47,7 @@ pub struct SetUpdateInterval(pub u64);
 #[derive(Clone, Debug, Event, Deserialize, guinea::Remote)]
 #[remote(event)]
 pub struct UpdateIntervalChanged(pub u64);
+
+#[derive(Clone, Debug, Deserialize, guinea::Remote)]
+#[remote(action)]
+pub struct SetMonochromeNavigation(pub bool);

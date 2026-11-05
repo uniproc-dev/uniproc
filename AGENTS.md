@@ -111,6 +111,10 @@ last route survives a restart, see `route_memory.rs`. It owns the window (size, 
 theme, colour scheme) and holds `Shell`, which draws the title bar and navigation.
 The shell mounts parts (`desktop/src/parts/`) for its footer and overlay. They redraw
 on their own: a machine sample redraws `SidebarCharts`, not the shell or the page.
+Sidebar CPU and GPU charts show available package/core temperatures from the existing
+report stream, excluding GPU hotspot and VRAM readings. Missing readings stay absent;
+disconnect clears them. GeneralSettings persists `monochrome_navigation`; the Appearance
+switch selects dedicated monochrome SVGs without changing other application icons.
 `ProcessesArea` is mounted with `.keep()`: leaving it
 puts its scope to sleep instead of tearing it down, so coming back shows the rows at once.
 Asleep, its timers and bus subscriptions are paused; `cx.on_wake` is where a feature
@@ -179,8 +183,10 @@ Ordinary tasks can finish and deliver replies while asleep; sleep is not cancell
 
 UI text says **service**, never "agent".
 
-Performance has CPU and memory views under `Route::Performance`. Its page installs
-`PerformanceFeature`, which reads the existing Windows report stream without starting
+Performance has CPU and memory views under `Route::Performance`.
+Disk and Network are separate section headings in its resource list, without charts
+or selection behaviour yet. Its page installs `PerformanceFeature`, which reads the
+existing Windows report stream without starting
 another scan or timer. Its bounded histories begin when the page opens and are discarded
 when it closes or loses the service connection; the charts show the last 60 seconds.
 Physical memory usage and commit are separate measurements. Temperatures come from
