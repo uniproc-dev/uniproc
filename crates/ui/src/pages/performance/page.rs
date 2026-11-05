@@ -85,6 +85,7 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
     }
     Border::new()
         .height(Layout::Chart)
+        .corner_radius(radius::Control)
         .border_brush(props.palette.divider_stroke)
         .border_thickness(Thickness::uniform(space::Hairline))
         .content(percent_plot(
@@ -197,7 +198,12 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
         .spacing(space::Section)
-        .children((title, chart, information));
+        .children((
+            StackPanel::new()
+                .spacing(space::Header)
+                .children((title, chart)),
+            information,
+        ));
     let body = Grid::new()
         .columns([GridLength::Pixel(Layout::Resources), GridLength::Star(1.0)])
         .column_spacing(space::Control)
