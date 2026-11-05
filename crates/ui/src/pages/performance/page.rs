@@ -3,7 +3,7 @@ use app_contracts::features::settings::{ByteUnits, SidebarChart};
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, CornerRadius, Grid, GridLength,
+    Border, Button, ButtonStyle, Callback, Color, Grid, GridLength,
     HorizontalAlignment, ResourceOverrides, ScrollBarVisibility, ScrollViewer, StackPanel,
     TextTrimming, Thickness, VerticalAlignment, View,
 };
@@ -104,11 +104,7 @@ fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize)
             Resource::Memory => PerformanceMark::Memory,
         })
         .style(ButtonStyle::Subtle)
-        .resource_overrides(
-            ResourceOverrides::new()
-                .set("ButtonPadding", Thickness::uniform(0.0))
-                .set("ControlCornerRadius", CornerRadius::from(radius::Control)),
-        )
+        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(0.0)))
         .horizontal_alignment(HorizontalAlignment::Stretch)
         .vertical_alignment(VerticalAlignment::Stretch)
         .horizontal_content_alignment(HorizontalAlignment::Stretch)
