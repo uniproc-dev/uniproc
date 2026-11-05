@@ -34,6 +34,7 @@ pub struct PerformanceProps<'a> {
     pub palette: Palette,
     pub units: ByteUnits,
     pub cadence_ms: u64,
+    pub show_temperature_values: bool,
     pub select: Callback<Resource>,
 }
 

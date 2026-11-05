@@ -1,78 +1,83 @@
 use app_contracts::features::agents::{TemperatureCategory, TemperatureStatus};
 use app_contracts::features::performance::{CoreTemperature, Resource};
 use guinea::winui::MarkExt;
-use windows_reactor::{
-    Border, Color, Grid, GridLength, StackPanel, TextWrapping, Thickness, TooltipExt, View,
-};
+use windows_reactor::{Border, Grid, GridLength, StackPanel, TooltipExt, VerticalAlignment, View};
 
 use super::super::{PerformanceMark, page::PerformanceProps};
 use crate::format;
-use crate::theme::{Palette, radius, space};
+use crate::theme::temperature::Temperature;
+use crate::theme::{radius, space};
 use crate::widgets::text::{body_strong, caption, text};
 
-struct Heat;
+struct Layout;
 
 #[expect(non_upper_case_globals)]
-impl Heat {
-    const Warning: f64 = 80.0;
-    const Critical: f64 = 95.0;
-    const Cool: f64 = 30.0;
-    const Columns: usize = 3;
+impl Layout {
+    const Columns: usize = 6;
+    const NumericColumns: usize = 3;
+    const RampSteps: usize = 48;
 }
 
-fn heat(value: Option<f64>, palette: Palette) -> (Color, Color) {
-    let Some(value) = value.filter(|value| value.is_finite()) else {
-        return (palette.card_fill, palette.disabled_text);
-    };
-    let tint = if value >= Heat::Critical {
-        palette.critical
-    } else if value >= Heat::Warning {
-        palette.caution
-    } else {
-        palette.share_apps
-    };
-    let intensity = ((value - Heat::Cool) / (Heat::Critical - Heat::Cool)).clamp(0.0, 1.0);
-    let fill = Color {
-        a: ((0.05 + intensity * 0.22) * 255.0) as u8,
-        ..tint
-    };
-    (
-        fill,
-        if value >= Heat::Warning {
-            tint
-        } else {
-            palette.primary_text
-        },
-    )
-}
-
-fn core_tile(props: &PerformanceProps<'_>, core: &CoreTemperature) -> View {
+fn core_reading(props: &PerformanceProps<'_>, core: &CoreTemperature) -> View {
     let value = core.celsius.filter(|value| value.is_finite());
-    let (fill, foreground) = heat(value, props.palette);
-    let reading = value.map_or_else(
-        || props.l10n.performance_unavailable(),
-        |value| {
-            props
-                .l10n
-                .performance_temperature_value(format::temperature(value))
-        },
-    );
-    Border::new()
-        .min_width(64.0)
-        .padding(Thickness::uniform(space::Control))
-        .background(fill)
-        .corner_radius(radius::Control)
-        .border_brush(props.palette.divider_stroke)
-        .border_thickness(Thickness::uniform(space::Hairline))
-        .content(
-            StackPanel::new().spacing(space::Compact).children((
-                caption(props.l10n.performance_core(core.core))
-                    .foreground(props.palette.secondary_text),
-                body_strong(reading).foreground(foreground),
-            )),
-        )
-        .tooltip(core.device.to_string())
+    let color = value.and_then(Temperature::color);
+    let content: View = if props.show_temperature_values {
+        body_strong(value.map_or_else(
+            || props.l10n.performance_unavailable(),
+            |value| {
+                props
+                    .l10n
+                    .performance_temperature_value(format::temperature(value))
+            },
+        ))
+        .foreground(color.unwrap_or(props.palette.disabled_text))
         .into()
+    } else {
+        Border::new()
+            .height(12.0)
+            .corner_radius(radius::Control)
+            .background(color.unwrap_or(props.palette.track_idle))
+            .into()
+    };
+    content.tooltip(props.l10n.performance_core_sensor(
+        core.device.to_string(),
+        props.l10n.performance_core(core.core),
+    ))
+}
+
+fn scale(props: &PerformanceProps<'_>) -> View {
+    let ramp = Grid::new()
+        .height(4.0)
+        .columns([GridLength::Star(1.0); Layout::RampSteps])
+        .children(
+            (0..Layout::RampSteps)
+                .map(|index| {
+                    let value = Temperature::Cool
+                        + (Temperature::Hot - Temperature::Cool) * index as f64
+                            / (Layout::RampSteps - 1) as f64;
+                    Border::new()
+                        .grid_column(index as i32)
+                        .background(Temperature::color(value).unwrap())
+                        .into()
+                })
+                .collect::<Vec<View>>(),
+        )
+        .tooltip(props.l10n.performance_temperature_scale());
+    if props.show_temperature_values {
+        StackPanel::new()
+            .spacing(space::Compact)
+            .children((
+                ramp,
+                caption(props.l10n.performance_temperature_range(
+                    format::temperature(Temperature::Cool),
+                    format::temperature(Temperature::Hot),
+                ))
+                .foreground(props.palette.secondary_text),
+            ))
+            .into()
+    } else {
+        ramp
+    }
 }
 
 pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) -> View {
@@ -84,14 +89,17 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
     if props.selected == Resource::Cpu {
         if let Some(sample) = &props.state.sample {
             if !sample.cores.is_empty() {
+                let columns = if props.show_temperature_values {
+                    Layout::NumericColumns
+                } else {
+                    Layout::Columns
+                };
+                content.push(scale(props));
                 content.push(
                     Grid::new()
                         .mark(PerformanceMark::CoreTemperatures)
-                        .columns([GridLength::Star(1.0); Heat::Columns])
-                        .rows(vec![
-                            GridLength::Auto;
-                            sample.cores.len().div_ceil(Heat::Columns)
-                        ])
+                        .columns(vec![GridLength::Star(1.0); columns])
+                        .rows(vec![GridLength::Auto; sample.cores.len().div_ceil(columns)])
                         .row_spacing(space::Compact)
                         .column_spacing(space::Compact)
                         .children(
@@ -101,24 +109,14 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                                 .enumerate()
                                 .map(|(index, core)| {
                                     Border::new()
-                                        .grid_column((index % Heat::Columns) as i32)
-                                        .grid_row((index / Heat::Columns) as i32)
-                                        .content(core_tile(props, core))
+                                        .grid_column((index % columns) as i32)
+                                        .grid_row((index / columns) as i32)
+                                        .content(core_reading(props, core))
                                         .into()
                                 })
                                 .collect::<Vec<View>>(),
                         )
                         .into(),
-                );
-                content.push(
-                    caption(
-                        props
-                            .l10n
-                            .performance_heat_thresholds(Heat::Warning, Heat::Critical),
-                    )
-                    .foreground(props.palette.secondary_text)
-                    .text_wrapping(TextWrapping::Wrap)
-                    .into(),
                 );
             } else {
                 content.push(
@@ -149,12 +147,24 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                                 caption(sensor.name.to_string())
                                     .foreground(props.palette.secondary_text)
                                     .tooltip(device.name.to_string()),
-                                text(
-                                    props
-                                        .l10n
-                                        .performance_temperature_value(format::temperature(value)),
-                                )
-                                .grid_column(1),
+                                Border::new().grid_column(1).content({
+                                    let reading: View = if props.show_temperature_values {
+                                        text(props.l10n.performance_temperature_value(
+                                            format::temperature(value),
+                                        ))
+                                        .foreground(Temperature::color(value).unwrap())
+                                        .into()
+                                    } else {
+                                        Border::new()
+                                            .width(24.0)
+                                            .height(8.0)
+                                            .corner_radius(radius::Control)
+                                            .vertical_alignment(VerticalAlignment::Center)
+                                            .background(Temperature::color(value).unwrap())
+                                            .into()
+                                    };
+                                    reading
+                                }),
                             ))
                             .into(),
                     );
@@ -176,24 +186,4 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
             StackPanel::new().spacing(space::Compact).children(content),
         ))
         .into()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use windows_reactor::ColorScheme;
-
-    #[test]
-    fn heat_distinguishes_missing_readings_from_zero_and_crosses_both_thresholds() {
-        for scheme in [ColorScheme::Light, ColorScheme::Dark] {
-            let palette = Palette::of(scheme);
-            assert_eq!(heat(None, palette).1, palette.disabled_text);
-            assert_eq!(heat(Some(0.0), palette).1, palette.primary_text);
-            assert_eq!(heat(Some(79.9), palette).1, palette.primary_text);
-            assert_eq!(heat(Some(80.0), palette).1, palette.caution);
-            assert_eq!(heat(Some(95.0), palette).1, palette.critical);
-            assert_eq!(heat(Some(f64::NAN), palette), heat(None, palette));
-            assert!(heat(Some(60.0), palette).0.a < heat(Some(79.0), palette).0.a);
-        }
-    }
 }

@@ -186,10 +186,13 @@ when it closes or loses the service connection; the charts show the last 60 seco
 Physical memory usage and commit are separate measurements. Temperatures come from
 the service's temperature sample; unavailable sensors do not become zero readings.
 CPU identity comes from `WindowsMachineStats::cpu_name`, independently of temperature
-backend availability. Per-core tiles use the service's LHM `CPU Core #N` sensor names,
+backend availability. Per-core readings use the service's LHM `CPU Core #N` sensor names,
 not logical processor indices; package and aggregate sensors stay separate. Unknown
-sensor layouts remain ordinary named readings. Tile heat thresholds (80 and 95 °C)
-are presentation settings, not reported hardware limits. Performance's CPU statistics
+sensor layouts remain ordinary named readings. All temperatures share the yellow to
+red scale in `theme::temperature`, identical in both themes. Exact temperature values
+are hidden by default; GeneralSettings persists `show_temperature_values`, exposed by
+a switch on the Settings page. The 30–95 °C color range is a presentation scale,
+not reported hardware limits. Performance's CPU statistics
 and temperature grid share the space below its chart.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.

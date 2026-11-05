@@ -8,6 +8,7 @@ pub enum SettingsMark {
     UpdateSpeedValue,
     ByteUnits,
     NetworkUnits,
+    TemperatureValues,
     SidebarCharts,
     SidebarCpu,
     SidebarMemory,

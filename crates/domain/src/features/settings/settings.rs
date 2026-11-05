@@ -23,6 +23,9 @@ pub struct GeneralSettings {
 
     #[amestate(default = SidebarCharts::default().hidden_ids())]
     pub hidden_sidebar_charts: String,
+
+    #[amestate(default = false)]
+    pub show_temperature_values: bool,
 }
 
 impl GeneralSettings {
@@ -64,6 +67,7 @@ impl GeneralSettings {
             update_interval_ms: self.update_interval().as_millis() as u64,
             units: self.units(),
             sidebar_charts: self.sidebar_charts(),
+            show_temperature_values: self.show_temperature_values().get(),
         }
     }
 }

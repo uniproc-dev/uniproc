@@ -5,7 +5,7 @@ use guinea::prelude::*;
 
 use app_contracts::features::settings::{
     SetByteUnits, SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SettingsMsg,
-    SettingsState, ShowSidebarChart, UpdateIntervalChanged,
+    SettingsState, ShowSidebarChart, ShowTemperatureValues, UpdateIntervalChanged,
 };
 
 #[derive(Debug)]
@@ -27,6 +27,7 @@ impl SettingsActor {
             update_interval_ms: state.update_interval_ms,
             units: state.units,
             sidebar_charts: state.sidebar_charts,
+            show_temperature_values: state.show_temperature_values,
         });
     }
 }
@@ -40,6 +41,7 @@ actor! {
             SetByteUnits,
             SetNetworkUnits,
             ShowSidebarChart,
+            ShowTemperatureValues,
         }
         publishes { UpdateIntervalChanged }
     }

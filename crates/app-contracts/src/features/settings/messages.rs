@@ -11,6 +11,7 @@ pub enum SettingsMsg {
         update_interval_ms: u64,
         units: Units,
         sidebar_charts: SidebarCharts,
+        show_temperature_values: bool,
     },
 }
 
@@ -21,6 +22,10 @@ pub struct SetNetworkUnits(pub NetworkUnits);
 #[derive(Clone, Debug, Deserialize, guinea::Remote)]
 #[remote(action)]
 pub struct ShowSidebarChart(pub SidebarChart, pub bool);
+
+#[derive(Clone, Debug, Deserialize, guinea::Remote)]
+#[remote(action)]
+pub struct ShowTemperatureValues(pub bool);
 
 #[derive(Clone, Debug, Deserialize, guinea::Remote)]
 #[remote(action)]

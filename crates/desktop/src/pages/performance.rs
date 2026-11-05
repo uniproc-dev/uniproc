@@ -40,6 +40,7 @@ impl Page for Performance {
             palette,
             units: settings.units.bytes,
             cadence_ms: settings.update_interval_ms,
+            show_temperature_values: settings.show_temperature_values,
             select: cx.on(|resource| resource),
         })
     }
@@ -127,8 +128,12 @@ mod tests {
         assert!(page.find_text("Utilization").is_some());
         assert!(page.find_text("Fixture processor model").is_some());
         assert!(page.find(PerformanceMark::CoreTemperatures).is_some());
-        assert!(says(&page.tree(), "Core 1"));
-        assert!(says(&page.tree(), "Core 2"));
+        assert!(!says(&page.tree(), "Core 1"));
+        assert!(!says(&page.tree(), "Core 2"));
+        assert!(!says(&page.tree(), "48.0 °C"));
+        assert!(!says(&page.tree(), "51.5 °C"));
+        h.dispatch::<SettingsState>().emit(app_contracts::features::settings::ShowTemperatureValues(true));
+        page.settle();
         assert!(says(&page.tree(), "48.0 °C"));
         assert!(says(&page.tree(), "3.2 GHz"));
         assert!(says(&page.tree(), "51.5 °C"));

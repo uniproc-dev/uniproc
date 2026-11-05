@@ -1,6 +1,12 @@
 use super::*;
 
 #[handler]
+fn show_temperature_values(In(this, ShowTemperatureValues(shown), _): In<SettingsActor, ShowTemperatureValues>) {
+    this.settings.show_temperature_values().set(shown);
+    this.publish();
+}
+
+#[handler]
 fn set_theme(In(this, SetTheme(theme), _): In<SettingsActor, SetTheme>) {
     this.settings.theme().set(theme.id().to_string());
     this.publish();

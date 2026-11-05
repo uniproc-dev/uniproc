@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use app_contracts::features::settings::{
     AppTheme, ByteUnits, NetworkUnits, SetByteUnits, SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SettingsState, ShowSidebarChart,
-    SidebarChart, StartPage, UpdateInterval,
+    ShowTemperatureValues, SidebarChart, StartPage, UpdateInterval,
 };
 use guicons::icon;
 use guinea::prelude::Dispatch;
@@ -16,7 +16,7 @@ use super::marks::SettingsMark;
 use crate::l10n::L10n;
 use crate::theme::{setting, space, Palette};
 use crate::widgets::settings_column::{settings_column, settings_section};
-use crate::widgets::setting_card::{card_words, choice, expander_rows, setting_card, setting_expander, SettingCard};
+use crate::widgets::setting_card::{card_words, choice, expander_rows, setting_card, setting_expander, setting_switch, SettingCard};
 use crate::widgets::text::{subtitle, text};
 
 struct Control;
@@ -235,9 +235,22 @@ pub fn settings_view(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, pa
             update_speed_card(state, dispatch, l10n, palette),
             byte_units_card(state, dispatch, l10n, palette),
             network_units_card(state, dispatch, l10n, palette),
+            temperature_values_card(state, dispatch, l10n, palette),
             sidebar_charts_card(state, dispatch, l10n, palette),
         ),
     );
 
     settings_column((subtitle(l10n.settings_title()), appearance, general))
+}
+
+fn temperature_values_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+    let dispatch = dispatch.clone();
+    setting_card(SettingCard {
+        icon: None,
+        title: l10n.settings_temperature_values(),
+        description: l10n.settings_temperature_values_description(),
+        control: setting_switch(SettingsMark::TemperatureValues, state.show_temperature_values, true,
+            if state.show_temperature_values { l10n.settings_temperature_values_on() } else { l10n.settings_temperature_values_off() },
+            palette, move |shown| dispatch.emit(ShowTemperatureValues(shown))),
+    }, palette)
 }

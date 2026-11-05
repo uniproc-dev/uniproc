@@ -4,6 +4,7 @@ pub mod radius;
 pub mod setting;
 pub mod size;
 pub mod space;
+pub mod temperature;
 
 use windows_reactor::{ColorScheme, Context};
 

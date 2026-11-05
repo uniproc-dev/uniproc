@@ -29,6 +29,11 @@ settings-network-units-description = Whether network speed is written in bits or
 settings-network-units-bits = Kbps, Mbps, Gbps
 settings-network-units-bytes = The size units above, per second
 
+settings-temperature-values = Show temperature values
+settings-temperature-values-description = Show degrees alongside temperature colors
+settings-temperature-values-on = On
+settings-temperature-values-off = Off
+
 settings-sidebar-charts = Charts in the navigation pane
 settings-sidebar-charts-description = Which resources the pane charts under its items
 settings-sidebar-chart-cpu = CPU

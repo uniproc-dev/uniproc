@@ -10,6 +10,7 @@ pub struct SettingsState {
     pub update_interval_ms: u64,
     pub units: Units,
     pub sidebar_charts: SidebarCharts,
+    pub show_temperature_values: bool,
 }
 
 impl Default for SettingsState {
@@ -20,6 +21,7 @@ impl Default for SettingsState {
             update_interval_ms: UpdateInterval::Default.as_millis() as u64,
             units: Units::default(),
             sidebar_charts: SidebarCharts::default(),
+            show_temperature_values: false,
         }
     }
 }
@@ -33,6 +35,7 @@ fn settings(
         update_interval_ms,
         units,
         sidebar_charts,
+        show_temperature_values,
     }: SettingsMsg,
 ) {
     this.theme = theme;
@@ -40,4 +43,5 @@ fn settings(
     this.update_interval_ms = update_interval_ms;
     this.units = units;
     this.sidebar_charts = sidebar_charts;
+    this.show_temperature_values = show_temperature_values;
 }
