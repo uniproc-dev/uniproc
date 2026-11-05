@@ -180,6 +180,8 @@ pub fn sidebar_charts(props: &SidebarChartsProps<'_>) -> View {
                 cadence_ms: props.cadence_ms,
                 height: Pane::MetricHeight,
                 detail: detail(chart, machine, props.units),
+                stacked_detail: false,
+                temperature: None,
                 corner: corner(props.l10n, chart, machine),
                 palette,
             })),

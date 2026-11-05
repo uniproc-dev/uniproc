@@ -78,6 +78,12 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
             cadence_ms: props.cadence_ms,
             height: Layout::ResourceHeight,
             detail,
+            stacked_detail: true,
+            temperature: super::components::current_temperature(props, resource).map(|value| {
+                props
+                    .l10n
+                    .performance_temperature_value(format::temperature(value))
+            }),
             corner: Some(props.l10n.performance_percent_ceiling()),
             palette: props.palette,
         });
@@ -205,7 +211,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     };
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
-        .spacing(space::Section)
+        .spacing(space::Control)
         .children((
             StackPanel::new()
                 .spacing(space::Compact)
@@ -223,7 +229,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             ),
             card().grid_column(1).content(
                 ScrollViewer::new()
-                    .margin(Thickness::uniform(space::Card))
+                    .margin(Thickness::xy(space::Card, space::Header))
                     .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
                     .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .content(detail),

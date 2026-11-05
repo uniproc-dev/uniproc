@@ -130,8 +130,8 @@ mod tests {
         assert!(page.find(PerformanceMark::CoreTemperatures).is_some());
         assert!(!says(&page.tree(), "Core 1"));
         assert!(!says(&page.tree(), "Core 2"));
-        assert!(says(&page.tree(), "Average"));
-        assert!(says(&page.tree(), "Maximum"));
+        assert!(says(&page.tree(), "t° avg"));
+        assert!(says(&page.tree(), "t° max"));
         assert!(says(&page.tree(), "51.5 °C"));
         assert!(!says(&page.tree(), "30.0 °C"));
         assert!(!says(&page.tree(), "62.5 °C"));
@@ -146,7 +146,7 @@ mod tests {
         assert!(page.find(PerformanceMark::CoreTemperatures).is_none());
         assert!(page.find_text("5.0 GB").is_some());
         assert!(says(&page.tree(), "9.0 GB / 16.0 GB"));
-        assert!(!says(&page.tree(), "51.5 °C"));
+        assert!(says(&page.tree(), "51.5 °C"));
         h.publish(WindowsReportMessage::Report(Arc::new(report(35.0))))
             .settle();
         page.settle();

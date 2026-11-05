@@ -190,6 +190,8 @@ pub struct MetricChart<'a> {
     pub cadence_ms: u64,
     pub height: f64,
     pub detail: Option<String>,
+    pub stacked_detail: bool,
+    pub temperature: Option<String>,
     pub corner: Option<String>,
     pub palette: Palette,
 }
@@ -237,6 +239,8 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         cadence_ms,
         height,
         detail,
+        stacked_detail,
+        temperature,
         corner,
         palette,
     } = props;
@@ -257,9 +261,10 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
 
     publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true);
 
-    let reading = match detail {
-        Some(detail) => l10n.metric_chart_reading_detail(reading, detail),
-        None => reading,
+    let (reading, detail) = match detail {
+        Some(detail) if stacked_detail => (reading, Some(detail)),
+        Some(detail) => (l10n.metric_chart_reading_detail(reading, detail), None),
+        None => (reading, None),
     };
     let mut heading: Vec<View> = vec![caption(chart_title(l10n, kind)).grid_column(0).into()];
     if let Some(corner) = bound.or(corner) {
@@ -271,11 +276,20 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
                 .into(),
         );
     }
-    let title = Grid::new().columns([GridLength::Auto, GridLength::Star(1.0)]).children(heading);
+    let title = Grid::new()
+        .columns([GridLength::Auto, GridLength::Star(1.0)])
+        .children(heading);
+    let mut labels: Vec<View> = vec![
+        title.into(),
+        caption(reading).foreground(palette.secondary_text).into(),
+    ];
+    for value in [detail, temperature].into_iter().flatten() {
+        labels.push(caption(value).foreground(palette.secondary_text).into());
+    }
     let label = StackPanel::new()
         .margin(Thickness::xy(space::Header, space::Compact))
         .vertical_alignment(VerticalAlignment::Top)
-        .children((title, caption(reading).foreground(palette.secondary_text)));
+        .children(labels);
 
     Border::new()
         .height(height)
