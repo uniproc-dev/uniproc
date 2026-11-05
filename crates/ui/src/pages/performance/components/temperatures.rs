@@ -1,11 +1,11 @@
 use app_contracts::features::agents::{TemperatureCategory, TemperatureStatus};
 use app_contracts::features::performance::Resource;
-use windows_reactor::{Grid, GridLength, StackPanel, TooltipExt, VerticalAlignment, View};
+use windows_reactor::{Grid, GridLength, StackPanel, TooltipExt, View};
 
 use super::super::page::PerformanceProps;
 use crate::format;
 use crate::theme::space;
-use crate::widgets::text::{body_large, caption, display, text};
+use crate::widgets::text::{caption, display, text};
 
 pub(in crate::pages::performance) fn current_temperature(
     props: &PerformanceProps<'_>,
@@ -75,38 +75,37 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
             (props.l10n.performance_temperature_average(), average),
             (props.l10n.performance_temperature_maximum(), maximum),
         ];
-        let mut blocks: Vec<View> = vec![
-            caption(props.l10n.performance_temperature())
-                .foreground(props.palette.secondary_text)
-                .into(),
-            display(reading(current))
-                .grid_row(1)
-                .vertical_alignment(VerticalAlignment::Bottom)
-                .into(),
-        ];
-        for (index, (label, value)) in summary.into_iter().enumerate() {
-            let column = index as i32 + 1;
-            blocks.push(
-                caption(label)
-                    .grid_column(column)
-                    .foreground(props.palette.secondary_text)
-                    .into(),
-            );
-            blocks.push(
-                body_large(reading(value))
-                    .grid_column(column)
-                    .grid_row(1)
-                    .vertical_alignment(VerticalAlignment::Bottom)
-                    .into(),
-            );
-        }
         content.push(
-            Grid::new()
-                .columns([GridLength::Star(1.0), GridLength::Auto, GridLength::Auto])
-                .rows([GridLength::Auto; 2])
-                .column_spacing(space::Header)
-                .row_spacing(space::Compact)
-                .children(blocks)
+            StackPanel::new()
+                .spacing(space::Compact)
+                .children((
+                    caption(props.l10n.performance_temperature())
+                        .foreground(props.palette.secondary_text),
+                    display(reading(current)),
+                    Grid::new()
+                        .columns([GridLength::Auto; 2])
+                        .rows([GridLength::Auto; 2])
+                        .column_spacing(space::Control)
+                        .row_spacing(space::Compact)
+                        .children(
+                            summary
+                                .into_iter()
+                                .enumerate()
+                                .flat_map(|(index, (label, value))| {
+                                    [
+                                        caption(label)
+                                            .grid_row(index as i32)
+                                            .foreground(props.palette.secondary_text)
+                                            .into(),
+                                        caption(reading(value))
+                                            .grid_row(index as i32)
+                                            .grid_column(1)
+                                            .into(),
+                                    ]
+                                })
+                                .collect::<Vec<View>>(),
+                        ),
+                ))
                 .into(),
         );
     }

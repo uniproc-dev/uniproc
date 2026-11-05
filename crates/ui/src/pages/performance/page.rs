@@ -193,11 +193,11 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             .column_spacing(space::Card)
             .children((
                 Border::new()
-                    .padding(Thickness::new(0.0, space::Card, 0.0, space::Card))
+                    .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
                     .content(statistics(&props)),
                 Border::new()
                     .grid_column(1)
-                    .padding(Thickness::new(0.0, space::Card, 0.0, space::Card))
+                    .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
                     .content(temperatures(&props)),
             ))
             .into()
