@@ -63,6 +63,10 @@ pub fn ghz(mhz: u64) -> String {
     format!("{:.1}", mhz as f64 / 1000.0)
 }
 
+pub fn temperature(celsius: f64) -> String {
+    format!("{celsius:.1}")
+}
+
 pub fn bytes_per_second(units: ByteUnits, v: u64) -> String {
     format!("{}/s", bytes(units, v))
 }

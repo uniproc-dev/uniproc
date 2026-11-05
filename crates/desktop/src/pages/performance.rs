@@ -1,0 +1,168 @@
+use app_contracts::features::performance::{PerformanceState, Resource};
+use app_contracts::features::settings::SettingsState;
+use domain::features::performance::PerformanceFeature;
+use guinea::feature::Install;
+use guinea::winui::{Page, PageCx, UpdateCx, page};
+use guinea_widgets::chart::Chart;
+use ui::pages::performance::{PerformanceProps, performance_view};
+use ui::theme::{Palette, scheme_context};
+use windows_reactor::View;
+
+#[derive(Default)]
+pub struct Performance {
+    selected: Resource,
+    charts: [Chart; 3],
+}
+
+#[page]
+impl Page for Performance {
+    type Message = Resource;
+
+    fn install(cx: &Install) -> anyhow::Result<Self> {
+        cx.install::<PerformanceFeature>(&())?;
+        Ok(Self::default())
+    }
+
+    fn update(&mut self, selected: Resource, _: &mut UpdateCx<'_, Self>) {
+        self.selected = selected;
+    }
+
+    fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
+        let (state, _) = cx.read::<PerformanceState>();
+        let (settings, _) = cx.read::<SettingsState>();
+        let l10n = ui::l10n::use_tr(cx);
+        let palette = Palette::of(cx.use_context(scheme_context()));
+        performance_view(PerformanceProps {
+            state: &state,
+            selected: self.selected,
+            charts: &self.charts,
+            l10n: &l10n,
+            palette,
+            units: settings.units.bytes,
+            cadence_ms: settings.update_interval_ms,
+            select: cx.on(|resource| resource),
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use app_contracts::features::agents::{
+        AgentConnectionState, TemperatureCategory, TemperatureDevice, TemperatureSample,
+        TemperatureSensor, TemperatureStatus, WindowsMachineStats, WindowsProcessorStats,
+        WindowsReport, WindowsReportMessage,
+    };
+    use guinea::app::Harness;
+    use guinea::winui::harness::Mounted;
+    use ui::pages::performance::PerformanceMark;
+
+    use super::*;
+
+    fn says(node: &guinea::winui::harness::Node, wanted: &str) -> bool {
+        node.text
+            .as_deref()
+            .is_some_and(|text| text.replace(['\u{2068}', '\u{2069}'], "") == wanted)
+            || node.children.iter().any(|child| says(child, wanted))
+    }
+
+    fn report(cpu_percent: f32) -> WindowsReport {
+        WindowsReport {
+            machine: WindowsMachineStats {
+                cpu_percent,
+                cpu_current_mhz: 3200,
+                processors: vec![WindowsProcessorStats::default(); 8].into(),
+                total_physical_bytes: 8 << 30,
+                available_physical_bytes: 3 << 30,
+                committed_bytes: 9 << 30,
+                commit_limit_bytes: 16 << 30,
+                temperatures: TemperatureSample {
+                    status: TemperatureStatus::Available,
+                    devices: vec![TemperatureDevice {
+                        category: TemperatureCategory::Cpu,
+                        status: TemperatureStatus::Available,
+                        name: "Fixture CPU".into(),
+                        sensors: vec![TemperatureSensor {
+                            name: "Package".into(),
+                            celsius: Some(51.5),
+                            ..Default::default()
+                        }]
+                        .into(),
+                        ..Default::default()
+                    }]
+                    .into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+            ..Default::default()
+        }
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn reports_drive_both_resources_and_disconnection_clears_stale_readings(h: &mut Harness) {
+        crate::test_support::install(h);
+        h.install::<domain::features::settings::SettingsFeature>(&())
+            .unwrap();
+        let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
+        page.settle();
+        assert!(page.find_text("Waiting for the service").is_some());
+        h.publish(WindowsReportMessage::Report(Arc::new(report(25.0))))
+            .settle();
+        page.settle();
+        assert!(page.find_text("Utilization").is_some());
+        assert!(says(&page.tree(), "3.2 GHz"));
+        assert!(says(&page.tree(), "51.5 °C"));
+        page.click(PerformanceMark::Memory).settle();
+        assert!(page.find_text("In use").is_some());
+        assert!(page.find_text("5.0 GB").is_some());
+        assert!(says(&page.tree(), "9.0 GB / 16.0 GB"));
+        assert!(!says(&page.tree(), "51.5 °C"));
+        h.publish(WindowsReportMessage::Report(Arc::new(report(35.0))))
+            .settle();
+        page.settle();
+        assert!(page.find_text("In use").is_some());
+        page.click(PerformanceMark::Cpu).settle();
+        assert!(page.find_text("35.0%").is_some());
+        h.publish(WindowsReportMessage::Unavailable(
+            AgentConnectionState::Disconnected,
+        ))
+        .settle();
+        page.settle();
+        assert!(!says(&page.tree(), "3.2 GHz"));
+        assert!(!says(&page.tree(), "51.5 °C"));
+        h.publish(WindowsReportMessage::Report(Arc::new(report(45.0))))
+            .settle();
+        page.settle();
+        assert!(page.find_text("45.0%").is_some());
+    }
+
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn navigation_mounts_the_page_and_receives_service_reports(h: &mut Harness) {
+        crate::test_agent::reset(true);
+        crate::test_agent::serve(report(42.0));
+        h.app(|app| {
+            crate::app::with_fakes(
+                app,
+                crate::platform::PlatformDeps {
+                    agent_link: crate::test_agent::agent_link(),
+                    ..Default::default()
+                },
+            )
+        })
+        .unwrap();
+        let mut app =
+            crate::test_support::mount_application(h, crate::routes::Route::Settings {}).unwrap();
+        h.advance(std::time::Duration::from_secs(1));
+        app.settle();
+        app.navigate(crate::routes::Route::Performance {});
+        h.advance(std::time::Duration::from_millis(500));
+        app.settle();
+        assert!(app.is_mounted::<Performance>());
+        assert!(app.find_text("42.0%").is_some());
+        app.navigate(crate::routes::Route::Settings {});
+        app.settle();
+        assert!(!app.is_mounted::<Performance>());
+    }
+}

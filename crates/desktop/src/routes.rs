@@ -1,6 +1,7 @@
 #[derive(Clone, PartialEq, Debug, guinea::Routable)]
 pub enum Route {
     Processes(ProcessesRoute),
+    Performance {},
     Activity(ActivityRoute),
     Services(ServicesRoute),
     Wsl {},
@@ -41,6 +42,7 @@ impl Route {
         Some(match self {
             Self::Processes(ProcessesRoute::Overview) => "Processes",
             Self::Processes(ProcessesRoute::Settings) => "ProcessesSettings",
+            Self::Performance {} => "Performance",
             Self::Activity(ActivityRoute::Overview) => "Activity",
             Self::Activity(ActivityRoute::Groups) => "ActivityGroups",
             Self::Services(ServicesRoute::Overview) => "Services",
@@ -56,6 +58,7 @@ impl Route {
         Some(match saved {
             "Processes" => Self::Processes(ProcessesRoute::Overview),
             "ProcessesSettings" => Self::Processes(ProcessesRoute::Settings),
+            "Performance" => Self::Performance {},
             "Activity" => Self::Activity(ActivityRoute::Overview),
             "ActivityGroups" => Self::Activity(ActivityRoute::Groups),
             "Services" => Self::Services(ServicesRoute::Overview),
@@ -92,6 +95,7 @@ mod tests {
         for route in [
             Route::Processes(ProcessesRoute::Overview),
             Route::Processes(ProcessesRoute::Settings),
+            Route::Performance {},
             Route::Activity(ActivityRoute::Overview),
             Route::Activity(ActivityRoute::Groups),
             Route::Services(crate::routes::ServicesRoute::Overview),

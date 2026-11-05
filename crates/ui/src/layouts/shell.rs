@@ -28,6 +28,7 @@ impl Sidebar {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ShellNav {
     Processes,
+    Performance,
     Activity,
     Services,
     Wsl,
@@ -36,11 +37,12 @@ pub enum ShellNav {
 }
 
 impl ShellNav {
-    const ALL: [Self; 6] = [Self::Processes, Self::Activity, Self::Services, Self::Wsl, Self::System, Self::Settings];
+    const ALL: [Self; 7] = [Self::Processes, Self::Performance, Self::Activity, Self::Services, Self::Wsl, Self::System, Self::Settings];
 
     fn tag(self) -> &'static str {
         match self {
             Self::Processes => "processes",
+            Self::Performance => "performance",
             Self::Activity => "activity",
             Self::Services => "services",
             Self::Wsl => "wsl",
@@ -60,6 +62,7 @@ impl ShellNav {
     fn label(self, l10n: &L10n) -> String {
         match self {
             Self::Processes => l10n.shell_nav_processes(),
+            Self::Performance => l10n.shell_nav_performance(),
             Self::Activity => l10n.shell_nav_activity(),
             Self::Services => l10n.shell_nav_services(),
             Self::Wsl => l10n.shell_nav_wsl(),
@@ -71,6 +74,7 @@ impl ShellNav {
     fn icon(self) -> Icon {
         match self {
             Self::Processes => icon!(apps_list).build(),
+            Self::Performance => icon!(tool_performance_monitor).build(),
             Self::Activity => icon!(activity).build(),
             Self::Services => icon!(puzzle).build(),
             Self::Wsl => icon!(linux).build(),

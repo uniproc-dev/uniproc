@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod performance;
 pub mod processes;
 pub mod services;
 pub mod settings;

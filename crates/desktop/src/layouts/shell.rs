@@ -7,7 +7,7 @@ use windows_reactor::{Callback, View};
 use std::cell::RefCell;
 
 use crate::layouts::{ActivityArea, ProcessesArea, ServicesArea, SystemArea};
-use crate::pages::{Settings, Wsl};
+use crate::pages::{Performance, Settings, Wsl};
 use crate::parts::{Connecting, SidebarCharts};
 use crate::routes::{Route, ProcessesRoute, ActivityRoute, SystemRoute};
 
@@ -24,6 +24,7 @@ pub enum ShellMsg {
 fn nav(route: &Route) -> ShellNav {
     match route {
         Route::Processes(_) => ShellNav::Processes,
+        Route::Performance {} => ShellNav::Performance,
         Route::Activity(_) => ShellNav::Activity,
         Route::Services(_) => ShellNav::Services,
         Route::Wsl {} => ShellNav::Wsl,
@@ -69,6 +70,7 @@ impl Layout for Shell {
         }
         let targets: Vec<_> = [
             (ShellNav::Processes, Route::Processes(ProcessesRoute::Overview)),
+            (ShellNav::Performance, Route::Performance {}),
             (ShellNav::Activity, Route::Activity(ActivityRoute::Overview)),
             (ShellNav::Services, Route::Services(crate::routes::ServicesRoute::Overview)),
             (ShellNav::Wsl, Route::Wsl {}),
@@ -89,6 +91,7 @@ impl Layout for Shell {
         let overlay = cx.mount::<Connecting>(&()).into();
         let content = cx.outlet::<Route>(|route| match route {
             Route::Processes(_) => mount::<ProcessesArea>(()).keep(),
+            Route::Performance {} => mount::<Performance>(()),
             Route::Activity(_) => mount::<ActivityArea>(()),
             Route::Services(_) => mount::<ServicesArea>(()).keep(),
             Route::Wsl {} => mount::<Wsl>(()).keep(),

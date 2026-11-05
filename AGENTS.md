@@ -179,6 +179,13 @@ Ordinary tasks can finish and deliver replies while asleep; sleep is not cancell
 
 UI text says **service**, never "agent".
 
+Performance has CPU and memory views under `Route::Performance`. Its page installs
+`PerformanceFeature`, which reads the existing Windows report stream without starting
+another scan or timer. Its bounded histories begin when the page opens and are discarded
+when it closes or loses the service connection; the charts show the last 60 seconds.
+Physical memory usage and commit are separate measurements. Temperatures come from
+the service's temperature sample; unavailable sensors do not become zero readings.
+
 ## UI
 
 ```

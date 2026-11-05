@@ -1,4 +1,5 @@
 mod activity;
+mod performance;
 mod activity_groups;
 mod processes;
 mod processes_feedback;
@@ -12,6 +13,7 @@ mod system_tools;
 mod wsl;
 
 pub use activity::Activity;
+pub use performance::Performance;
 pub use activity_groups::ActivityGroups;
 pub use processes::Processes;
 pub use processes_settings::ProcessesSettings;
