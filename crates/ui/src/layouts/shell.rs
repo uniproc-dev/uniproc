@@ -3,13 +3,13 @@ use guinea_widgets::resize::{resize_handle, RESIZE_HANDLE_WIDTH};
 use std::rc::Rc;
 
 use windows_reactor::{
-    keyed, AutoSuggestBox, Border, Callback, Grid, GridLength, HorizontalAlignment, Icon, NavigationView,
+    keyed, AutoSuggestBox, Border, Callback, Color, Grid, GridLength, HorizontalAlignment, Icon, NavigationView,
     NavigationViewBackButtonVisible, NavigationViewItem, NavigationViewPaneDisplayMode, Thickness, TitleBar,
     VerticalAlignment, View, WindowTitleBarHeight,
 };
 
 use crate::l10n::L10n;
-use crate::theme::size;
+use crate::theme::{accent_color, size};
 
 struct Title;
 
@@ -72,7 +72,7 @@ impl ShellNav {
         }
     }
 
-    fn icon(self, monochrome: bool) -> Icon {
+    fn icon(self, monochrome: bool, accent: Color) -> Icon {
         if monochrome {
             return match self {
                 Self::Processes => icon!(nav_processes).size(size::Icon).build(),
@@ -85,11 +85,11 @@ impl ShellNav {
             };
         }
         match self {
-            Self::Processes => icon!(apps_list).build(),
-            Self::Performance => icon!(performance).build(),
+            Self::Processes => icon!(apps_list, color = accent).build(),
+            Self::Performance => icon!(performance, color = accent).build(),
             Self::Activity => icon!(activity).build(),
             Self::Services => icon!(puzzle).build(),
-            Self::Wsl => icon!(linux).build(),
+            Self::Wsl => icon!(nav_wsl_color, color = accent).build(),
             Self::System => icon!(system).build(),
             Self::Settings => icon!(settings).build(),
         }
@@ -144,13 +144,14 @@ pub fn shell_view(props: ShellProps<'_>) -> View {
 
 fn navigation(props: &ShellProps<'_>) -> View {
     let l10n = props.l10n;
+    let accent = accent_color();
     let to_nav_item = |&(nav, current): &(ShellNav, bool)| {
         keyed(
             nav.tag(),
             NavigationViewItem::new()
                 .tag(nav.tag())
                 .content(nav.label(l10n))
-                .icon(nav.icon(props.monochrome_navigation))
+                .icon(nav.icon(props.monochrome_navigation, accent))
                 .is_selected(current),
         )
     };

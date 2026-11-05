@@ -10,12 +10,10 @@ iconify = "fluent-color:apps-24"
 paint = "none"
 
 [apps-list]
-iconify = "fluent-color:apps-list-24"
-paint = "none"
+file = "nav-processes-accent.svg"
 
 [performance]
-iconify = "fluent-color:poll-32"
-paint = "none"
+file = "nav-performance-accent.svg"
 
 [arrow-up-filled]
 iconify = "fluent:arrow-up-24-filled"
@@ -362,7 +360,10 @@ file = "taskmgr-nav-activity.svg"
 file = "taskmgr-nav-services.svg"
 
 [nav-linux]
-iconify = "simple-icons:linux"
+file = "nav-wsl-monochrome.svg"
 
 [nav-system]
 iconify = "fluent:desktop-24-regular"
+
+[nav-wsl-color]
+file = "nav-wsl-accent.svg"

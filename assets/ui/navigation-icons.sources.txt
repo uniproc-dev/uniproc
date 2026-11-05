@@ -1,0 +1,17 @@
+Accent navigation SVGs:
+nav-processes-accent.svg: fluent-color:apps-28, Microsoft Fluent UI System Icons, MIT.
+https://github.com/microsoft/fluentui-system-icons
+nav-performance-accent.svg: fluent-color:data-bar-vertical-ascending-20, same source and license.
+Colored gradient layers use currentColor with separate white/black tone overlays.
+Neutral grey layers retain their source colors. Contours and source view boxes are preserved.
+
+nav-wsl-accent.svg: vectorization by PantheraLeo1359531 of Microsoft WSL artwork, MIT.
+https://commons.wikimedia.org/wiki/File:Logo_WSL_Square44x44Logo.altform-lightunplated_targetsize-256.svg
+Original raster: https://github.com/microsoft/WSL/blob/master/Images/Square44x44Logo.altform-lightunplated_targetsize-256.png
+Blue body uses currentColor with a tone overlay; white face and yellow/orange beak retain source colors.
+Portrait canvas centered in a square view box. CSS classes inlined.
+SVG filter shadow replaced with a radial-gradient ellipse for native SVG compatibility.
+License text: fluent-icons-LICENSE.txt (Copyright Microsoft Corporation).
+
+nav-wsl-monochrome.svg: Microsoft WSL documentation SVG, black fill changed to currentColor.
+https://learn.microsoft.com/en-us/windows/wsl/media/wsl-icon.svg
