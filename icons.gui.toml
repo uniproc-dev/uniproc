@@ -13,6 +13,10 @@ paint = "none"
 iconify = "fluent-color:apps-list-24"
 paint = "none"
 
+[performance]
+iconify = "fluent-color:poll-32"
+paint = "none"
+
 [arrow-up-filled]
 iconify = "fluent:arrow-up-24-filled"
 

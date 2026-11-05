@@ -74,7 +74,7 @@ impl ShellNav {
     fn icon(self) -> Icon {
         match self {
             Self::Processes => icon!(apps_list).build(),
-            Self::Performance => icon!(tool_performance_monitor).build(),
+            Self::Performance => icon!(performance).build(),
             Self::Activity => icon!(activity).build(),
             Self::Services => icon!(puzzle).build(),
             Self::Wsl => icon!(linux).build(),
