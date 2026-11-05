@@ -194,6 +194,39 @@ pub struct MetricChart<'a> {
     pub palette: Palette,
 }
 
+fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool) {
+    chart.publish(
+        vec![Series {
+            color: line_color(kind),
+            interpolation: Interpolation::Linear,
+            fill: Some(fill_color(kind)),
+            points,
+        }],
+        LineChartOptions {
+            background: None,
+            border: None,
+            grid: grid.then(|| ChartGrid {
+                every_t: Some(Timeline::Tick),
+                at_v: Timeline::Levels.iter().map(|level| ceiling * level / 100.0).collect(),
+                color: color_f(palette.divider_stroke),
+            }),
+            x_window: Some(Timeline::Window),
+            live: Some(Live {
+                per_second: Timeline::PerSecond,
+                lag: cadence_ms,
+            }),
+            y_range: Some((0.0, ceiling.max(1.0))),
+            corner_radius: Some((radius::Control - 1.0) as f32),
+        },
+    );
+}
+
+pub fn percent_plot(chart: &Chart, kind: SidebarChart, history: &Load<History>, cadence_ms: u64, palette: Palette, grid: bool) -> View {
+    let points = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
+    publish_chart(chart, kind, points, 100.0, cadence_ms, palette, grid);
+    chart.view(|_: Option<HoverInfo>| {})
+}
+
 pub fn metric_chart(props: MetricChart<'_>) -> View {
     let MetricChart {
         l10n,
@@ -222,30 +255,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         }
     };
 
-    chart.publish(
-        vec![Series {
-            color: line_color(kind),
-            interpolation: Interpolation::Linear,
-            fill: Some(fill_color(kind)),
-            points,
-        }],
-        LineChartOptions {
-            background: None,
-            border: None,
-            grid: Some(ChartGrid {
-                every_t: Some(Timeline::Tick),
-                at_v: Timeline::Levels.iter().map(|level| ceiling * level / 100.0).collect(),
-                color: color_f(palette.divider_stroke),
-            }),
-            x_window: Some(Timeline::Window),
-            live: Some(Live {
-                per_second: Timeline::PerSecond,
-                lag: cadence_ms,
-            }),
-            y_range: Some((0.0, ceiling.max(1.0))),
-            corner_radius: Some((radius::Control - 1.0) as f32),
-        },
-    );
+    publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true);
 
     let reading = match detail {
         Some(detail) => l10n.metric_chart_reading_detail(reading, detail),

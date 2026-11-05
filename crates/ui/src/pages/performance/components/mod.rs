@@ -81,10 +81,10 @@ pub(super) fn statistics(props: &PerformanceProps<'_>) -> View {
     };
     let rows = stats.len().div_ceil(3);
     Grid::new()
-        .columns([GridLength::Star(1.0); 3])
+        .columns([GridLength::Auto; 3])
         .rows(vec![GridLength::Auto; rows])
-        .row_spacing(space::Section)
-        .column_spacing(space::Card)
+        .row_spacing(space::Header)
+        .column_spacing(space::Page)
         .children(
             stats
                 .into_iter()
