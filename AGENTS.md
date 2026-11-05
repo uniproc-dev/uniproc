@@ -132,6 +132,12 @@ Ordinary tasks can finish and deliver replies while asleep; sleep is not cancell
 - Windows: `WindowsFeed` and `windows_report::Reports` turn the service's lists and columns
   into `WindowsReport`. The service runs in session 0 and cannot see user windows; those
   come from `domain/features/processes/windows_scan.rs`, in-process.
+  VM hosts use the service's optional `VmWorkingSet` for the Memory column, falling back
+  to raw working set when unavailable. Raw `working_set_bytes` is preserved. The agent
+  estimates this by retaining the first full local `.vmem` view for a matching file
+  identity and size; it is neither PFN-deduplicated physical memory nor guest-used RAM.
+  Ordinary Windows processes retain the private-working-set policy. The UI does no
+  memory-map walking or deduplication.
   `WindowsMachineStats::temperatures` carries the service's LHM snapshots for CPU, GPU
   (including exposed VRAM sensors), memory and storage. Hardware and sensor IDs are LHM
   identifiers; names are presentation only. Backend and device availability are explicit,
@@ -272,6 +278,9 @@ migrations or compatibility shims for old local data.
   running. `cargo ragent` waits for a manually started service, then runs the app.
 - `cargo run -p xtask -- agent-check [--wsl]` runs `domain/examples/agent_e2e.rs` against the
   live agents.
+- `cargo run -p domain --example vm_working_set -- <pid>` reads ten reports for a live
+  VM host, prints raw and estimated working sets, and checks that Memory selects the
+  available service estimate. A valid zero remains available; missing data is distinct.
 - `cargo run -p domain --example temperatures` checks the live Windows service for 30 s,
   prints its temperature devices and sensors, validates IDs and finite readings, and
   fails if no actual temperature arrives. Unsupported devices can remain unavailable;

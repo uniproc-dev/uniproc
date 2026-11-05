@@ -5070,8 +5070,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-protocol"
-version = "0.21.0"
-source = "git+https://github.com/uniproc-dev/uniproc-protocol?tag=v0.21.0#d33714778d967c48ca0e8921d8c48abf4e77f2e4"
+version = "0.22.0"
+source = "git+https://github.com/uniproc-dev/uniproc-protocol?tag=v0.22.0#6e2755260cdff2d54ac1f927101a9b1cc25049cd"
 dependencies = [
  "capnp",
  "capnp-rpc",
@@ -5080,8 +5080,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-agent"
-version = "0.26.0"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.26.0#ebf1c19bcfa418d1663fc17ab37237ed09ee0ed4"
+version = "0.27.0"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.27.0#cfce4c61e75f05f8c8338768c67c0378893f03b3"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -5102,8 +5102,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-core"
-version = "0.26.0"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.26.0#ebf1c19bcfa418d1663fc17ab37237ed09ee0ed4"
+version = "0.27.0"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.27.0#cfce4c61e75f05f8c8338768c67c0378893f03b3"
 dependencies = [
  "amethystate",
  "anyhow",
