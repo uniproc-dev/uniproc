@@ -196,10 +196,10 @@ pub struct MetricChart<'a> {
     pub palette: Palette,
 }
 
-fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool) {
+fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool) {
     chart.publish(
         vec![Series {
-            color: line_color(kind),
+            color: if muted_line { hex_alpha(rgb(kind), 160) } else { line_color(kind) },
             interpolation: Interpolation::Linear,
             fill: Some(fill_color(kind)),
             points,
@@ -225,7 +225,7 @@ fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, cei
 
 pub fn percent_plot(chart: &Chart, kind: SidebarChart, history: &Load<History>, cadence_ms: u64, palette: Palette, grid: bool) -> View {
     let points = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
-    publish_chart(chart, kind, points, 100.0, cadence_ms, palette, grid);
+    publish_chart(chart, kind, points, 100.0, cadence_ms, palette, grid, false);
     chart.view(|_: Option<HoverInfo>| {})
 }
 
@@ -259,7 +259,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         }
     };
 
-    publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true);
+    publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true, stacked_detail);
 
     let (reading, mut detail) = match detail {
         Some(detail) if stacked_detail => (reading, Some(detail)),
@@ -300,6 +300,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         .margin(Thickness::xy(space::Header, space::Compact))
         .vertical_alignment(VerticalAlignment::Top)
         .children(labels);
+
 
     Border::new()
         .height(height)

@@ -214,7 +214,10 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             StackPanel::new()
                 .spacing(space::Compact)
                 .children((title, chart)),
-            information,
+            ScrollViewer::new()
+                .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                .content(information),
         ));
     let body = Grid::new()
         .columns([GridLength::Pixel(Layout::Resources), GridLength::Star(1.0)])
@@ -228,7 +231,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             card().grid_column(1).content(
                 ScrollViewer::new()
                     .margin(Thickness::xy(space::Card, space::Header))
-                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
                     .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .content(detail),
             ),
