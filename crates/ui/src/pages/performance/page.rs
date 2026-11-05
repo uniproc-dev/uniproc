@@ -209,6 +209,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     };
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
+        .margin(Thickness::new(0.0, 0.0, space::Card, 0.0))
         .spacing(space::Control)
         .children((
             StackPanel::new()
