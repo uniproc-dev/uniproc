@@ -29,6 +29,9 @@ pub struct GeneralSettings {
 
     #[amestate(default = false)]
     pub monochrome_navigation: bool,
+
+    #[amestate(default = false)]
+    pub accent_navigation: bool,
 }
 
 impl GeneralSettings {
@@ -72,6 +75,7 @@ impl GeneralSettings {
             sidebar_charts: self.sidebar_charts(),
             show_temperature_values: self.show_temperature_values().get(),
             monochrome_navigation: self.monochrome_navigation().get(),
+            accent_navigation: self.accent_navigation().get(),
         }
     }
 }

@@ -114,11 +114,16 @@ on their own: a machine sample redraws `SidebarCharts`, not the shell or the pag
 Sidebar CPU and GPU charts show available package/core temperatures from the existing
 report stream, excluding GPU hotspot and VRAM readings. Missing readings stay absent;
 disconnect clears them. GeneralSettings persists `monochrome_navigation`; the Appearance
-switch selects dedicated monochrome SVGs without changing other application icons.
+switch is labelled Task Manager like and uses native FontIcon glyphs for matching
+Task Manager entries, with 16-DIP icon boxes in that mode. Color navigation keeps
+18-DIP icon boxes, updated by the Shell effect when the mode changes. WSL and System keep monochrome
+SVGs; the switch does not change other application icons.
 Color navigation uses apps-28 for Processes and data-bar-vertical-ascending-20 for
 Performance, and data-scatter-32 for Activity. Color navigation rotates original SVG hues in HSL toward the Windows
-accent while preserving saturation, lightness, gradients and opacity; Settings keeps
-its original colors. Each artwork caches only its latest accent image. WSL uses the same
+accent while preserving saturation, lightness, gradients and opacity when
+GeneralSettings.accent_navigation is enabled. It defaults to false and otherwise uses
+the original SVG colors. Settings always keeps its original colors. The Appearance
+switch is disabled while monochrome navigation is active, retaining its saved choice. Each artwork caches only its latest accent image. WSL uses the same
 head motif in monochrome. Asset sources and adaptations are recorded beside the SVGs.
 `ProcessesArea` is mounted with `.keep()`: leaving it
 puts its scope to sleep instead of tearing it down, so coming back shows the rows at once.

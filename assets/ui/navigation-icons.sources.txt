@@ -7,11 +7,12 @@ Microsoft Fluent UI System Icons, MIT:
 https://github.com/microsoft/fluentui-system-icons
 nav-system-accent.svg: original local system.svg.
 These source SVGs retain their original colors, gradients, geometry and opacity.
-At runtime navigation_artwork.rs rotates their HSL hues by the difference between
+With accent navigation enabled, navigation_artwork.rs rotates their HSL hues by the difference between
 an artwork reference hue and the Windows accent hue. Saturation and lightness stay
 unchanged, preserving relative palette differences. Neutral colors remain neutral.
 One latest EncodedImage per artwork is retained; changing accent replaces that entry.
-Settings uses its original unmodified Fluent Color artwork, without accent rotation.
+Accent navigation is off by default; then source colors are used unchanged.
+Settings always uses its original unmodified Fluent Color artwork, without accent rotation.
 
 nav-wsl-accent.svg: vectorization by PantheraLeo1359531 of Microsoft WSL artwork, MIT.
 https://commons.wikimedia.org/wiki/File:Logo_WSL_Square44x44Logo.altform-lightunplated_targetsize-256.svg

@@ -60,6 +60,13 @@ impl Layout for Shell {
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let (sidebar, _) = cx.read::<SidebarState>();
         let (settings, _) = cx.read::<app_contracts::features::settings::SettingsState>();
+        let task_manager_like = settings.monochrome_navigation;
+        cx.use_effect("uniproc::navigation_icon_size", task_manager_like, move || {
+            if let Err(err) = crate::xaml_resources::set_navigation_icon_size(task_manager_like) {
+                tracing::warn!(%err, "could not set NavigationView icon size");
+            }
+            None
+        });
         let l10n = ui::l10n::use_tr(cx);
         let navigate = cx.navigate::<Route>();
         let route = navigate.current();
@@ -104,6 +111,7 @@ impl Layout for Shell {
             l10n: &l10n,
             open: sidebar.open,
             monochrome_navigation: settings.monochrome_navigation,
+            accent_navigation: settings.accent_navigation,
             width: sidebar.width as f64,
             menu,
             content,

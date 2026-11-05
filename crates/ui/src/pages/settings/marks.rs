@@ -10,6 +10,7 @@ pub enum SettingsMark {
     NetworkUnits,
     TemperatureValues,
     MonochromeNavigation,
+    AccentNavigation,
     SidebarCharts,
     SidebarCpu,
     SidebarMemory,

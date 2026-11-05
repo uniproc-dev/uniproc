@@ -42,7 +42,12 @@ settings-sidebar-chart-disk = Disk
 settings-sidebar-chart-network = Network
 settings-sidebar-chart-gpu = GPU
 
-settings-monochrome-navigation = Monochrome navigation icons
-settings-monochrome-navigation-description = Use single-color icons in navigation.
+settings-monochrome-navigation = Task Manager like
+settings-monochrome-navigation-description = Use Task Manager-style monochrome navigation icons.
 settings-monochrome-navigation-on = On
 settings-monochrome-navigation-off = Off
+
+settings-accent-navigation = Use accent color for navigation icons
+settings-accent-navigation-description = Recolor color navigation icons using the Windows accent. Settings keeps its original colors.
+settings-accent-navigation-on = On
+settings-accent-navigation-off = Off

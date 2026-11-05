@@ -11,8 +11,6 @@ const TRANSPARENT_KEYS: [&str; 2] = [
     "NavigationViewContentGridBorderBrush",
 ];
 
-const NAV_ICON_BOX_KEY: &str = "NavigationViewItemOnLeftIconBoxHeight";
-
 #[allow(non_camel_case_types, non_snake_case)]
 #[repr(C)]
 pub struct IApplicationStatics_Vtbl {
@@ -61,7 +59,7 @@ pub fn override_navigation_view_resources() {
     });
 }
 
-fn install() -> Result<()> {
+fn application_resources() -> Result<IMap<IInspectable, IInspectable>> {
     let statics = windows_core::factory::<XamlApplication, IApplicationStatics>()?;
     let application = unsafe {
         let mut current = ptr::null_mut();
@@ -80,7 +78,20 @@ fn install() -> Result<()> {
         IInspectable::from_raw(resources)
     };
 
-    let resources: IMap<IInspectable, IInspectable> = resources.cast()?;
+    resources.cast()
+}
+
+pub fn set_navigation_icon_size(task_manager_like: bool) -> Result<()> {
+    let resources = application_resources()?;
+    let key: IInspectable = IReference::<HSTRING>::from("NavigationViewItemOnLeftIconBoxHeight").into();
+    let size = if task_manager_like { ui::theme::size::Icon } else { ui::theme::size::NavIcon };
+    let value: IInspectable = IReference::<f64>::from(size).into();
+    resources.Insert(&key, &value)?;
+    Ok(())
+}
+
+fn install() -> Result<()> {
+    let resources = application_resources()?;
     let transparent =
         windows_core::factory::<SolidColorBrush, windows_core::imp::IGenericFactory>()?
             .ActivateInstance::<IInspectable>()?;
@@ -88,10 +99,6 @@ fn install() -> Result<()> {
         let key: IInspectable = IReference::<HSTRING>::from(name).into();
         resources.Insert(&key, &transparent)?;
     }
-
-    let key: IInspectable = IReference::<HSTRING>::from(NAV_ICON_BOX_KEY).into();
-    let height: IInspectable = IReference::<f64>::from(ui::theme::size::NavIcon).into();
-    resources.Insert(&key, &height)?;
 
     Ok(())
 }

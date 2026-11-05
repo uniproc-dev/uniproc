@@ -15,7 +15,7 @@ pub(super) enum Artwork {
     System,
 }
 
-type Cached = Option<(Color, EncodedImage)>;
+type Cached = Option<(Option<Color>, EncodedImage)>;
 
 thread_local! {
     static CACHE: RefCell<[Cached; 6]> = const { RefCell::new([None, None, None, None, None, None]) };
@@ -43,17 +43,24 @@ impl Artwork {
         }
     }
 
-    pub(super) fn icon(self, accent: Color) -> Icon {
+    fn svg(self, accent: Option<Color>) -> String {
+        match accent {
+            Some(accent) => recolor(
+                self.source(),
+                self.anchor(),
+                accent,
+                matches!(self, Self::Wsl),
+            ),
+            None => self.source().to_owned(),
+        }
+    }
+
+    pub(super) fn icon(self, accent: Option<Color>) -> Icon {
         CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
             let entry = &mut cache[self as usize];
             if entry.as_ref().is_none_or(|(color, _)| *color != accent) {
-                let svg = recolor(
-                    self.source(),
-                    self.anchor(),
-                    accent,
-                    matches!(self, Self::Wsl),
-                );
+                let svg = self.svg(accent);
                 *entry = Some((accent, EncodedImage::new(svg.into_bytes())));
             }
             Icon::image_svg(entry.as_ref().unwrap().1.clone())
@@ -89,6 +96,20 @@ fn recolor(svg: &str, anchor: [u8; 3], accent: Color, preserve_warm: bool) -> St
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn disabling_accent_restores_the_original_artwork() {
+        for artwork in [
+            Artwork::Processes,
+            Artwork::Performance,
+            Artwork::Activity,
+            Artwork::Services,
+            Artwork::Wsl,
+            Artwork::System,
+        ] {
+            assert_eq!(artwork.svg(None), artwork.source());
+        }
+    }
 
     #[test]
     fn hue_rotation_preserves_tonal_steps_and_neutral_details() {

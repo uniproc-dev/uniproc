@@ -72,16 +72,16 @@ impl ShellNav {
         }
     }
 
-    fn icon(self, monochrome: bool, accent: Color) -> Icon {
+    fn icon(self, monochrome: bool, accent: Option<Color>) -> Icon {
         if monochrome {
             return match self {
-                Self::Processes => icon!(nav_processes).size(size::Icon).build(),
-                Self::Performance => icon!(nav_performance).size(size::Icon).build(),
-                Self::Activity => icon!(nav_activity).size(size::Icon).build(),
-                Self::Services => icon!(nav_services).size(size::Icon).build(),
+                Self::Processes => Icon::font("\u{ecaa}"),
+                Self::Performance => Icon::font("\u{e9d9}"),
+                Self::Activity => Icon::font("\u{e81c}"),
+                Self::Services => Icon::font("\u{ea86}"),
                 Self::Wsl => icon!(nav_linux).size(size::Icon).build(),
                 Self::System => icon!(nav_system).size(size::Icon).build(),
-                Self::Settings => icon!(settings_regular).size(size::Icon).build(),
+                Self::Settings => Icon::font("\u{e713}"),
             };
         }
         match self {
@@ -100,6 +100,7 @@ pub struct ShellProps<'a> {
     pub l10n: &'a L10n,
     pub open: bool,
     pub monochrome_navigation: bool,
+    pub accent_navigation: bool,
     pub width: f64,
     pub menu: Vec<(ShellNav, bool)>,
     pub content: View,
@@ -144,7 +145,7 @@ pub fn shell_view(props: ShellProps<'_>) -> View {
 
 fn navigation(props: &ShellProps<'_>) -> View {
     let l10n = props.l10n;
-    let accent = accent_color();
+    let accent = props.accent_navigation.then(accent_color);
     let to_nav_item = |&(nav, current): &(ShellNav, bool)| {
         keyed(
             nav.tag(),

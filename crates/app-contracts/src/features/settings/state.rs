@@ -12,6 +12,7 @@ pub struct SettingsState {
     pub sidebar_charts: SidebarCharts,
     pub show_temperature_values: bool,
     pub monochrome_navigation: bool,
+    pub accent_navigation: bool,
 }
 
 impl Default for SettingsState {
@@ -24,6 +25,7 @@ impl Default for SettingsState {
             sidebar_charts: SidebarCharts::default(),
             show_temperature_values: false,
             monochrome_navigation: false,
+            accent_navigation: false,
         }
     }
 }
@@ -39,6 +41,7 @@ fn settings(
         sidebar_charts,
         show_temperature_values,
         monochrome_navigation,
+        accent_navigation,
     }: SettingsMsg,
 ) {
     this.theme = theme;
@@ -48,4 +51,5 @@ fn settings(
     this.sidebar_charts = sidebar_charts;
     this.show_temperature_values = show_temperature_values;
     this.monochrome_navigation = monochrome_navigation;
+    this.accent_navigation = accent_navigation;
 }
