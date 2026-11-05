@@ -261,7 +261,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
 
     publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true);
 
-    let (reading, detail) = match detail {
+    let (reading, mut detail) = match detail {
         Some(detail) if stacked_detail => (reading, Some(detail)),
         Some(detail) => (l10n.metric_chart_reading_detail(reading, detail), None),
         None => (reading, None),
@@ -279,10 +279,20 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
     let title = Grid::new()
         .columns([GridLength::Auto, GridLength::Star(1.0)])
         .children(heading);
-    let mut labels: Vec<View> = vec![
-        title.into(),
-        caption(reading).foreground(palette.secondary_text).into(),
-    ];
+    let reading: View = if stacked_detail && matches!(kind, SidebarChart::Cpu) {
+        let mut values: Vec<View> = vec![caption(reading).foreground(palette.secondary_text).into()];
+        if let Some(frequency) = detail.take() {
+            values.push(caption(frequency)
+                .foreground(palette.secondary_text)
+                .horizontal_alignment(HorizontalAlignment::Right)
+                .grid_column(1)
+                .into());
+        }
+        Grid::new().columns([GridLength::Star(1.0), GridLength::Auto]).children(values).into()
+    } else {
+        caption(reading).foreground(palette.secondary_text).into()
+    };
+    let mut labels: Vec<View> = vec![title.into(), reading];
     for value in [detail, temperature].into_iter().flatten() {
         labels.push(caption(value).foreground(palette.secondary_text).into());
     }
