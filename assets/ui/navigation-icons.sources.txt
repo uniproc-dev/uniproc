@@ -15,3 +15,11 @@ License text: fluent-icons-LICENSE.txt (Copyright Microsoft Corporation).
 
 nav-wsl-monochrome.svg: Microsoft WSL documentation SVG, black fill changed to currentColor.
 https://learn.microsoft.com/en-us/windows/wsl/media/wsl-icon.svg
+
+Remaining accent navigation assets:
+nav-activity-accent.svg: fluent-color:history-24.
+nav-services-accent.svg: fluent-color:puzzle-piece-24.
+nav-settings-accent.svg: fluent-color:settings-24.
+All three: Microsoft Fluent UI System Icons, MIT, same source and license above.
+nav-system-accent.svg: adapted from local system.svg; neutral monitor stand retained.
+All navigation color branches now use the Windows accent. Monochrome variants retain theme text color.

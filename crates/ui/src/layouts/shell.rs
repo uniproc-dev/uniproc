@@ -87,11 +87,11 @@ impl ShellNav {
         match self {
             Self::Processes => icon!(apps_list, color = accent).build(),
             Self::Performance => icon!(performance, color = accent).build(),
-            Self::Activity => icon!(activity).build(),
-            Self::Services => icon!(puzzle).build(),
+            Self::Activity => icon!(nav_activity_color, color = accent).build(),
+            Self::Services => icon!(nav_services_color, color = accent).build(),
             Self::Wsl => icon!(nav_wsl_color, color = accent).build(),
-            Self::System => icon!(system).build(),
-            Self::Settings => icon!(settings).build(),
+            Self::System => icon!(nav_system_color, color = accent).build(),
+            Self::Settings => icon!(nav_settings_color, color = accent).build(),
         }
     }
 }

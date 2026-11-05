@@ -367,3 +367,15 @@ iconify = "fluent:desktop-24-regular"
 
 [nav-wsl-color]
 file = "nav-wsl-accent.svg"
+
+[nav-activity-color]
+file = "nav-activity-accent.svg"
+
+[nav-services-color]
+file = "nav-services-accent.svg"
+
+[nav-system-color]
+file = "nav-system-accent.svg"
+
+[nav-settings-color]
+file = "nav-settings-accent.svg"
