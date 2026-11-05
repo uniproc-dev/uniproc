@@ -23,8 +23,6 @@ struct Layout;
 #[expect(non_upper_case_globals)]
 impl Layout {
     const Resources: f64 = 220.0;
-    const MiniWidth: f64 = 64.0;
-    const MiniHeight: f64 = 40.0;
     const ResourceHeight: f64 = 64.0;
     const Chart: f64 = 280.0;
 }
@@ -54,7 +52,7 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
     };
     Border::new()
         .height(if mini {
-            Layout::MiniHeight
+            Layout::ResourceHeight
         } else {
             Layout::Chart
         })
@@ -105,17 +103,11 @@ fn reading(props: &PerformanceProps<'_>, resource: Resource) -> String {
 
 fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize) -> View {
     let select = props.select.clone();
-    let plot = Border::new()
-        .width(Layout::MiniWidth)
-        .height(Layout::MiniHeight)
-        .margin(Thickness::new(space::Control, 0.0, 0.0, 0.0))
-        .horizontal_alignment(HorizontalAlignment::Left)
-        .vertical_alignment(VerticalAlignment::Center)
-        .content(graph(props, resource, index, true));
+    let plot = graph(props, resource, index, true);
     let words = StackPanel::new()
-        .grid_column(1)
+        .margin(Thickness::uniform(space::Control))
         .spacing(space::Compact)
-        .vertical_alignment(VerticalAlignment::Center)
+        .vertical_alignment(VerticalAlignment::Top)
         .children((
             text(label(props, resource)),
             caption(reading(props, resource)).foreground(props.palette.secondary_text),
@@ -132,14 +124,7 @@ fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize)
         .horizontal_content_alignment(HorizontalAlignment::Stretch)
         .background(Color::argb(0, 0, 0, 0))
         .on_click(move || select.call(resource))
-        .content(
-            Grid::new()
-                .columns([
-                    GridLength::Pixel(Layout::MiniWidth + space::Card),
-                    GridLength::Star(1.0),
-                ])
-                .children((words,)),
-        );
+        .content(words);
     Border::new()
         .height(Layout::ResourceHeight)
         .background(if resource == props.selected {
