@@ -5070,8 +5070,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-protocol"
-version = "0.19.0"
-source = "git+https://github.com/uniproc-dev/uniproc-protocol?tag=v0.19.0#59a93bd266f8593c9043dfddfc257cde0a93a9fb"
+version = "0.21.0"
+source = "git+https://github.com/uniproc-dev/uniproc-protocol?tag=v0.21.0#d33714778d967c48ca0e8921d8c48abf4e77f2e4"
 dependencies = [
  "capnp",
  "capnp-rpc",
@@ -5080,8 +5080,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-agent"
-version = "0.25.0"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.25.0#ca1108cca079d018e501058ea7788ff3b42444bd"
+version = "0.26.0"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.26.0#ebf1c19bcfa418d1663fc17ab37237ed09ee0ed4"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -5102,19 +5102,21 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-core"
-version = "0.25.0"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.25.0#ca1108cca079d018e501058ea7788ff3b42444bd"
+version = "0.26.0"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.26.0#ebf1c19bcfa418d1663fc17ab37237ed09ee0ed4"
 dependencies = [
  "amethystate",
  "anyhow",
  "binrw",
  "crossbeam-channel",
  "enumset",
+ "libloading",
  "ntapi",
  "parking_lot",
  "roxmltree",
  "rustc-hash 2.1.3",
  "serde",
+ "serde_json",
  "smol_str 0.3.6",
  "tracing",
  "uniproc-agent-kit",

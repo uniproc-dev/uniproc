@@ -8,6 +8,7 @@ pub mod process_events;
 pub mod providers;
 pub mod rpc;
 pub mod settings;
+mod temperatures;
 pub mod windows_feed;
 pub mod windows_report;
 

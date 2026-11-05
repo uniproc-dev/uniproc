@@ -4,6 +4,7 @@ use guinea::prelude::Event;
 use serde::Deserialize;
 
 use super::connection::AgentConnectionState;
+use super::temperatures::TemperatureSample;
 use crate::ids::ids;
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Deserialize)]
@@ -200,6 +201,7 @@ pub struct WindowsMachineStats {
     pub net_tx_bytes: u64,
 
     pub gpus: Arc<[WindowsGpu]>,
+    pub temperatures: TemperatureSample,
 }
 
 #[derive(Clone, Debug, Default, Deserialize)]

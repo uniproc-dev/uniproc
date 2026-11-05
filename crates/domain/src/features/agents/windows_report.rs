@@ -222,6 +222,7 @@ impl Reports {
             net_rx_bytes: network.rx_bytes,
             net_tx_bytes: network.tx_bytes,
             gpus: self.gpus(sample.gpus.as_deref(), wall),
+            temperatures: super::temperatures::sample(sample.temperatures.as_deref()),
         }
     }
 

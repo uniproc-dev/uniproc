@@ -132,6 +132,11 @@ Ordinary tasks can finish and deliver replies while asleep; sleep is not cancell
 - Windows: `WindowsFeed` and `windows_report::Reports` turn the service's lists and columns
   into `WindowsReport`. The service runs in session 0 and cannot see user windows; those
   come from `domain/features/processes/windows_scan.rs`, in-process.
+  `WindowsMachineStats::temperatures` carries the service's LHM snapshots for CPU, GPU
+  (including exposed VRAM sensors), memory and storage. Hardware and sensor IDs are LHM
+  identifiers; names are presentation only. Backend and device availability are explicit,
+  and an absent reading is not zero Celsius. The service owns the native bridge, polling
+  and stale-data detection; the UI never loads LHM or reads hardware itself.
 - WSL: uniproc starts the agent through `wsl.exe` (distro and path from `AgentSettings`)
   and connects over vsock. `linux_report::LinuxReports` applies `watch` updates (full,
   delta against a `baseEtag`, unchanged); anything it cannot apply asks for a resync.
@@ -267,6 +272,10 @@ migrations or compatibility shims for old local data.
   running. `cargo ragent` waits for a manually started service, then runs the app.
 - `cargo run -p xtask -- agent-check [--wsl]` runs `domain/examples/agent_e2e.rs` against the
   live agents.
+- `cargo run -p domain --example temperatures` checks the live Windows service for 30 s,
+  prints its temperature devices and sensors, validates IDs and finite readings, and
+  fails if no actual temperature arrives. Unsupported devices can remain unavailable;
+  this probe does not require every machine to expose every sensor category.
 - `cargo run -p xtask -- test-service install` creates `Uniproc.UiTest`: a stopped,
   Manual, LocalService fixture with no background work. `test-service remove` removes
   only that fixture after checking its executable. Both require administrator rights.
