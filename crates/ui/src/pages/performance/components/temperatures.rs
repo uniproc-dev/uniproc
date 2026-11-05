@@ -1,7 +1,10 @@
 use app_contracts::features::agents::{TemperatureCategory, TemperatureStatus};
 use app_contracts::features::performance::{CoreTemperature, Resource};
 use guinea::winui::MarkExt;
-use windows_reactor::{Border, Grid, GridLength, StackPanel, TooltipExt, VerticalAlignment, View};
+use windows_reactor::{
+    Border, Grid, GridLength, HorizontalAlignment, StackPanel, Thickness, TooltipExt,
+    VerticalAlignment, View,
+};
 
 use super::super::{PerformanceMark, page::PerformanceProps};
 use crate::format;
@@ -13,8 +16,7 @@ struct Layout;
 
 #[expect(non_upper_case_globals)]
 impl Layout {
-    const Columns: usize = 6;
-    const NumericColumns: usize = 3;
+    const CellHeight: f64 = 28.0;
     const RampSteps: usize = 48;
 }
 
@@ -30,19 +32,33 @@ fn core_reading(props: &PerformanceProps<'_>, core: &CoreTemperature) -> View {
                     .performance_temperature_value(format::temperature(value))
             },
         ))
-        .foreground(color.unwrap_or(props.palette.disabled_text))
+        .foreground(if color.is_some() {
+            Temperature::Ink
+        } else {
+            props.palette.disabled_text
+        })
+        .horizontal_alignment(HorizontalAlignment::Center)
+        .vertical_alignment(VerticalAlignment::Center)
         .into()
     } else {
-        Border::new()
-            .height(12.0)
-            .corner_radius(radius::Control)
-            .background(color.unwrap_or(props.palette.track_idle))
-            .into()
+        Border::new().into()
     };
-    content.tooltip(props.l10n.performance_core_sensor(
-        core.device.to_string(),
-        props.l10n.performance_core(core.core),
-    ))
+    Border::new()
+        .height(Layout::CellHeight)
+        .corner_radius(radius::Control)
+        .background(color.unwrap_or(props.palette.track_idle))
+        .border_brush(props.palette.divider_stroke)
+        .border_thickness(Thickness::uniform(space::Hairline))
+        .content(content)
+        .tooltip(props.l10n.performance_core_sensor(
+            core.device.to_string(),
+            props.l10n.performance_core(core.core),
+        ))
+}
+
+fn core_columns(count: usize) -> usize {
+    let side = count.isqrt();
+    (side + usize::from(side * side < count)).clamp(1, 8)
 }
 
 fn scale(props: &PerformanceProps<'_>) -> View {
@@ -63,21 +79,35 @@ fn scale(props: &PerformanceProps<'_>) -> View {
                 .collect::<Vec<View>>(),
         )
         .tooltip(props.l10n.performance_temperature_scale());
-    if props.show_temperature_values {
-        StackPanel::new()
-            .spacing(space::Compact)
-            .children((
-                ramp,
-                caption(props.l10n.performance_temperature_range(
-                    format::temperature(Temperature::Cool),
-                    format::temperature(Temperature::Hot),
-                ))
-                .foreground(props.palette.secondary_text),
-            ))
+    let labels = Grid::new().columns([GridLength::Star(1.0); 3]).children(
+        [
+            Temperature::Cool,
+            (Temperature::Cool + Temperature::Hot) / 2.0,
+            Temperature::Hot,
+        ]
+        .into_iter()
+        .enumerate()
+        .map(|(index, value)| {
+            caption(
+                props
+                    .l10n
+                    .performance_temperature_value(format::temperature(value)),
+            )
+            .grid_column(index as i32)
+            .foreground(props.palette.secondary_text)
+            .horizontal_alignment(match index {
+                0 => HorizontalAlignment::Left,
+                1 => HorizontalAlignment::Center,
+                _ => HorizontalAlignment::Right,
+            })
             .into()
-    } else {
-        ramp
-    }
+        })
+        .collect::<Vec<View>>(),
+    );
+    StackPanel::new()
+        .spacing(space::Compact)
+        .children((ramp, labels))
+        .into()
 }
 
 pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) -> View {
@@ -89,11 +119,8 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
     if props.selected == Resource::Cpu {
         if let Some(sample) = &props.state.sample {
             if !sample.cores.is_empty() {
-                let columns = if props.show_temperature_values {
-                    Layout::NumericColumns
-                } else {
-                    Layout::Columns
-                };
+                let columns = core_columns(sample.cores.len())
+                    .min(if props.show_temperature_values { 4 } else { 8 });
                 content.push(scale(props));
                 content.push(
                     Grid::new()
@@ -147,24 +174,13 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                                 caption(sensor.name.to_string())
                                     .foreground(props.palette.secondary_text)
                                     .tooltip(device.name.to_string()),
-                                Border::new().grid_column(1).content({
-                                    let reading: View = if props.show_temperature_values {
-                                        text(props.l10n.performance_temperature_value(
-                                            format::temperature(value),
-                                        ))
-                                        .foreground(Temperature::color(value).unwrap())
-                                        .into()
-                                    } else {
-                                        Border::new()
-                                            .width(24.0)
-                                            .height(8.0)
-                                            .corner_radius(radius::Control)
-                                            .vertical_alignment(VerticalAlignment::Center)
-                                            .background(Temperature::color(value).unwrap())
-                                            .into()
-                                    };
-                                    reading
-                                }),
+                                text(
+                                    props
+                                        .l10n
+                                        .performance_temperature_value(format::temperature(value)),
+                                )
+                                .grid_column(1)
+                                .foreground(props.palette.primary_text),
                             ))
                             .into(),
                     );

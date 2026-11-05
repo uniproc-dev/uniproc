@@ -189,9 +189,11 @@ CPU identity comes from `WindowsMachineStats::cpu_name`, independently of temper
 backend availability. Per-core readings use the service's LHM `CPU Core #N` sensor names,
 not logical processor indices; package and aggregate sensors stay separate. Unknown
 sensor layouts remain ordinary named readings. All temperatures share the yellow to
-red scale in `theme::temperature`, identical in both themes. Exact temperature values
+red scale in `theme::temperature`, identical in both themes. Exact per-core values
 are hidden by default; GeneralSettings persists `show_temperature_values`, exposed by
-a switch on the Settings page. The 30–95 °C color range is a presentation scale,
+a switch on the Settings page. Aggregate temperatures and the scale's minimum,
+midpoint and maximum remain numeric. The core grid is sized from the number of
+available physical-core sensors. The 30–95 °C color range is a presentation scale,
 not reported hardware limits. Performance's CPU statistics
 and temperature grid share the space below its chart.
 

@@ -7,6 +7,7 @@ impl Temperature {
     pub const Cool: f64 = 30.0;
     pub const Warm: f64 = 80.0;
     pub const Hot: f64 = 95.0;
+    pub const Ink: Color = Color::rgb(0x1A, 0x1A, 0x1A);
     const Yellow: Color = Color::rgb(0xFF, 0xD5, 0x4F);
     const Orange: Color = Color::rgb(0xFF, 0x91, 0x32);
     const Red: Color = Color::rgb(0xEF, 0x44, 0x44);

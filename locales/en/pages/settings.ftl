@@ -29,8 +29,8 @@ settings-network-units-description = Whether network speed is written in bits or
 settings-network-units-bits = Kbps, Mbps, Gbps
 settings-network-units-bytes = The size units above, per second
 
-settings-temperature-values = Show temperature values
-settings-temperature-values-description = Show degrees alongside temperature colors
+settings-temperature-values = Show per-core temperature values
+settings-temperature-values-description = Show degrees inside the CPU core heatmap
 settings-temperature-values-on = On
 settings-temperature-values-off = Off
 

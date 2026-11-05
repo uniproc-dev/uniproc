@@ -131,7 +131,10 @@ mod tests {
         assert!(!says(&page.tree(), "Core 1"));
         assert!(!says(&page.tree(), "Core 2"));
         assert!(!says(&page.tree(), "48.0 °C"));
-        assert!(!says(&page.tree(), "51.5 °C"));
+        assert!(says(&page.tree(), "51.5 °C"));
+        assert!(says(&page.tree(), "30.0 °C"));
+        assert!(says(&page.tree(), "62.5 °C"));
+        assert!(says(&page.tree(), "95.0 °C"));
         h.dispatch::<SettingsState>().emit(app_contracts::features::settings::ShowTemperatureValues(true));
         page.settle();
         assert!(says(&page.tree(), "48.0 °C"));
