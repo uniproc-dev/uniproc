@@ -209,6 +209,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     };
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
+        .margin(Thickness::new(0.0, 0.0, space::Card, 0.0))
         .spacing(space::Control)
         .children((
             StackPanel::new()
@@ -230,7 +231,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             ),
             card().grid_column(1).content(
                 ScrollViewer::new()
-                    .margin(Thickness::xy(space::Card, space::Header))
+                    .margin(Thickness::new(space::Card, space::Header, 0.0, space::Header))
                     .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
                     .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .content(detail),
