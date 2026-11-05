@@ -200,7 +200,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .spacing(space::Section)
         .children((
             StackPanel::new()
-                .spacing(space::Header)
+                .spacing(space::Compact)
                 .children((title, chart)),
             information,
         ));
