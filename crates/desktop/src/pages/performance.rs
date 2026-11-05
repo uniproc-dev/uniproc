@@ -1,7 +1,5 @@
-use app_contracts::features::performance::{PerformanceState, Resource};
+use app_contracts::features::performance::Resource;
 use app_contracts::features::settings::SettingsState;
-use domain::features::performance::PerformanceFeature;
-use guinea::feature::Install;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
 use guinea_widgets::chart::Chart;
 use ui::pages::performance::{PerformanceProps, performance_view};
@@ -18,22 +16,18 @@ pub struct Performance {
 impl Page for Performance {
     type Message = Resource;
 
-    fn install(cx: &Install) -> anyhow::Result<Self> {
-        cx.install::<PerformanceFeature>(&())?;
-        Ok(Self::default())
-    }
-
     fn update(&mut self, selected: Resource, _: &mut UpdateCx<'_, Self>) {
         self.selected = selected;
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let (state, _) = cx.read::<PerformanceState>();
+        let (metrics, _) = cx.read::<app_contracts::features::metrics::MetricsState>();
         let (settings, _) = cx.read::<SettingsState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         performance_view(PerformanceProps {
-            state: &state,
+            state: &metrics.performance,
+            metrics: &metrics,
             selected: self.selected,
             charts: &self.charts,
             l10n: &l10n,
@@ -117,6 +111,8 @@ mod tests {
     #[guinea::test(iterations = 4)]
     fn reports_drive_both_resources_and_disconnection_clears_stale_readings(h: &mut Harness) {
         crate::test_support::install(h);
+        h.install::<domain::features::metrics::MetricsFeature>(&())
+            .unwrap();
         h.install::<domain::features::settings::SettingsFeature>(&())
             .unwrap();
         let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
@@ -136,12 +132,14 @@ mod tests {
         assert!(!says(&page.tree(), "30.0 °C"));
         assert!(!says(&page.tree(), "62.5 °C"));
         assert!(!says(&page.tree(), "95.0 °C"));
-        h.dispatch::<SettingsState>().emit(app_contracts::features::settings::ShowTemperatureValues(true));
+        h.dispatch::<SettingsState>().emit(
+            app_contracts::features::settings::ShowTemperatureValues(true),
+        );
         page.settle();
         assert!(says(&page.tree(), "48.0 °C"));
         assert!(says(&page.tree(), "3.2 GHz"));
         assert!(says(&page.tree(), "51.5 °C"));
-        page.click(PerformanceMark::Memory).settle();
+        page.click(PerformanceMark::MemoryResource).settle();
         assert!(page.find_text("In use").is_some());
         assert!(page.find(PerformanceMark::CoreTemperatures).is_none());
         assert!(page.find_text("5.0 GB").is_some());
@@ -152,7 +150,7 @@ mod tests {
         page.settle();
         assert!(page.find_text("In use").is_some());
         assert!(page.find(PerformanceMark::CoreTemperatures).is_none());
-        page.click(PerformanceMark::Cpu).settle();
+        page.click(PerformanceMark::CpuResource).settle();
         assert!(page.find_text("35.0%").is_some());
         h.publish(WindowsReportMessage::Unavailable(
             AgentConnectionState::Disconnected,
@@ -168,7 +166,7 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn navigation_mounts_the_page_and_receives_service_reports(h: &mut Harness) {
+    fn shared_history_survives_navigation_and_kept_page_receives_latest_sample(h: &mut Harness) {
         crate::test_agent::reset(true);
         crate::test_agent::serve(report(42.0));
         h.app(|app| {
@@ -185,13 +183,52 @@ mod tests {
             crate::test_support::mount_application(h, crate::routes::Route::Settings {}).unwrap();
         h.advance(std::time::Duration::from_secs(1));
         app.settle();
+        let before = app
+            .state::<app_contracts::features::metrics::MetricsState>()
+            .cpu_history
+            .ready()
+            .unwrap()
+            .iter()
+            .copied()
+            .collect::<Vec<_>>();
+        assert!(!before.is_empty());
         app.navigate(crate::routes::Route::Performance {});
-        h.advance(std::time::Duration::from_millis(500));
         app.settle();
         assert!(app.is_mounted::<Performance>());
         assert!(app.find_text("42.0%").is_some());
+        app.click(PerformanceMark::MemoryResource).settle();
+        assert!(app.find_text("In use").is_some());
         app.navigate(crate::routes::Route::Settings {});
         app.settle();
         assert!(!app.is_mounted::<Performance>());
+        crate::test_agent::serve(report(66.0));
+        h.advance(std::time::Duration::from_secs(1));
+        app.settle();
+        let hidden = app
+            .state::<app_contracts::features::metrics::MetricsState>()
+            .cpu_history
+            .ready()
+            .unwrap()
+            .iter()
+            .copied()
+            .collect::<Vec<_>>();
+        assert!(hidden.starts_with(&before));
+        assert!(hidden.len() > before.len());
+        assert_eq!(hidden.last().unwrap().1, 66.0);
+        app.navigate(crate::routes::Route::Performance {});
+        app.settle();
+        assert!(app.find_text("In use").is_some());
+        assert_eq!(
+            app.state::<app_contracts::features::metrics::MetricsState>()
+                .cpu_history
+                .ready()
+                .unwrap()
+                .iter()
+                .copied()
+                .collect::<Vec<_>>(),
+            hidden
+        );
+        app.click(PerformanceMark::CpuResource).settle();
+        assert!(app.find_text("66.0%").is_some());
     }
 }

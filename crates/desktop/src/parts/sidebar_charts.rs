@@ -1,8 +1,6 @@
 use app_contracts::features::metrics::MetricsState;
 use app_contracts::features::settings::{SettingsState, ShowSidebarChart};
 use app_contracts::features::sidebar::SidebarState;
-use domain::features::metrics::MetricsFeature;
-use guinea::feature::Install;
 use guinea::winui::{page, Page, PageCx};
 use guinea_widgets::chart::Chart;
 use ui::theme::{scheme_context, Palette};
@@ -15,11 +13,6 @@ pub struct SidebarCharts {
 
 #[page]
 impl Page for SidebarCharts {
-    fn install(ctx: &Install) -> anyhow::Result<Self> {
-        ctx.install::<MetricsFeature>(&())?;
-        Ok(Self::default())
-    }
-
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
         let (metrics, _) = cx.read::<MetricsState>();
         let (settings, dispatch) = cx.read::<SettingsState>();

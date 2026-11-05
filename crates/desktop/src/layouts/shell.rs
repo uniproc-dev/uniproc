@@ -39,6 +39,7 @@ impl Layout for Shell {
 
     fn install(cx: &Install) -> anyhow::Result<Self> {
         cx.install::<SidebarFeature>(&())?;
+        cx.install::<domain::features::metrics::MetricsFeature>(&())?;
         Ok(Self::default())
     }
 
@@ -99,7 +100,7 @@ impl Layout for Shell {
         let overlay = cx.mount::<Connecting>(&()).into();
         let content = cx.outlet::<Route>(|route| match route {
             Route::Processes(_) => mount::<ProcessesArea>(()).keep(),
-            Route::Performance {} => mount::<Performance>(()),
+            Route::Performance {} => mount::<Performance>(()).keep(),
             Route::Activity(_) => mount::<ActivityArea>(()),
             Route::Services(_) => mount::<ServicesArea>(()).keep(),
             Route::Wsl {} => mount::<Wsl>(()).keep(),

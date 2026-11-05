@@ -1,3 +1,4 @@
+use crate::features::performance::PerformanceState;
 use crate::machine::MachineSummary;
 use std::collections::VecDeque;
 
@@ -38,6 +39,7 @@ pub struct MetricsState {
     pub network_history: Load<History>,
     pub gpu_history: Load<History>,
     pub machine: Load<MachineSummary>,
+    pub performance: PerformanceState,
 }
 
 impl Default for MetricsState {
@@ -49,6 +51,7 @@ impl Default for MetricsState {
             network_history: Load::Loading,
             gpu_history: Load::Loading,
             machine: Load::Loading,
+            performance: PerformanceState::default(),
         }
     }
 }
@@ -65,31 +68,30 @@ fn ready<T: Default>(load: &mut Load<T>) -> &mut T {
 
 #[reducer]
 fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
-    for history in [
-        &mut this.cpu_history,
-        &mut this.memory_history,
-        &mut this.disk_history,
-        &mut this.network_history,
-        &mut this.gpu_history,
-    ] {
-        ready(history);
-    }
     match msg {
-        MetricsMsg::ClearTemperatures => {
-            let shown = ready(&mut this.machine);
-            shown.cpu_temperature = None;
-            shown.gpu_temperature = None;
-        }
+        MetricsMsg::Unavailable => *this = MetricsState::default(),
         MetricsMsg::Machine {
             at,
             cpu,
             memory,
             gpu,
             machine,
+            performance,
         } => {
-            ready(&mut this.cpu_history).push((at, cpu));
-            ready(&mut this.memory_history).push((at, memory));
-            ready(&mut this.gpu_history).push((at, gpu));
+            this.performance = PerformanceState {
+                sample: Some(performance),
+                connected: true,
+            };
+            for (history, value) in [(&mut this.cpu_history, cpu), (&mut this.gpu_history, gpu)] {
+                if value.is_finite() {
+                    ready(history).push((at, value.clamp(0.0, 100.0)));
+                }
+            }
+            if memory.is_finite() {
+                ready(&mut this.memory_history).push((at, memory.clamp(0.0, 100.0)));
+            } else {
+                this.memory_history = Load::Loading;
+            }
             let shown = ready(&mut this.machine);
             *shown = MachineSummary {
                 disk_bytes_per_sec: shown.disk_bytes_per_sec,
@@ -120,7 +122,26 @@ mod tests {
 
         assert_eq!(history.iter().count(), History::Points);
         assert_eq!(history.iter().next(), Some(&(1, 1.0)));
-        assert_eq!(history.last(), Some((History::Points as u64, History::Points as f32)));
+        assert_eq!(
+            history.last(),
+            Some((History::Points as u64, History::Points as f32))
+        );
+    }
+
+    #[test]
+    fn unavailable_readings_do_not_become_zero_points() {
+        let mut state = MetricsState::default();
+        state.reduce(MetricsMsg::Machine {
+            at: 1,
+            cpu: f32::NAN,
+            memory: f32::NAN,
+            gpu: f32::NAN,
+            machine: Default::default(),
+            performance: Default::default(),
+        });
+        assert!(state.cpu_history.ready().is_none());
+        assert!(state.memory_history.ready().is_none());
+        assert!(state.gpu_history.ready().is_none());
     }
 
     #[test]
@@ -136,6 +157,7 @@ mod tests {
             memory: 40.0,
             gpu: 3.0,
             machine: machine.clone(),
+            performance: Default::default(),
         });
         state.reduce(MetricsMsg::Rates {
             at: 2,
@@ -147,6 +169,7 @@ mod tests {
             cpu: 14.0,
             memory: 41.0,
             gpu: 3.0,
+            performance: Default::default(),
             machine: MachineSummary {
                 cpu_percent: 14.0,
                 ..machine
@@ -154,7 +177,14 @@ mod tests {
         });
 
         let shown = state.machine.ready().unwrap();
-        assert_eq!((shown.cpu_percent, shown.disk_bytes_per_sec, shown.network_bytes_per_sec), (14.0, 500, 700));
+        assert_eq!(
+            (
+                shown.cpu_percent,
+                shown.disk_bytes_per_sec,
+                shown.network_bytes_per_sec
+            ),
+            (14.0, 500, 700)
+        );
         assert_eq!(state.cpu_history.ready().unwrap().last(), Some((3, 14.0)));
         assert_eq!(state.disk_history.ready().unwrap().last(), Some((2, 500.0)));
     }

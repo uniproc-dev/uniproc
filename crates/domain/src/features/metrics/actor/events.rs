@@ -1,4 +1,5 @@
 use super::*;
+use app_contracts::features::performance::PerformanceSample;
 
 #[handler]
 fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
@@ -6,15 +7,21 @@ fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
         WindowsReportMessage::Report(report) => report,
         WindowsReportMessage::Unavailable(_) => {
             this.totals.clear();
-            this.publish(MetricsMsg::ClearTemperatures);
+            this.last_report = Weak::new();
+            this.publish(MetricsMsg::Unavailable);
             return;
         }
     };
+    let identity = Arc::downgrade(&report);
+    if Weak::ptr_eq(&this.last_report, &identity) {
+        return;
+    }
+    this.last_report = identity;
     let machine = &report.machine;
     let memory_percent = if machine.total_physical_bytes > 0 {
         (machine.used_physical_bytes() as f32 / machine.total_physical_bytes as f32) * 100.0
     } else {
-        0.0
+        f32::NAN
     };
 
     this.publish(MetricsMsg::Machine {
@@ -22,10 +29,31 @@ fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
         cpu: machine.cpu_percent,
         memory: memory_percent,
         gpu: machine.gpu_percent(),
+        performance: PerformanceSample {
+            cpu_name: machine.cpu_name.clone(),
+            cpu_percent: machine.cpu_percent,
+            user_percent: machine.cpu_user_percent,
+            kernel_percent: machine.cpu_kernel_percent,
+            current_mhz: machine.cpu_current_mhz,
+            max_mhz: machine.cpu_max_mhz,
+            logical_processors: machine.processors.len(),
+            total_bytes: machine.total_physical_bytes,
+            available_bytes: machine.available_physical_bytes,
+            committed_bytes: machine.committed_bytes,
+            commit_limit_bytes: machine.commit_limit_bytes,
+            temperatures: machine.temperatures.clone(),
+            cores: super::super::cores::cores(&machine.temperatures),
+        },
         machine: MachineSummary {
             cpu_percent: machine.cpu_percent,
-            cpu_temperature: super::super::temperatures::reading(&machine.temperatures, app_contracts::features::agents::TemperatureCategory::Cpu),
-            gpu_temperature: super::super::temperatures::reading(&machine.temperatures, app_contracts::features::agents::TemperatureCategory::Gpu),
+            cpu_temperature: super::super::temperatures::reading(
+                &machine.temperatures,
+                app_contracts::features::agents::TemperatureCategory::Cpu,
+            ),
+            gpu_temperature: super::super::temperatures::reading(
+                &machine.temperatures,
+                app_contracts::features::agents::TemperatureCategory::Gpu,
+            ),
             cpu_current_mhz: machine.cpu_current_mhz,
             cpu_max_mhz: machine.cpu_max_mhz,
             memory_used_bytes: machine.used_physical_bytes(),

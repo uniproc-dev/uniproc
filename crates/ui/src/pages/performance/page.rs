@@ -1,4 +1,5 @@
 use app_contracts::features::performance::{PerformanceState, Resource};
+use app_contracts::features::metrics::MetricsState;
 use app_contracts::features::settings::{ByteUnits, SidebarChart};
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
@@ -30,6 +31,7 @@ impl Layout {
 
 pub struct PerformanceProps<'a> {
     pub state: &'a PerformanceState,
+    pub metrics: &'a MetricsState,
     pub selected: Resource,
     pub charts: &'a [Chart; 3],
     pub l10n: &'a L10n,
@@ -49,8 +51,8 @@ fn label(props: &PerformanceProps<'_>, resource: Resource) -> String {
 
 fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: bool) -> View {
     let (kind, history) = match resource {
-        Resource::Cpu => (SidebarChart::Cpu, &props.state.cpu),
-        Resource::Memory => (SidebarChart::Memory, &props.state.memory),
+        Resource::Cpu => (SidebarChart::Cpu, &props.metrics.cpu_history),
+        Resource::Memory => (SidebarChart::Memory, &props.metrics.memory_history),
     };
     if mini {
         let detail = props
@@ -110,8 +112,8 @@ fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize)
     let plot = graph(props, resource, index, true);
     let button = Button::new()
         .mark(match resource {
-            Resource::Cpu => PerformanceMark::Cpu,
-            Resource::Memory => PerformanceMark::Memory,
+            Resource::Cpu => PerformanceMark::CpuResource,
+            Resource::Memory => PerformanceMark::MemoryResource,
         })
         .style(ButtonStyle::Subtle)
         .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(0.0)))
