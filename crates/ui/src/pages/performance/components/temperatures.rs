@@ -190,9 +190,6 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
     }
     StackPanel::new()
         .spacing(space::Control)
-        .children((
-            text(props.l10n.performance_temperatures()),
-            StackPanel::new().spacing(space::Compact).children(content),
-        ))
+        .children(content)
         .into()
 }

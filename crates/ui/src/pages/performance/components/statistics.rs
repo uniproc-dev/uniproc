@@ -99,40 +99,35 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
             (l10n.performance_l2_cache(), unavailable()),
             (l10n.performance_l3_cache(), unavailable()),
         ];
-        return StackPanel::new()
-            .spacing(space::Card)
+        return Grid::new()
+            .columns([GridLength::Star(1.1), GridLength::Star(1.0)])
+            .column_spacing(space::Card)
             .children((
-                text(l10n.performance_processor()),
-                Grid::new()
-                    .columns([GridLength::Star(1.1), GridLength::Star(1.0)])
-                    .column_spacing(space::Card)
-                    .children((
-                        StackPanel::new().spacing(space::Header).children((
-                            primary,
-                            counts,
-                            statistic(l10n.performance_uptime(), unavailable(), props.palette),
-                        )),
-                        StackPanel::new()
-                            .grid_column(1)
-                            .spacing(space::Compact)
-                            .children(
-                                hardware
-                                    .into_iter()
-                                    .map(|(label, value)| {
-                                        Grid::new()
-                                            .columns([GridLength::Star(1.0), GridLength::Auto])
-                                            .column_spacing(space::Control)
-                                            .children((
-                                                caption(label)
-                                                    .foreground(props.palette.secondary_text)
-                                                    .text_wrapping(TextWrapping::Wrap),
-                                                caption(value).grid_column(1),
-                                            ))
-                                            .into()
-                                    })
-                                    .collect::<Vec<View>>(),
-                            ),
-                    )),
+                StackPanel::new().spacing(space::Header).children((
+                    primary,
+                    counts,
+                    statistic(l10n.performance_uptime(), unavailable(), props.palette),
+                )),
+                StackPanel::new()
+                    .grid_column(1)
+                    .spacing(space::Compact)
+                    .children(
+                        hardware
+                            .into_iter()
+                            .map(|(label, value)| {
+                                Grid::new()
+                                    .columns([GridLength::Star(1.0), GridLength::Auto])
+                                    .column_spacing(space::Control)
+                                    .children((
+                                        caption(label)
+                                            .foreground(props.palette.secondary_text)
+                                            .text_wrapping(TextWrapping::Wrap),
+                                        caption(value).grid_column(1),
+                                    ))
+                                    .into()
+                            })
+                            .collect::<Vec<View>>(),
+                    ),
             ))
             .into();
     }

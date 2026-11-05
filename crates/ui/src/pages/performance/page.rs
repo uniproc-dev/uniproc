@@ -174,6 +174,15 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                     .foreground(props.palette.secondary_text),
             )),
         graph(&props, props.selected, 2, false),
+        Grid::new()
+            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .children((
+                caption(props.l10n.performance_history_start())
+                    .foreground(props.palette.secondary_text),
+                caption(props.l10n.performance_history_end())
+                    .grid_column(1)
+                    .foreground(props.palette.secondary_text),
+            )),
     ));
     let information: View = if props.selected == Resource::Cpu {
         Grid::new()
