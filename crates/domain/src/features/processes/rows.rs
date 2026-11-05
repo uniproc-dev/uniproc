@@ -348,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn a_vm_host_counts_the_guest_memory_it_maps() {
+    fn a_vm_host_without_an_estimate_keeps_its_raw_working_set() {
         let sized = |pid: u32, vm_host: Option<bool>| WindowsProcessStats {
             working_set_bytes: 2_000,
             private_working_set_bytes: 300,
@@ -377,6 +377,37 @@ mod tests {
             300,
             "not yet checked reads as an ordinary process"
         );
+    }
+
+    #[test]
+    fn only_vm_hosts_use_the_reported_vm_working_set_including_zero() {
+        let cases = [
+            (Some(true), Some(1_200), 1_200),
+            (Some(true), Some(0), 0),
+            (Some(true), None, 2_000),
+            (Some(false), Some(1_200), 300),
+            (None, Some(1_200), 300),
+        ];
+        let report = WindowsReport {
+            processes: cases
+                .iter()
+                .enumerate()
+                .map(|(index, &(vm_host, vm_working_set_bytes, _))| WindowsProcessStats {
+                    working_set_bytes: 2_000,
+                    vm_working_set_bytes,
+                    private_working_set_bytes: 300,
+                    state: ProcessRunState { vm_host, ..Default::default() },
+                    ..stats(index as u32 + 1, 1, "vmware-vmx.exe", "")
+                })
+                .collect(),
+            ..WindowsReport::default()
+        };
+        let rows = rows_from_report(&report, &AppWindows::default());
+        for (index, &(_, _, expected)) in cases.iter().enumerate() {
+            let pid = index as u32 + 1;
+            assert_eq!(rows.iter().find(|row| row.pid == pid).unwrap().memory_bytes, expected);
+            assert_eq!(report.processes[index].working_set_bytes, 2_000);
+        }
     }
 
     fn owned_by(rows: &[ProcessRow], pid: u32) -> Option<(&str, usize)> {
