@@ -240,7 +240,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         height,
         detail,
         stacked_detail,
-        temperature,
+        mut temperature,
         corner,
         palette,
     } = props;
@@ -270,7 +270,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
     if let Some(corner) = bound.or(corner) {
         heading.push(
             caption(corner)
-                .foreground(palette.tertiary_text)
+                .foreground(palette.primary_text)
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .grid_column(1)
                 .into(),
@@ -280,21 +280,31 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         .columns([GridLength::Auto, GridLength::Star(1.0)])
         .children(heading);
     let reading: View = if stacked_detail && matches!(kind, SidebarChart::Cpu) {
-        let mut values: Vec<View> = vec![caption(reading).foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text }).into()];
+        let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
         if let Some(frequency) = detail.take() {
             values.push(caption(frequency)
-                .foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text })
+                .foreground(palette.primary_text)
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .grid_column(1)
                 .into());
         }
         Grid::new().columns([GridLength::Star(1.0), GridLength::Auto]).children(values).into()
+    } else if !stacked_detail {
+        let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
+        if let Some(value) = temperature.take() {
+            values.push(caption(value)
+                .foreground(palette.primary_text)
+                .horizontal_alignment(HorizontalAlignment::Right)
+                .grid_column(1)
+                .into());
+        }
+        Grid::new().columns([GridLength::Star(1.0), GridLength::Auto]).column_spacing(space::Control).children(values).into()
     } else {
-        caption(reading).foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text }).into()
+        caption(reading).foreground(palette.primary_text).into()
     };
     let mut labels: Vec<View> = vec![title.into(), reading];
     for value in [detail, temperature].into_iter().flatten() {
-        labels.push(caption(value).foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text }).into());
+        labels.push(caption(value).foreground(palette.primary_text).into());
     }
     let label = StackPanel::new()
         .margin(Thickness::xy(space::Header, space::Compact))

@@ -14,3 +14,11 @@ Its straight edges align to whole pixels at the requested 18 DIP size.
 Open Services uses a 24-unit canvas and a centered 20-unit contour with
 transforms baked into path coordinates. Restart uses a 24-unit canvas
 with its 2048-unit em square centered in an 18-unit region.
+
+Navigation glyphs identified in TaskManagerApp/NavigationControl.xbf in the same PRI:
+taskmgr-nav-processes.svg: U+ECAA, ProcessesPage_Title / Processes.
+taskmgr-nav-performance.svg: U+E9D9, PerformancePage_Title / Performance.
+taskmgr-nav-activity.svg: U+E81C, AppHistoryPage_Title / App History.
+taskmgr-nav-services.svg: U+EA86, ServicesPage_Title / Services.
+Contours exported from SegoeIcons.ttf on a 16-unit em canvas without outline changes.
+WSL and System have no matching navigation entries in Task Manager.

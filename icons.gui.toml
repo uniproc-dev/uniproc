@@ -350,16 +350,16 @@ windows-ico = "icon.ico"
 paint = "none"
 
 [nav-processes]
-iconify = "fluent:apps-list-24-regular"
+file = "taskmgr-nav-processes.svg"
 
 [nav-performance]
-iconify = "fluent:poll-24-regular"
+file = "taskmgr-nav-performance.svg"
 
 [nav-activity]
-iconify = "fluent:history-24-regular"
+file = "taskmgr-nav-activity.svg"
 
 [nav-services]
-iconify = "fluent:puzzle-piece-24-regular"
+file = "taskmgr-nav-services.svg"
 
 [nav-linux]
 iconify = "simple-icons:linux"
