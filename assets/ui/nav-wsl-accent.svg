@@ -1,8 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" id="Ebene_2" viewBox="-31.5 0 256 256">
   <defs>
     <linearGradient id="Unbenannter_Verlauf_13" x1="20.89856" y1="28.70122" x2="160.51789" y2="270.52899" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="currentColor" />
-      <stop offset="1" stop-color="currentColor" />
+      <stop offset="0" stop-color="#0078d3" />
+      <stop offset="1" stop-color="#0c5aa5" />
     </linearGradient>
     <radialGradient id="Unbenannter_Verlauf_25" cx="96.61321" cy="162.92136" fx="96.61321" fy="162.92136" r="40.58323" gradientTransform="translate(-28.32862 259.53456) rotate(-90) scale(1 .76688)" gradientUnits="userSpaceOnUse">
       <stop offset="0" stop-color="#c86508" />
@@ -16,14 +16,9 @@
       <stop offset=".0784" stop-color="#ffc700" />
       <stop offset="1" stop-color="#ffc700" />
     </radialGradient>
-  <radialGradient id="beak-shadow"><stop stop-color="#000" stop-opacity=".28" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient><linearGradient id="Unbenannter_Verlauf_13-tone" x1="20.89856" y1="28.70122" x2="160.51789" y2="270.52899" gradientUnits="userSpaceOnUse">
-      <stop offset="0" stop-color="#fff" stop-opacity=".24" />
-      <stop offset="1" stop-color="#000" stop-opacity=".18" />
-    </linearGradient>
-    </defs>
+  <radialGradient id="beak-shadow"><stop stop-color="#000" stop-opacity=".28" /><stop offset="1" stop-color="#000" stop-opacity="0" /></radialGradient></defs>
   <g id="Ebene_1-2">
     <path d="M96.49981,0h.00019C149.7598,0,193,43.2402,193,96.5v149.5c0,5.51915-4.48085,10-10,10H10C4.48085,256,0,251.51915,0,246V96.49981C0,43.24011,43.24011,0,96.49981,0Z" fill="url(#Unbenannter_Verlauf_13)" />
-    <path d="M96.49981,0h.00019C149.7598,0,193,43.2402,193,96.5v149.5c0,5.51915-4.48085,10-10,10H10C4.48085,256,0,251.51915,0,246V96.49981C0,43.24011,43.24011,0,96.49981,0Z" fill="url(#Unbenannter_Verlauf_13-tone)" />
     <circle cx="56.5" cy="87.11" r="32" fill="#fff" />
     <circle cx="136.5" cy="87.11" r="32" fill="#fff" />
     <path d="M88.5,87.11H24.5v80.77687c0,35.23677,28.56505,63.80182,63.80182,63.80182h.19818V87.11Z" fill="#fff" />

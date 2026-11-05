@@ -5,6 +5,8 @@ edition.workspace = true
 publish = false
 
 [dependencies]
+palette = { workspace = true }
+regex = { workspace = true }
 windows-core = { workspace = true }
 windows-canvas = { workspace = true }
 windows-reactor = { workspace = true }

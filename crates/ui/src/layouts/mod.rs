@@ -1,5 +1,6 @@
 mod metrics_pane;
 mod shell;
+mod navigation_artwork;
 mod splash;
 
 pub use metrics_pane::{sidebar_charts, SidebarChartsProps, SidebarMark};

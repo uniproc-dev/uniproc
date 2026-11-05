@@ -85,13 +85,13 @@ impl ShellNav {
             };
         }
         match self {
-            Self::Processes => icon!(apps_list, color = accent).build(),
-            Self::Performance => icon!(performance, color = accent).build(),
-            Self::Activity => icon!(nav_activity_color, color = accent).build(),
-            Self::Services => icon!(nav_services_color, color = accent).build(),
-            Self::Wsl => icon!(nav_wsl_color, color = accent).build(),
-            Self::System => icon!(nav_system_color, color = accent).build(),
-            Self::Settings => icon!(nav_settings_color, color = accent).build(),
+            Self::Processes => super::navigation_artwork::Artwork::Processes.icon(accent),
+            Self::Performance => super::navigation_artwork::Artwork::Performance.icon(accent),
+            Self::Activity => super::navigation_artwork::Artwork::Activity.icon(accent),
+            Self::Services => super::navigation_artwork::Artwork::Services.icon(accent),
+            Self::Wsl => super::navigation_artwork::Artwork::Wsl.icon(accent),
+            Self::System => super::navigation_artwork::Artwork::System.icon(accent),
+            Self::Settings => icon!(settings).build(),
         }
     }
 }

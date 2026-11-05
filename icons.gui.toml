@@ -11,9 +11,11 @@ paint = "none"
 
 [apps-list]
 file = "nav-processes-accent.svg"
+paint = "none"
 
 [performance]
 file = "nav-performance-accent.svg"
+paint = "none"
 
 [arrow-up-filled]
 iconify = "fluent:arrow-up-24-filled"
@@ -367,15 +369,16 @@ iconify = "fluent:desktop-24-regular"
 
 [nav-wsl-color]
 file = "nav-wsl-accent.svg"
+paint = "none"
 
 [nav-activity-color]
 file = "nav-activity-accent.svg"
+paint = "none"
 
 [nav-services-color]
 file = "nav-services-accent.svg"
+paint = "none"
 
 [nav-system-color]
 file = "nav-system-accent.svg"
-
-[nav-settings-color]
-file = "nav-settings-accent.svg"
+paint = "none"

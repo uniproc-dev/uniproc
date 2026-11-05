@@ -16,6 +16,8 @@ members = [
 ]
 
 [workspace.dependencies]
+palette = { version = "0.7.6", default-features = false, features = ["std"] }
+regex = "1"
 # --- guinea ---
 guinea = "0.35.1"
 guinea-meta-build = "0.35.1"
