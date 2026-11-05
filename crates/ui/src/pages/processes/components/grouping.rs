@@ -454,7 +454,6 @@ struct SectionTotals {
     gpu_percent: f32,
     gpu_memory_bytes: u64,
     group_count: usize,
-    compressed_bytes: u64,
     idle_cpu_percent: f32,
 }
 
@@ -474,9 +473,6 @@ impl SectionTotals {
             totals.add(&group.leader);
             totals.group_count += 1;
 
-            if &*group.leader.name == ProcessName::MemoryCompression {
-                totals.compressed_bytes += group.leader.memory_bytes;
-            }
             if is_idle(&group.leader) {
                 totals.idle_cpu_percent += group.leader.cpu_percent;
             }
@@ -1042,7 +1038,6 @@ impl GroupsCache {
 #[derive(Clone, PartialEq)]
 pub(crate) struct SectionRow {
     pub(crate) id: SectionId,
-    pub(crate) compressed_bytes: u64,
 }
 
 #[derive(Clone)]
@@ -1261,7 +1256,7 @@ impl DisplayRow {
                 name: label.into(),
                 display_name: label.into(),
                 cpu_percent: (totals.cpu_percent - totals.idle_cpu_percent).max(0.0),
-                memory_bytes: totals.memory_bytes.saturating_sub(totals.compressed_bytes),
+                memory_bytes: totals.memory_bytes,
                 disk_bytes: totals.disk_bytes,
                 net_bytes: totals.net_bytes,
                 gpu_percent: totals.gpu_percent,
@@ -1280,10 +1275,7 @@ impl DisplayRow {
             has_children: totals.group_count > 0,
             is_expanded,
             group_size: totals.group_count,
-            section: Some(SectionRow {
-                id,
-                compressed_bytes: totals.compressed_bytes,
-            }),
+            section: Some(SectionRow { id }),
             highlight: None,
             child: None,
             details: false,
@@ -1904,7 +1896,7 @@ pub(crate) mod tests {
     }
 
     #[test]
-    fn the_kernel_heading_takes_compressed_memory_out_of_its_total() {
+    fn the_kernel_heading_includes_the_compressed_store_once() {
         let mut compression = categorised(4, ProcessName::MemoryCompression, ProcessCategory::WindowsKernel);
         compression.memory_bytes = 3_000;
         let mut system = categorised(5, "System", ProcessCategory::WindowsKernel);
@@ -1914,20 +1906,9 @@ pub(crate) mod tests {
         let out = flat(&sections, &HashSet::new(), &HashSet::new());
         let heading = out.iter().find(|d| d.section.is_some()).unwrap();
 
-        assert_eq!(heading.row.memory_bytes, 1_000);
-        assert_eq!(heading.section.as_ref().unwrap().compressed_bytes, 3_000);
-    }
-
-    #[test]
-    fn other_sections_report_no_compression() {
-        let sections = split_by_category(vec![group(
-            categorised(1, "chrome.exe", ProcessCategory::App),
-            vec![],
-        )]);
-        let out = flat(&sections, &HashSet::new(), &HashSet::new());
-        let heading = out.iter().find(|d| d.section.is_some()).unwrap();
-
-        assert_eq!(heading.section.as_ref().unwrap().compressed_bytes, 0);
+        assert_eq!(heading.row.memory_bytes, 4_000);
+        let store = out.iter().find(|d| &*d.row.name == ProcessName::MemoryCompression).unwrap();
+        assert_eq!(store.row.memory_bytes, 3_000);
     }
 
     #[test]
