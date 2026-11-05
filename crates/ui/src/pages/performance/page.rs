@@ -14,7 +14,7 @@ use super::components::{statistics, temperatures};
 use crate::format;
 use crate::l10n::L10n;
 use crate::theme::{Palette, space};
-use crate::widgets::metric_chart::percent_plot;
+use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
 use crate::widgets::page::{page_frame, page_title, status_text};
 use crate::widgets::text::{caption, subtitle, text};
 
@@ -22,8 +22,8 @@ struct Layout;
 
 #[expect(non_upper_case_globals)]
 impl Layout {
-    const Resources: f64 = 220.0;
-    const ResourceHeight: f64 = 64.0;
+    const Resources: f64 = 210.0;
+    const ResourceHeight: f64 = 86.0;
     const Chart: f64 = 280.0;
 }
 
@@ -50,12 +50,39 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
         Resource::Cpu => (SidebarChart::Cpu, &props.state.cpu),
         Resource::Memory => (SidebarChart::Memory, &props.state.memory),
     };
+    if mini {
+        let detail = props
+            .state
+            .sample
+            .as_ref()
+            .and_then(|sample| match resource {
+                Resource::Cpu => (sample.current_mhz > 0).then(|| {
+                    props
+                        .l10n
+                        .performance_frequency(format::ghz(sample.current_mhz))
+                }),
+                Resource::Memory => (sample.total_bytes > 0).then(|| {
+                    props.l10n.performance_pair(
+                        format::bytes(props.units, sample.used_bytes()),
+                        format::bytes(props.units, sample.total_bytes),
+                    )
+                }),
+            });
+        return metric_chart(MetricChart {
+            l10n: props.l10n,
+            chart: &props.charts[index],
+            kind,
+            history,
+            scale: Scale::Percent,
+            cadence_ms: props.cadence_ms,
+            height: Layout::ResourceHeight,
+            detail,
+            corner: Some(props.l10n.performance_percent_ceiling()),
+            palette: props.palette,
+        });
+    }
     Border::new()
-        .height(if mini {
-            Layout::ResourceHeight
-        } else {
-            Layout::Chart
-        })
+        .height(Layout::Chart)
         .border_brush(props.palette.divider_stroke)
         .border_thickness(Thickness::uniform(space::Hairline))
         .content(percent_plot(
@@ -69,49 +96,9 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
         .into()
 }
 
-fn reading(props: &PerformanceProps<'_>, resource: Resource) -> String {
-    let Some(sample) = &props.state.sample else {
-        return props.l10n.performance_unavailable();
-    };
-    match resource {
-        Resource::Cpu if sample.cpu_percent.is_finite() => {
-            let percent = format::percent(sample.cpu_percent);
-            if sample.current_mhz > 0 {
-                props.l10n.performance_cpu_reading(
-                    percent,
-                    props
-                        .l10n
-                        .performance_frequency(format::ghz(sample.current_mhz)),
-                )
-            } else {
-                percent
-            }
-        }
-        Resource::Memory => sample.memory_percent().map_or_else(
-            || props.l10n.performance_unavailable(),
-            |percent| {
-                props.l10n.performance_memory_reading(
-                    format::bytes(props.units, sample.used_bytes()),
-                    format::bytes(props.units, sample.total_bytes),
-                    format::percent(percent),
-                )
-            },
-        ),
-        _ => props.l10n.performance_unavailable(),
-    }
-}
-
 fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize) -> View {
     let select = props.select.clone();
     let plot = graph(props, resource, index, true);
-    let words = StackPanel::new()
-        .margin(Thickness::uniform(space::Control))
-        .spacing(space::Compact)
-        .vertical_alignment(VerticalAlignment::Top)
-        .children((
-            text(label(props, resource)),
-            caption(reading(props, resource)).foreground(props.palette.secondary_text),
-        ));
     let button = Button::new()
         .mark(match resource {
             Resource::Cpu => PerformanceMark::Cpu,
@@ -124,7 +111,7 @@ fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize)
         .horizontal_content_alignment(HorizontalAlignment::Stretch)
         .background(Color::argb(0, 0, 0, 0))
         .on_click(move || select.call(resource))
-        .content(words);
+        .content(caption(label(props, resource)).opacity(0.0));
     Border::new()
         .height(Layout::ResourceHeight)
         .background(if resource == props.selected {
@@ -199,7 +186,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .margin(Thickness::uniform(space::Control))
         .children((
             StackPanel::new()
-                .spacing(space::Compact)
+                .spacing(space::Control)
                 .children(resources),
             ScrollViewer::new()
                 .grid_column(1)
