@@ -116,7 +116,7 @@ report stream, excluding GPU hotspot and VRAM readings. Missing readings stay ab
 disconnect clears them. GeneralSettings persists `monochrome_navigation`; the Appearance
 switch selects dedicated monochrome SVGs without changing other application icons.
 Color navigation uses apps-28 for Processes and data-bar-vertical-ascending-20 for
-Performance. Color navigation rotates original SVG hues in HSL toward the Windows
+Performance, and data-scatter-32 for Activity. Color navigation rotates original SVG hues in HSL toward the Windows
 accent while preserving saturation, lightness, gradients and opacity; Settings keeps
 its original colors. Each artwork caches only its latest accent image. WSL uses the same
 head motif in monochrome. Asset sources and adaptations are recorded beside the SVGs.

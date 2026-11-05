@@ -1,7 +1,7 @@
 Navigation artwork sources:
 nav-processes-accent.svg: fluent-color:apps-28.
 nav-performance-accent.svg: fluent-color:data-bar-vertical-ascending-20.
-nav-activity-accent.svg: fluent-color:history-24.
+nav-activity-accent.svg: fluent-color:data-scatter-32.
 nav-services-accent.svg: fluent-color:puzzle-piece-24.
 Microsoft Fluent UI System Icons, MIT:
 https://github.com/microsoft/fluentui-system-icons

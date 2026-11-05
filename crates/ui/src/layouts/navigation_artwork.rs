@@ -37,7 +37,7 @@ impl Artwork {
         match self {
             Self::Processes | Self::Services => [0x27, 0x64, 0xe7],
             Self::Performance => [0x00, 0x67, 0xbf],
-            Self::Activity => [0x0f, 0xaf, 0xff],
+            Self::Activity => [0x00, 0x78, 0xd4],
             Self::Wsl => [0x00, 0x78, 0xd3],
             Self::System => [0x48, 0x94, 0xfe],
         }
