@@ -16,7 +16,7 @@ use crate::theme::{Palette, radius, size, space};
 use crate::widgets::card::card;
 use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
 use crate::widgets::page::{PageMark, page_title};
-use crate::widgets::text::{caption, subtitle, text};
+use crate::widgets::text::{body_medium, caption, subtitle};
 
 struct Layout;
 
@@ -123,11 +123,6 @@ fn resource_card(props: &PerformanceProps<'_>, resource: Resource, index: usize)
     Border::new()
         .height(Layout::ResourceHeight)
         .corner_radius(radius::Control)
-        .background(if resource == props.selected {
-            props.palette.row_selected
-        } else {
-            Color::argb(0, 0, 0, 0)
-        })
         .content(Grid::new().children((plot, button)))
         .into()
 }
@@ -159,7 +154,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .column_spacing(space::Section)
         .children((
             subtitle(label(&props, props.selected)),
-            text(identity(&props))
+            body_medium(identity(&props))
                 .grid_column(1)
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .vertical_alignment(VerticalAlignment::Center)
@@ -191,7 +186,10 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     ));
     let information: View = if props.selected == Resource::Cpu {
         Grid::new()
-            .columns([GridLength::Star(1.65), GridLength::Star(0.85)])
+            .columns([
+                GridLength::Star(1.65).min(380.0),
+                GridLength::Star(0.85).min(260.0),
+            ])
             .column_spacing(space::Card)
             .children((
                 card()
@@ -230,7 +228,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             card().grid_column(1).content(
                 ScrollViewer::new()
                     .margin(Thickness::xy(space::Card, space::Header))
-                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .content(detail),
             ),

@@ -7,6 +7,7 @@ impl FontSize {
     const Caption: f64 = 12.0;
     const Body: f64 = 14.0;
     const BodyLarge: f64 = 18.0;
+    const BodyMedium: f64 = 16.0;
     const Subtitle: f64 = 20.0;
     const Display: f64 = 36.0;
 }
@@ -27,6 +28,10 @@ pub fn body_strong(content: impl Into<String>) -> TextBlock {
 
 pub fn body_large(content: impl Into<String>) -> TextBlock {
     text(content).font_size(FontSize::BodyLarge)
+}
+
+pub fn body_medium(content: impl Into<String>) -> TextBlock {
+    text(content).font_size(FontSize::BodyMedium)
 }
 
 pub fn display(content: impl Into<String>) -> TextBlock {

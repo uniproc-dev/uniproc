@@ -146,22 +146,29 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                 .column_spacing(space::Control)
                 .children((
                     display(reading(current)).vertical_alignment(VerticalAlignment::Center),
-                    StackPanel::new()
+                    Grid::new()
                         .grid_column(1)
                         .vertical_alignment(VerticalAlignment::Center)
-                        .spacing(space::Compact)
+                        .columns([GridLength::Auto, GridLength::Auto])
+                        .rows([GridLength::Auto; 2])
+                        .row_spacing(space::Compact)
+                        .column_spacing(space::Control)
                         .children(
                             summary
                                 .into_iter()
-                                .map(|(label, value)| {
-                                    Grid::new()
-                                        .columns([GridLength::Auto, GridLength::Auto])
-                                        .column_spacing(space::Control)
-                                        .children((
-                                            caption(label).foreground(props.palette.secondary_text),
-                                            caption(reading(value)).grid_column(1),
-                                        ))
-                                        .into()
+                                .enumerate()
+                                .flat_map(|(index, (label, value))| {
+                                    [
+                                        caption(reading(value))
+                                            .grid_row(index as i32)
+                                            .horizontal_alignment(HorizontalAlignment::Right)
+                                            .into(),
+                                        caption(label)
+                                            .grid_row(index as i32)
+                                            .grid_column(1)
+                                            .foreground(props.palette.secondary_text)
+                                            .into(),
+                                    ]
                                 })
                                 .collect::<Vec<View>>(),
                         ),

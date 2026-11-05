@@ -280,21 +280,21 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         .columns([GridLength::Auto, GridLength::Star(1.0)])
         .children(heading);
     let reading: View = if stacked_detail && matches!(kind, SidebarChart::Cpu) {
-        let mut values: Vec<View> = vec![caption(reading).foreground(palette.secondary_text).into()];
+        let mut values: Vec<View> = vec![caption(reading).foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text }).into()];
         if let Some(frequency) = detail.take() {
             values.push(caption(frequency)
-                .foreground(palette.secondary_text)
+                .foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text })
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .grid_column(1)
                 .into());
         }
         Grid::new().columns([GridLength::Star(1.0), GridLength::Auto]).children(values).into()
     } else {
-        caption(reading).foreground(palette.secondary_text).into()
+        caption(reading).foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text }).into()
     };
     let mut labels: Vec<View> = vec![title.into(), reading];
     for value in [detail, temperature].into_iter().flatten() {
-        labels.push(caption(value).foreground(palette.secondary_text).into());
+        labels.push(caption(value).foreground(if stacked_detail { palette.primary_text } else { palette.secondary_text }).into());
     }
     let label = StackPanel::new()
         .margin(Thickness::xy(space::Header, space::Compact))
