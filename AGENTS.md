@@ -192,8 +192,10 @@ sensor layouts remain ordinary named readings. All temperatures share the yellow
 red scale in `theme::temperature`, identical in both themes. Exact per-core values
 are hidden by default; GeneralSettings persists `show_temperature_values`, exposed by
 a switch on the Settings page. The CPU temperature card shows one large package
-temperature and a full-width core grid with proportional yellow-to-red fill; it has
-no separate scale or aggregate list. The core grid is sized from the number of
+temperature, compact current-core average and maximum readings on its right, and a
+full-width core grid with proportional yellow-to-red fill. It has no separate scale
+or bottom status bar. Missing core readings are excluded from the average and maximum.
+The core grid is sized from the number of
 available physical-core sensors. The 30–95 °C color range is a presentation scale,
 not reported hardware limits. Performance's CPU statistics
 and temperature grid occupy separate cards below its chart. CPU inventory and process

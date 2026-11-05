@@ -130,7 +130,8 @@ mod tests {
         assert!(page.find(PerformanceMark::CoreTemperatures).is_some());
         assert!(!says(&page.tree(), "Core 1"));
         assert!(!says(&page.tree(), "Core 2"));
-        assert!(!says(&page.tree(), "48.0 °C"));
+        assert!(says(&page.tree(), "Average"));
+        assert!(says(&page.tree(), "Maximum"));
         assert!(says(&page.tree(), "51.5 °C"));
         assert!(!says(&page.tree(), "30.0 °C"));
         assert!(!says(&page.tree(), "62.5 °C"));

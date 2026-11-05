@@ -15,8 +15,7 @@ use crate::l10n::L10n;
 use crate::theme::{Palette, radius, size, space};
 use crate::widgets::card::card;
 use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
-use crate::widgets::page::{PageMark, page_title, status_text};
-use crate::widgets::separator;
+use crate::widgets::page::{PageMark, page_title};
 use crate::widgets::text::{caption, subtitle, text};
 
 struct Layout;
@@ -223,28 +222,11 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                     .children(resources),
             ),
             card().grid_column(1).content(
-                Grid::new()
-                    .rows([GridLength::Star(1.0), GridLength::Auto, GridLength::Auto])
-                    .children((
-                        ScrollViewer::new()
-                            .margin(Thickness::uniform(space::Card))
-                            .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-                            .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
-                            .content(detail),
-                        separator(props.palette).grid_row(1),
-                        Border::new()
-                            .mark(PageMark::Status)
-                            .grid_row(2)
-                            .padding(Thickness::xy(space::Header, space::Control))
-                            .content(status_text(
-                                if props.state.connected {
-                                    props.l10n.performance_live()
-                                } else {
-                                    props.l10n.performance_waiting()
-                                },
-                                props.palette,
-                            )),
-                    )),
+                ScrollViewer::new()
+                    .margin(Thickness::uniform(space::Card))
+                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                    .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                    .content(detail),
             ),
         ));
     Grid::new()

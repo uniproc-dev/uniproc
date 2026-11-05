@@ -94,16 +94,66 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                 .and_then(|sensor| sensor.celsius)
                 .filter(|value| value.is_finite())
         });
-        content.push(
-            display(current.map_or_else(
+        let readings = props
+            .state
+            .sample
+            .as_ref()
+            .into_iter()
+            .filter(|sample| sample.temperatures.status == TemperatureStatus::Available)
+            .flat_map(|sample| sample.cores.iter())
+            .filter_map(|core| core.celsius.filter(|value| value.is_finite()));
+        let (sum, count, maximum) = readings.fold(
+            (0.0, 0usize, None::<f64>),
+            |(sum, count, maximum), value| {
+                (
+                    sum + value,
+                    count + 1,
+                    Some(maximum.map_or(value, |maximum| maximum.max(value))),
+                )
+            },
+        );
+        let average = (count > 0).then(|| sum / count as f64);
+        let reading = |value: Option<f64>| {
+            value.map_or_else(
                 || props.l10n.performance_unavailable(),
                 |value| {
                     props
                         .l10n
                         .performance_temperature_value(format::temperature(value))
                 },
-            ))
-            .into(),
+            )
+        };
+        let summary = [
+            (props.l10n.performance_temperature_average(), average),
+            (props.l10n.performance_temperature_maximum(), maximum),
+        ];
+        content.push(
+            Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .column_spacing(space::Control)
+                .children((
+                    display(reading(current)).vertical_alignment(VerticalAlignment::Center),
+                    StackPanel::new()
+                        .grid_column(1)
+                        .vertical_alignment(VerticalAlignment::Center)
+                        .spacing(space::Compact)
+                        .children(
+                            summary
+                                .into_iter()
+                                .map(|(label, value)| {
+                                    Grid::new()
+                                        .columns([GridLength::Auto, GridLength::Auto])
+                                        .column_spacing(space::Control)
+                                        .children((
+                                            caption(label).foreground(props.palette.secondary_text),
+                                            caption(reading(value)).grid_column(1),
+                                        ))
+                                        .into()
+                                })
+                                .collect::<Vec<View>>(),
+                        ),
+                ))
+                .into(),
         );
     }
 
