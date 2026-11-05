@@ -191,11 +191,13 @@ not logical processor indices; package and aggregate sensors stay separate. Unkn
 sensor layouts remain ordinary named readings. All temperatures share the yellow to
 red scale in `theme::temperature`, identical in both themes. Exact per-core values
 are hidden by default; GeneralSettings persists `show_temperature_values`, exposed by
-a switch on the Settings page. Aggregate temperatures and the scale's minimum,
-midpoint and maximum remain numeric. The core grid is sized from the number of
+a switch on the Settings page. The CPU temperature card shows one large package
+temperature and a full-width core grid with proportional yellow-to-red fill; it has
+no separate scale or aggregate list. The core grid is sized from the number of
 available physical-core sensors. The 30–95 °C color range is a presentation scale,
 not reported hardware limits. Performance's CPU statistics
-and temperature grid share the space below its chart.
+and temperature grid occupy separate cards below its chart. CPU inventory and process
+counters not yet provided by the service are shown as unavailable placeholders.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.
 

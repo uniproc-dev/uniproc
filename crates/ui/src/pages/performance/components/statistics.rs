@@ -47,10 +47,45 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
             unavailable()
         }
     };
-    let stats = match props.selected {
-        Resource::Cpu => vec![
-            (l10n.performance_utilization(), percent(sample.cpu_percent)),
-            (l10n.performance_speed(), frequency(sample.current_mhz)),
+    if props.selected == Resource::Cpu {
+        let primary = Grid::new()
+            .columns([GridLength::Star(1.0); 2])
+            .column_spacing(space::Card)
+            .children((
+                statistic(
+                    l10n.performance_utilization(),
+                    percent(sample.cpu_percent),
+                    props.palette,
+                ),
+                Border::new().grid_column(1).content(statistic(
+                    l10n.performance_speed(),
+                    frequency(sample.current_mhz),
+                    props.palette,
+                )),
+            ));
+        let counts = Grid::new()
+            .columns([GridLength::Star(1.0); 3])
+            .column_spacing(space::Control)
+            .children(
+                [
+                    l10n.performance_processes(),
+                    l10n.performance_threads(),
+                    l10n.performance_handles(),
+                ]
+                .into_iter()
+                .enumerate()
+                .map(|(index, label)| {
+                    Border::new()
+                        .grid_column(index as i32)
+                        .content(statistic(label, unavailable(), props.palette))
+                        .into()
+                })
+                .collect::<Vec<View>>(),
+            );
+        let hardware = [
+            (l10n.performance_base_speed(), unavailable()),
+            (l10n.performance_sockets(), unavailable()),
+            (l10n.performance_cores(), unavailable()),
             (
                 l10n.performance_logical_processors(),
                 if sample.logical_processors == 0 {
@@ -59,32 +94,65 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
                     sample.logical_processors.to_string()
                 },
             ),
-            (l10n.performance_user(), percent(sample.user_percent)),
-            (l10n.performance_kernel(), percent(sample.kernel_percent)),
-            (l10n.performance_max_speed(), frequency(sample.max_mhz)),
-        ],
-        Resource::Memory => vec![
-            (l10n.performance_in_use(), bytes(sample.used_bytes())),
-            (l10n.performance_available(), bytes(sample.available_bytes)),
-            (l10n.performance_total(), bytes(sample.total_bytes)),
-            (
-                l10n.performance_committed(),
-                if sample.commit_limit_bytes == 0 {
-                    unavailable()
-                } else {
-                    l10n.performance_pair(
-                        format::bytes(props.units, sample.committed_bytes),
-                        format::bytes(props.units, sample.commit_limit_bytes),
-                    )
-                },
-            ),
-        ],
-    };
-    let columns = if props.selected == Resource::Cpu {
-        2
-    } else {
-        3
-    };
+            (l10n.performance_virtualization(), unavailable()),
+            (l10n.performance_l1_cache(), unavailable()),
+            (l10n.performance_l2_cache(), unavailable()),
+            (l10n.performance_l3_cache(), unavailable()),
+        ];
+        return StackPanel::new()
+            .spacing(space::Card)
+            .children((
+                text(l10n.performance_processor()),
+                Grid::new()
+                    .columns([GridLength::Star(1.1), GridLength::Star(1.0)])
+                    .column_spacing(space::Card)
+                    .children((
+                        StackPanel::new().spacing(space::Header).children((
+                            primary,
+                            counts,
+                            statistic(l10n.performance_uptime(), unavailable(), props.palette),
+                        )),
+                        StackPanel::new()
+                            .grid_column(1)
+                            .spacing(space::Compact)
+                            .children(
+                                hardware
+                                    .into_iter()
+                                    .map(|(label, value)| {
+                                        Grid::new()
+                                            .columns([GridLength::Star(1.0), GridLength::Auto])
+                                            .column_spacing(space::Control)
+                                            .children((
+                                                caption(label)
+                                                    .foreground(props.palette.secondary_text)
+                                                    .text_wrapping(TextWrapping::Wrap),
+                                                caption(value).grid_column(1),
+                                            ))
+                                            .into()
+                                    })
+                                    .collect::<Vec<View>>(),
+                            ),
+                    )),
+            ))
+            .into();
+    }
+    let stats = vec![
+        (l10n.performance_in_use(), bytes(sample.used_bytes())),
+        (l10n.performance_available(), bytes(sample.available_bytes)),
+        (l10n.performance_total(), bytes(sample.total_bytes)),
+        (
+            l10n.performance_committed(),
+            if sample.commit_limit_bytes == 0 {
+                unavailable()
+            } else {
+                l10n.performance_pair(
+                    format::bytes(props.units, sample.committed_bytes),
+                    format::bytes(props.units, sample.commit_limit_bytes),
+                )
+            },
+        ),
+    ];
+    let columns = 3;
     let rows = stats.len().div_ceil(columns);
     Grid::new()
         .columns(vec![GridLength::Star(1.0); columns])

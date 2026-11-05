@@ -2,54 +2,65 @@ use app_contracts::features::agents::{TemperatureCategory, TemperatureStatus};
 use app_contracts::features::performance::{CoreTemperature, Resource};
 use guinea::winui::MarkExt;
 use windows_reactor::{
-    Border, Grid, GridLength, HorizontalAlignment, StackPanel, Thickness, TooltipExt,
-    VerticalAlignment, View,
+    Border, Grid, GridLength, HorizontalAlignment, StackPanel, TooltipExt, VerticalAlignment, View,
 };
 
 use super::super::{PerformanceMark, page::PerformanceProps};
 use crate::format;
 use crate::theme::temperature::Temperature;
 use crate::theme::{radius, space};
-use crate::widgets::text::{body_strong, caption, text};
+use crate::widgets::text::{caption, display, text};
 
 struct Layout;
 
 #[expect(non_upper_case_globals)]
 impl Layout {
-    const CellHeight: f64 = 28.0;
-    const RampSteps: usize = 48;
+    const CellHeight: f64 = 64.0;
+    const LabelHeight: f64 = 18.0;
 }
 
 fn core_reading(props: &PerformanceProps<'_>, core: &CoreTemperature) -> View {
     let value = core.celsius.filter(|value| value.is_finite());
-    let color = value.and_then(Temperature::color);
-    let content: View = if props.show_temperature_values {
-        body_strong(value.map_or_else(
+    let level = value.map_or(0.0, |value| {
+        ((value - Temperature::Cool) / (Temperature::Hot - Temperature::Cool)).clamp(0.0, 1.0)
+    });
+    let label = if props.show_temperature_values {
+        value.map_or_else(
             || props.l10n.performance_unavailable(),
             |value| {
                 props
                     .l10n
                     .performance_temperature_value(format::temperature(value))
             },
-        ))
-        .foreground(if color.is_some() {
-            Temperature::Ink
-        } else {
-            props.palette.disabled_text
-        })
-        .horizontal_alignment(HorizontalAlignment::Center)
-        .vertical_alignment(VerticalAlignment::Center)
-        .into()
+        )
     } else {
-        Border::new().into()
+        core.core.to_string()
     };
     Border::new()
         .height(Layout::CellHeight)
         .corner_radius(radius::Control)
-        .background(color.unwrap_or(props.palette.track_idle))
-        .border_brush(props.palette.divider_stroke)
-        .border_thickness(Thickness::uniform(space::Hairline))
-        .content(content)
+        .background(props.palette.track_idle)
+        .content(
+            Grid::new()
+                .rows([
+                    GridLength::Pixel(Layout::LabelHeight),
+                    GridLength::Star(1.0),
+                ])
+                .children((
+                    caption(label)
+                        .horizontal_alignment(HorizontalAlignment::Center)
+                        .vertical_alignment(VerticalAlignment::Center),
+                    Border::new()
+                        .grid_row(1)
+                        .vertical_alignment(VerticalAlignment::Bottom)
+                        .height((Layout::CellHeight - Layout::LabelHeight) * level)
+                        .background(
+                            value
+                                .and_then(Temperature::color)
+                                .unwrap_or(props.palette.track_idle),
+                        ),
+                )),
+        )
         .tooltip(props.l10n.performance_core_sensor(
             core.device.to_string(),
             props.l10n.performance_core(core.core),
@@ -61,55 +72,6 @@ fn core_columns(count: usize) -> usize {
     (side + usize::from(side * side < count)).clamp(1, 8)
 }
 
-fn scale(props: &PerformanceProps<'_>) -> View {
-    let ramp = Grid::new()
-        .height(4.0)
-        .columns([GridLength::Star(1.0); Layout::RampSteps])
-        .children(
-            (0..Layout::RampSteps)
-                .map(|index| {
-                    let value = Temperature::Cool
-                        + (Temperature::Hot - Temperature::Cool) * index as f64
-                            / (Layout::RampSteps - 1) as f64;
-                    Border::new()
-                        .grid_column(index as i32)
-                        .background(Temperature::color(value).unwrap())
-                        .into()
-                })
-                .collect::<Vec<View>>(),
-        )
-        .tooltip(props.l10n.performance_temperature_scale());
-    let labels = Grid::new().columns([GridLength::Star(1.0); 3]).children(
-        [
-            Temperature::Cool,
-            (Temperature::Cool + Temperature::Hot) / 2.0,
-            Temperature::Hot,
-        ]
-        .into_iter()
-        .enumerate()
-        .map(|(index, value)| {
-            caption(
-                props
-                    .l10n
-                    .performance_temperature_value(format::temperature(value)),
-            )
-            .grid_column(index as i32)
-            .foreground(props.palette.secondary_text)
-            .horizontal_alignment(match index {
-                0 => HorizontalAlignment::Left,
-                1 => HorizontalAlignment::Center,
-                _ => HorizontalAlignment::Right,
-            })
-            .into()
-        })
-        .collect::<Vec<View>>(),
-    );
-    StackPanel::new()
-        .spacing(space::Compact)
-        .children((ramp, labels))
-        .into()
-}
-
 pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) -> View {
     let category = match props.selected {
         Resource::Cpu => TemperatureCategory::Cpu,
@@ -117,11 +79,40 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
     };
     let mut content = Vec::<View>::new();
     if props.selected == Resource::Cpu {
+        let current = props.state.sample.as_ref().and_then(|sample| {
+            sample
+                .temperatures
+                .devices
+                .iter()
+                .filter(|device| {
+                    device.category == TemperatureCategory::Cpu
+                        && device.status == TemperatureStatus::Available
+                        && sample.temperatures.status == TemperatureStatus::Available
+                })
+                .flat_map(|device| device.sensors.iter())
+                .find(|sensor| matches!(sensor.name.as_ref(), "CPU Package" | "Package"))
+                .and_then(|sensor| sensor.celsius)
+                .filter(|value| value.is_finite())
+        });
+        content.push(
+            display(current.map_or_else(
+                || props.l10n.performance_unavailable(),
+                |value| {
+                    props
+                        .l10n
+                        .performance_temperature_value(format::temperature(value))
+                },
+            ))
+            .into(),
+        );
+    }
+
+    if props.selected == Resource::Cpu {
         if let Some(sample) = &props.state.sample {
             if !sample.cores.is_empty() {
                 let columns = core_columns(sample.cores.len())
                     .min(if props.show_temperature_values { 4 } else { 8 });
-                content.push(scale(props));
+
                 content.push(
                     Grid::new()
                         .mark(PerformanceMark::CoreTemperatures)
@@ -155,7 +146,9 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
         }
     }
     if let Some(sample) = props.state.sample.as_ref() {
-        if sample.temperatures.status == TemperatureStatus::Available {
+        if props.selected != Resource::Cpu
+            && sample.temperatures.status == TemperatureStatus::Available
+        {
             for device in sample.temperatures.devices.iter().filter(|device| {
                 device.category == category && device.status == TemperatureStatus::Available
             }) {

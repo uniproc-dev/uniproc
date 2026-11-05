@@ -3,9 +3,9 @@ use app_contracts::features::settings::{ByteUnits, SidebarChart};
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, Grid, GridLength,
-    HorizontalAlignment, ResourceOverrides, ScrollBarVisibility, ScrollViewer, StackPanel,
-    TextTrimming, Thickness, VerticalAlignment, View,
+    Border, Button, ButtonStyle, Callback, Color, Grid, GridLength, HorizontalAlignment,
+    ResourceOverrides, ScrollBarVisibility, ScrollViewer, StackPanel, TextTrimming, Thickness,
+    VerticalAlignment, View,
 };
 
 use super::PerformanceMark;
@@ -13,6 +13,7 @@ use super::components::{statistics, temperatures};
 use crate::format;
 use crate::l10n::L10n;
 use crate::theme::{Palette, radius, space};
+use crate::widgets::card::card;
 use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
 use crate::widgets::page::{page_frame, page_title, status_text};
 use crate::widgets::text::{caption, subtitle, text};
@@ -174,11 +175,16 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     ));
     let information: View = if props.selected == Resource::Cpu {
         Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Star(1.0)])
-            .column_spacing(space::Section)
+            .columns([GridLength::Star(1.65), GridLength::Star(0.85)])
+            .column_spacing(space::Card)
             .children((
-                Border::new().content(statistics(&props)),
-                Border::new().grid_column(1).content(temperatures(&props)),
+                card()
+                    .padding(Thickness::uniform(space::Card))
+                    .content(statistics(&props)),
+                card()
+                    .grid_column(1)
+                    .padding(Thickness::uniform(space::Card))
+                    .content(temperatures(&props)),
             ))
             .into()
     } else {
