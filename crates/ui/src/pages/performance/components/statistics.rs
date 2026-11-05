@@ -109,23 +109,24 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
             .column_spacing(space::Card)
             .children((
                 live,
-                StackPanel::new()
+                Grid::new()
                     .grid_column(1)
-                    .spacing(space::Compact)
+                    .columns([GridLength::Auto; 2])
+                    .rows([GridLength::Auto; 8])
+                    .row_spacing(space::Compact)
+                    .column_spacing(space::Control)
                     .children(
                         hardware
                             .into_iter()
-                            .map(|(label, value)| {
-                                Grid::new()
-                                    .columns([GridLength::Star(1.0), GridLength::Auto])
-                                    .column_spacing(space::Control)
-                                    .children((
-                                        caption(label)
-                                            .foreground(props.palette.secondary_text)
-                                            .text_wrapping(TextWrapping::Wrap),
-                                        caption(value).grid_column(1),
-                                    ))
-                                    .into()
+                            .enumerate()
+                            .flat_map(|(index, (label, value))| {
+                                [
+                                    caption(label)
+                                        .grid_row(index as i32)
+                                        .foreground(props.palette.secondary_text)
+                                        .into(),
+                                    caption(value).grid_row(index as i32).grid_column(1).into(),
+                                ]
                             })
                             .collect::<Vec<View>>(),
                     ),

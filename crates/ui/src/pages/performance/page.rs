@@ -2,10 +2,11 @@ use app_contracts::features::performance::{PerformanceState, Resource};
 use app_contracts::features::settings::{ByteUnits, SidebarChart};
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
+use guicons::icon;
 use windows_reactor::{
     Border, Button, ButtonStyle, Callback, Color, Grid, GridLength, HorizontalAlignment,
     ResourceOverrides, ScrollBarVisibility, ScrollViewer, StackPanel, TextTrimming, Thickness,
-    VerticalAlignment, View,
+    TooltipExt, VerticalAlignment, View,
 };
 
 use super::PerformanceMark;
@@ -23,7 +24,7 @@ struct Layout;
 #[expect(non_upper_case_globals)]
 impl Layout {
     const Resources: f64 = 210.0;
-    const ResourceHeight: f64 = 86.0;
+    const ResourceHeight: f64 = 64.0;
     const Chart: f64 = 280.0;
 }
 
@@ -256,7 +257,19 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                 .mark(PageMark::Header)
                 .height(size::PageHeader)
                 .padding(Thickness::xy(space::Header, space::Control))
-                .content(page_title(props.l10n.performance_title())),
+                .content(
+                    Grid::new()
+                        .columns([GridLength::Star(1.0), GridLength::Auto])
+                        .children((
+                            page_title(props.l10n.performance_title()),
+                            Button::new()
+                                .grid_column(1)
+                                .style(ButtonStyle::Subtle)
+                                .vertical_alignment(VerticalAlignment::Center)
+                                .content(icon!(more_horizontal).size(size::CommandIcon).build_element())
+                                .tooltip(props.l10n.performance_more()),
+                        )),
+                ),
             body.grid_row(1),
         ))
         .into()

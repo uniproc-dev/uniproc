@@ -1,4 +1,5 @@
 performance-title = Performance
+performance-more = More options
 performance-cpu = CPU
 performance-memory = Memory
 performance-utilization = Utilization
