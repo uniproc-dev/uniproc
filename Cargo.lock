@@ -2136,9 +2136,9 @@ dependencies = [
 
 [[package]]
 name = "guinea"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "153c576b19fdd447040aa2f5103767ddb77f062a688806c086c4285248ea9d2b"
+checksum = "b7e9dcdd15ae8dc185a5ec1c51f8468d17171bb6e1e27cae475945b99aa27388"
 dependencies = [
  "guinea-app",
  "guinea-core",
@@ -2151,9 +2151,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-app"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d28f12fce65a1b1a3b28f5f998cc86015b56ea26f98e8b7914670b508a728bec"
+checksum = "db02feec8aae76a1699e89924bf2def38f9bc785312babcecda3cb34a244cacb"
 dependencies = [
  "anyhow",
  "guinea-core",
@@ -2167,15 +2167,15 @@ dependencies = [
 
 [[package]]
 name = "guinea-codegen"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b639289e0d3477edb8360fdf0d6c3af4e6bad6f8726ed915e5dd06df562ea643"
+checksum = "8ac81842043c0ab5173a79f8e33184bdea53ad6e28934c3c4aa8e4edb09c58ce"
 
 [[package]]
 name = "guinea-core"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "65782a2f77e73a24e738bfba4fbd15892f2c29c50f1302b1b2a37210f49ed040"
+checksum = "930f03738d655527a723e75a538c6258c75842cc30885e65e958e7cd57533c2b"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -2210,9 +2210,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-eframe"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f896648aff0566308781e2229bf7ba5030700d0025a23be4fd7fa520a09d668d"
+checksum = "0a11f0ec33167aeaf40a240dc99a43660afd3841db0551595fdd0159dc5e8b5b"
 dependencies = [
  "anyhow",
  "eframe",
@@ -2226,9 +2226,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-macros"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "73668b8b7b944f13295a04cfc61ce13710fd7361a6af30f126e74d01e86972de"
+checksum = "294440e37bf294c4ab8867ce8bc9e904e1700720409dce90560213ca09fb3c1a"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -2239,21 +2239,21 @@ dependencies = [
 
 [[package]]
 name = "guinea-mark"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "d5f5e4003f966b21407777268c3c180b6a087304d8c4bae47168a2e3c1b96e49"
+checksum = "032626d4144a4ef13d8ae6fb9a5a87a57b2f273215a5aa661ee2ce9bedf3db90"
 
 [[package]]
 name = "guinea-meta"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "2ca34b2e5d9f16f8fc7731a6e199b376899f0a1fc63ca2da39a9ffbf4dfbeb61"
+checksum = "ca673c815f9326428a45dccfd9effc51e520d581a0ed4c958a5eee164465da61"
 
 [[package]]
 name = "guinea-meta-build"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "58c6c0787f15c0c6e41edbea5ef13613b740d924a3d440b89a30e81f9ec4fbbc"
+checksum = "0fd7c4781372cc2baa9bc49bfacd88985c3cb85f966817ff881bd3e35989b41b"
 dependencies = [
  "guinea-codegen",
  "serde",
@@ -2328,9 +2328,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-router"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b8dc645abd18e67a89445d47b1e0bd5fab5a89229fcd18d71de7c59783ab0109"
+checksum = "2d9ef21dd7b54182238e046ee8fbc7486755e3fe3009df89dffa7cbac4a05945"
 dependencies = [
  "anyhow",
  "guinea-app",
@@ -2341,9 +2341,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-trace"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "36daf301011b3bde4402f98ccbe2706a8a329076dbee1b109b01b88d4fd36f7a"
+checksum = "b1532a530a79d6306ba9604f4a838aa2f28d8743dee2baa8e275536b49e79a52"
 dependencies = [
  "libc",
  "lru",
@@ -2372,9 +2372,9 @@ dependencies = [
 
 [[package]]
 name = "guinea-winui"
-version = "0.35.3"
+version = "0.35.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8f286854a479f0631264433a3d18301512308cd514a2d07b7214bd602795172e"
+checksum = "6ec32a2591c797a6be1f860008be9630aee28344a912ea5bd2a6b96371039dd2"
 dependencies = [
  "anyhow",
  "guinea-app",
