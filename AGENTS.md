@@ -356,6 +356,7 @@ migrations or compatibility shims for old local data.
 - Environment (debug builds):
   - `UNIPROC_AGENT_PIPE=<name>` — another Windows service pipe name.
   - `UNIPROC_NO_DEVTOOLS` — don't launch guinea devtools.
+  - `UNIPROC_PROFILE_PROCESSES` — start at Processes for unattended profiling, without changing the configured start page.
   - `UNIPROC_SYNTHETIC_AGENT=<n>` (+ `UNIPROC_SYNTHETIC_UNIQUE`, `UNIPROC_SYNTHETIC_JITTER`) —
     a generated Windows report of `n` processes instead of the service.
   - `dhat-heap` feature + `UNIPROC_DHAT_FILE` — heap profile.

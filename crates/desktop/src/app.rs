@@ -36,9 +36,16 @@ fn install_store(app: &mut FeatureBuilder, config: StoreConfig) -> anyhow::Resul
 }
 
 fn window(store: &Store) -> anyhow::Result<Window> {
+    let route = crate::route_memory::restore(store)?;
+    #[cfg(debug_assertions)]
+    let route = if std::env::var_os("UNIPROC_PROFILE_PROCESSES").is_some() {
+        crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)
+    } else {
+        route
+    };
     Ok(Window::of::<MainWindow>()
         .title(meta::WINDOW_TITLE)
-        .at(crate::route_memory::restore(store)?))
+        .at(route))
 }
 
 #[cfg(test)]
