@@ -2,10 +2,10 @@ use app_contracts::features::processes::ProcessesState;
 use app_contracts::features::settings::SettingsState;
 use domain::features::processes::settings::ProcessesSettings;
 use guinea::feature::Install;
-use guinea::winui::{layout, Layout, LayoutCx, UpdateCx};
+use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use guinea_plugin_store::StoreAccess;
 use ui::pages::processes::{ProcessesMsg, ProcessesPage, ProcessesSettingsMaps};
-use ui::theme::{scheme_context, Palette};
+use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, Grid, View};
 
 use crate::routes::ProcessesRoute;
@@ -30,7 +30,8 @@ pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<Proces
 impl Layout for Processes {
     type Message = ProcessesMsg;
 
-    fn install(_ctx: &Install, store: amethystate::Store, services: domain::features::services::ServicesDeps) -> anyhow::Result<Self> {
+    fn install(_ctx: &Install, store: amethystate::Store, services: domain::features::services::ServicesDeps,
+    ) -> anyhow::Result<Self> {
         _ctx.install::<domain::features::services::ServicesFeature>(&services)?;
         Ok(Self(ProcessesPage::new(Some(open_settings(&store)?))))
     }
@@ -40,9 +41,6 @@ impl Layout for Processes {
     }
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
-        let (state, dispatch) = cx.read::<ProcessesState>();
-        let l10n = ui::l10n::use_tr(cx);
-        let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ProcessesMsg| message);
         let menu = forward.clone();
         let bus = cx.bus();
@@ -50,6 +48,19 @@ impl Layout for Processes {
         cx.use_effect_guard("uniproc::table_events", (), move || {
             crate::table_events::subscribe(bus, Some(dismiss_menu), None)
         });
+        let feedback: View = cx
+            .mount::<super::processes_feedback::ProcessesFeedback>(&())
+            .into();
+        if !cx
+            .read::<app_contracts::features::window::WindowPresentationState>()
+            .0
+            .presented
+        {
+            return windows_reactor::Grid::new().into();
+        }
+        let (state, dispatch) = cx.read::<ProcessesState>();
+        let l10n = ui::l10n::use_tr(cx);
+        let palette = Palette::of(cx.use_context(scheme_context()));
         let dismiss = forward.clone();
         let selected = state.selected;
         cx.use_effect("uniproc::processes::menu_needs_a_selection", selected, move || {
@@ -57,13 +68,15 @@ impl Layout for Processes {
                 dismiss.call(ProcessesMsg::MenuDismiss);
             }
             None
-        });
+        },
+        );
         let nav = cx.navigate::<ProcessesRoute>();
         let open_settings = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Settings); });
         let (settings, _) = cx.read::<SettingsState>();
         let units = settings.units;
         let draw = |services: &app_contracts::features::services::ServicesState, service_dispatch: &guinea::prelude::Dispatch| {
-            self.0.view(&state, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch)
+            self.0.view(&state, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch,
+            )
         };
         let table = if self.0.needs_services() {
             let (services, service_dispatch) = cx.read::<app_contracts::features::services::ServicesState>();
@@ -71,7 +84,6 @@ impl Layout for Processes {
         } else {
             draw(&Default::default(), &guinea::prelude::Dispatch::nowhere())
         };
-        let feedback: View = cx.mount::<super::processes_feedback::ProcessesFeedback>(&()).into();
         Grid::new().children((table, feedback)).into()
     }
 }
@@ -81,7 +93,7 @@ mod tests {
     use std::sync::Arc;
 
     use app_contracts::features::agents::{
-        ActionOutcome, AgentConnectionState, ProcessPriority, EnvironmentKind, LinuxEnvironmentInfo, LinuxProcessStats, RemoteScan,
+        ActionOutcome, AgentConnectionState, EnvironmentKind, LinuxEnvironmentInfo, LinuxProcessStats, ProcessPriority, RemoteScan,
         RemoteScanResult, SignatureStatus, WindowsAction, WindowsActionRequest, WindowsMachineStats, WindowsProcessStats, WindowsReport,
         WindowsReportMessage, WindowsServiceState, WindowsServiceStats,
     };
@@ -90,28 +102,30 @@ mod tests {
     use app_contracts::features::agent_link::AgentLinkState;
     use std::rc::Rc;
 
+    use app_contracts::features::processes::ProcessCategory;
     use app_contracts::features::processes::{
         ColumnConfig, Deselect, DismissFailure, PinnedProcess, ProcessColumn, ProcessCommand, ProcessesState, RunProcessCommand,
         Sort, Terminate, WindowCommand,
     };
+    use app_contracts::features::settings::{
+        ByteUnits, NetworkUnits, SetByteUnits, SetNetworkUnits,
+    };
+    use app_contracts::features::window::PressedAway;
     use domain::features::agent_link::AgentLinkFeature;
     use domain::features::agents::providers::windows::{SERVICE_DISPLAY_NAME, SERVICE_NAME};
+    use domain::features::processes::windows_scan::AppWindows;
     use domain::features::processes::{ProcessesDeps, ProcessesFeature};
     use domain::features::settings::SettingsFeature;
-    use app_contracts::features::settings::{ByteUnits, NetworkUnits, SetByteUnits, SetNetworkUnits};
     use domain::platform::shell::ShellRequest;
-    use domain::features::processes::windows_scan::AppWindows;
-    use guinea::app::Harness;
     use guinea::actor::event_bus::RpcRequest;
-    use guinea::winui::harness::{Mounted, Node, PropertyId, PropertyValue};
-    use ui::widgets::action_failure::ActionFailureMark;
-    use app_contracts::features::processes::ProcessCategory;
+    use guinea::app::Harness;
     use guinea::winui::harness::Drag;
+    use guinea::winui::harness::{Mounted, Node, PropertyId, PropertyValue};
     use ui::pages::processes::ProcessesMark;
+    use ui::widgets::action_failure::ActionFailureMark;
     use ui::widgets::page::PageMark;
     use ui::widgets::selection::SelectionMark;
     use ui::widgets::table::TableMark;
-    use app_contracts::features::window::PressedAway;
 
     use super::*;
     use crate::routes::Route;
@@ -228,6 +242,55 @@ mod tests {
         store.try_settings::<ProcessesSettings>().expect("open test settings")
     }
 
+    #[guinea::test(iterations = 4)]
+    fn hidden_processes_keep_receiving_rows_without_rendering_and_restore_selection(
+        h: &mut Harness,
+    ) {
+        use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+        use guinea::observability::trace::Point;
+        start(h);
+        let mut page = mount(h);
+        h.dispatch::<ProcessesState>()
+            .emit(app_contracts::features::processes::Select(NOTEPAD));
+        page.settle();
+        let before = page.items().len();
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
+        page.settle();
+        assert!(!crate::test_support::has_kind(&page.tree(), "ItemsRepeater"));
+        let mut changed = machine();
+        changed.push(process(999, "hidden-update.exe", 0.0));
+        let update = h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+            processes: changed,
+            ..Default::default()
+        })));
+        update.settle();
+        page.settle();
+        assert!(
+            h.state::<ProcessesState>()
+                .rows()
+                .iter()
+                .any(|row| row.pid == 999)
+        );
+        assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
+        assert_eq!(
+            update
+                .chain()
+                .points()
+                .into_iter()
+                .filter(
+                    |p| matches!(p, Point::Render { segment, .. } if segment.ends_with("Processes"))
+                )
+                .count(),
+            0
+        );
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
+        page.settle();
+        assert_eq!(page.items().len(), before + 1);
+        assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
+    }
+
     #[guinea::test(iterations = 1)]
     #[ignore = "manual Processes render-count diagnostic"]
     fn processes_render_count_probe(h: &mut Harness) {
@@ -237,8 +300,11 @@ mod tests {
         let mut page = mount(h);
         println!("PROCESSES_RENDERS case,visit,renders,harness_ms");
         for visit in 0..10 {
-            let rows = (0..400).map(|index| process(1000 + index, &format!("Fixture {index:05}"),
-                ((index * 7 + visit) % 100) as f32 / 10.0)).collect();
+            let rows = (0..400).map(|index| {
+                    process(1000 + index, &format!("Fixture {index:05}"),
+                ((index * 7 + visit) % 100) as f32 / 10.0,
+                    )
+                }).collect();
             let started = std::time::Instant::now();
             let report = h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
                 processes: rows,
@@ -247,8 +313,10 @@ mod tests {
             })));
             report.settle();
             page.settle();
-            let renders = report.chain().points().into_iter().filter(|point| matches!(point,
-                Point::Render { segment, .. } if segment.ends_with("Processes"))).count();
+            let renders = report.chain().points().into_iter().filter(|point| {
+                    matches!(point,
+                Point::Render { segment, .. } if segment.ends_with("Processes"))
+                }).count();
             println!("PROCESSES_RENDERS report,{visit},{renders},{:.6}", started.elapsed().as_secs_f64()*1000.0);
             if visit == 0 { println!("PROCESSES_CHAIN {:#?}", report.chain()); }
         }
@@ -272,8 +340,10 @@ mod tests {
                 ..Default::default()
             })));
             report.settle(); page.settle();
-            let renders = report.chain().points().into_iter().filter(|point| matches!(point,
-                Point::Render { segment, .. } if segment.ends_with("Processes"))).count();
+            let renders = report.chain().points().into_iter().filter(|point| {
+                    matches!(point,
+                Point::Render { segment, .. } if segment.ends_with("Processes"))
+                }).count();
             if !menu_open { assert!(renders <= 1, "closed menu caused {renders} table renders"); }
             if menu_open {
                 let start = page.find(ServiceMenuMark::MenuStart).unwrap();
@@ -305,7 +375,8 @@ mod tests {
                 launch: |_| {},
             },
             ..Default::default()
-        })
+        },
+        )
     }
 
     fn mount(h: &Harness) -> Mounted<'_, Processes> {
@@ -316,7 +387,8 @@ mod tests {
         })
         .unwrap();
         let params = ();
-        let mut page = Mounted::mount_at(h.child(), params, Route::Processes(ProcessesRoute::Overview)).unwrap();
+        let mut page = Mounted::mount_at(h.child(), params, Route::Processes(ProcessesRoute::Overview),
+        ).unwrap();
         report(h, machine());
         page.settle();
         page
@@ -696,7 +768,8 @@ mod tests {
         assert!(!before.iter().any(|l| l == "conhost.exe"), "{before:?}");
         assert!(!before.iter().any(|l| l == "Windows Audio"), "{before:?}");
 
-        for row in ["chrome.exe (3)", "notepad.exe", "DHCP Client +1 — svchost.exe", "cmd.exe"] {
+        for row in ["chrome.exe (3)", "notepad.exe", "DHCP Client +1 — svchost.exe", "cmd.exe",
+        ] {
             assert!(
                 chevron_takes_the_whole_slot(&mut page, row),
                 "{row}: a chevron with no background takes the pointer only on its glyph"
@@ -849,7 +922,9 @@ mod tests {
             labels[..at]
                 .iter()
                 .rev()
-                .find(|l| l.starts_with("Apps") || l.starts_with("Background") || l.starts_with("Services"))
+                .find(|l| {
+                    l.starts_with("Apps") || l.starts_with("Background") || l.starts_with("Services")
+                })
                 .cloned()
                 .unwrap()
         };
@@ -901,7 +976,8 @@ mod tests {
         })
         .unwrap();
         let params = ();
-        let mut page = Mounted::mount_at(h.child(), params, Route::Processes(ProcessesRoute::Overview)).unwrap();
+        let mut page = Mounted::mount_at(h.child(), params, Route::Processes(ProcessesRoute::Overview),
+        ).unwrap();
         let after =|seconds: u64, page: &mut Mounted<'_, Processes>| {
             h.advance(Duration::from_secs(seconds));
             page.settle();
@@ -1073,7 +1149,9 @@ mod tests {
         let list = node.children.iter().position(|child| contains(child, &is_list));
         let layer = node.children.iter().position(|child| contains(child, &is_backdrop));
         match (list, layer) {
-            (Some(list), Some(layer)) if list != layer => (layer > list).then(|| &node.children[layer]),
+            (Some(list), Some(layer)) if list != layer => {
+                (layer > list).then(|| &node.children[layer])
+            }
             _ => node.children.iter().find_map(layer_over_list),
         }
     }
@@ -1268,7 +1346,8 @@ mod tests {
         start(h);
         let h = &*h;
         let mut page = mount(h);
-        report(h, with_notepad(|p| p.state.base_priority = Some(ProcessPriority::Normal)));
+        report(h, with_notepad(|p| p.state.base_priority = Some(ProcessPriority::Normal)),
+        );
         page.settle();
         let (_service, asked) = fake_service(h);
 
@@ -1341,7 +1420,8 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
-    fn service_properties_open_the_services_executable_instead_of_the_host_process(h: &mut Harness) {
+    fn service_properties_open_the_services_executable_instead_of_the_host_process(h: &mut Harness,
+    ) {
         use ui::widgets::service_menu::ServiceMenuMark;
         start(h);
         let h = &*h;
@@ -1454,7 +1534,8 @@ mod tests {
         right_click(&mut page, "System");
         assert_eq!(h.state::<ProcessesState>().selected, Some(KERNEL));
         assert!(!end_task_enabled(&page));
-        for mark in [ProcessesMark::MenuEndTask, ProcessesMark::MenuSuspend, ProcessesMark::MenuPriority] {
+        for mark in [ProcessesMark::MenuEndTask, ProcessesMark::MenuSuspend, ProcessesMark::MenuPriority,
+        ] {
             assert!(disabled(&page, mark), "{mark:?}");
         }
         assert!(!disabled(&page, ProcessesMark::MenuPin));
@@ -1493,7 +1574,8 @@ mod tests {
         for name in ["uniproc.exe", "uniproc-windows-agent.exe"] {
             right_click(&mut page, name);
             assert!(!end_task_enabled(&page), "{name}");
-            for mark in [ProcessesMark::MenuEndTask, ProcessesMark::MenuSuspend, ProcessesMark::MenuPriority] {
+            for mark in [ProcessesMark::MenuEndTask, ProcessesMark::MenuSuspend, ProcessesMark::MenuPriority,
+            ] {
                 assert!(disabled(&page, mark), "{name}: {mark:?}");
             }
             let dispatch = h.dispatch::<ProcessesState>();
@@ -1528,7 +1610,8 @@ mod tests {
         right_click(&mut page, "notepad.exe Not running");
         assert!(menu_open(&page), "{:#?}", page.tree());
         assert!(page.find(ProcessesMark::MenuEndTask).is_none());
-        for mark in [ProcessesMark::MenuOpenFileLocation, ProcessesMark::MenuProperties, ProcessesMark::MenuSearchOnline] {
+        for mark in [ProcessesMark::MenuOpenFileLocation, ProcessesMark::MenuProperties, ProcessesMark::MenuSearchOnline,
+        ] {
             assert!(!disabled(&page, mark), "{mark:?}: the image is still on disk");
         }
         page.click(ProcessesMark::MenuOpenFileLocation).settle();
@@ -1906,7 +1989,8 @@ mod tests {
     fn linux_report(h: &Harness) {
         h.publish(RemoteScanResult::Scan(RemoteScan {
             schema_id: "wsl",
-            processes: vec![linux(NOTEPAD, 1, 1, "init"), linux(90, 2, 1, "bash"), linux(95, 3, 2, "cupsd")],
+            processes: vec![linux(NOTEPAD, 1, 1, "init"), linux(90, 2, 1, "bash"), linux(95, 3, 2, "cupsd"),
+            ],
             machine: Default::default(),
             environments: vec![
                 mounts(2, EnvironmentKind::Unknown, ""),
@@ -1926,7 +2010,8 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
-    fn wsl_is_a_section_headed_by_the_vm_whose_distributions_open_to_their_processes(h: &mut Harness) {
+    fn wsl_is_a_section_headed_by_the_vm_whose_distributions_open_to_their_processes(h: &mut Harness,
+    ) {
         start(h);
         let h = &*h;
         let mut page = wsl_page(h);
@@ -2030,7 +2115,8 @@ mod tests {
     fn shares(page: &Mounted<'_, Processes>) -> usize {
         let tree = page.tree();
         let mut found = Vec::new();
-        marked(tree.find(PageMark::Status).expect("a status bar"), ProcessesMark::StatusShare, &mut found);
+        marked(tree.find(PageMark::Status).expect("a status bar"), ProcessesMark::StatusShare, &mut found,
+        );
         found.len()
     }
 
@@ -2055,7 +2141,9 @@ mod tests {
 
         let widest: Vec<String> = reserves
             .iter()
-            .map(|reserve| reserve.text.clone().unwrap_or_default().replace(['\u{2068}', '\u{2069}'], ""))
+            .map(|reserve| {
+                reserve.text.clone().unwrap_or_default().replace(['\u{2068}', '\u{2069}'], "")
+            })
             .collect();
 
         assert_eq!(
@@ -2168,7 +2256,8 @@ mod tests {
         let h = &*h;
         let mut page = wsl_page(h);
 
-        h.publish(RemoteScanResult::Unavailable(AgentConnectionState::Disconnected)).settle();
+        h.publish(RemoteScanResult::Unavailable(AgentConnectionState::Disconnected,
+        )).settle();
         page.settle();
 
         let all = labels(&mut page);

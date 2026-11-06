@@ -49,3 +49,9 @@ performance-memory-reading = { $used }/{ $total } ({ $percent })
 
 performance-disk = Disk
 performance-network = Network
+
+performance-uptime-value = { $days }:{ $hours }:{ $minutes }:{ $seconds }
+performance-virtualization-enabled = Enabled
+performance-virtualization-disabled = Disabled
+performance-virtualization-unsupported = Not supported
+performance-hypervisor-present = Hypervisor present

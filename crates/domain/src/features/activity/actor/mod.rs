@@ -9,6 +9,7 @@ use super::settings::{ActivitySettings, remember, remember_groups};
 use app_contracts::features::agents::{
     ProcessInstance, WindowsProcessEvents, WindowsReport, WindowsReportMessage,
 };
+use app_contracts::features::window::WindowPresentationChanged;
 use guinea::prelude::*;
 use std::future::Future;
 use std::sync::Arc;
@@ -60,6 +61,7 @@ pub struct ActivityActor {
     wanted: bool,
     hovering: Option<Option<ProcessInstance>>,
     stale: bool,
+    presented: bool,
 }
 
 impl std::fmt::Debug for ActivityActor {
@@ -93,6 +95,7 @@ impl ActivityActor {
             wanted: false,
             hovering: None,
             stale: false,
+            presented: true,
         }
     }
 
@@ -108,7 +111,7 @@ impl ActivityActor {
         }
         let log = self.log.take()?;
         let heard = std::mem::take(&mut self.heard);
-        let asked = self.wanted.then(|| Asked {
+        let asked = (self.wanted && self.presented).then(|| Asked {
             asked: self.asked,
             now: (self.deps.now)(),
             span: self.span,
@@ -126,7 +129,9 @@ impl ActivityActor {
     }
 
     fn publish(&mut self) {
-        self.wanted = true;
+        if self.presented {
+            self.wanted = true;
+        }
     }
 
     fn reask(&mut self) {
@@ -179,6 +184,7 @@ actor! {
             Worked => { task Worked loop }
         }
         subscribes {
+            WindowPresentationChanged => { task Worked }
             WindowsProcessEvents => { task Worked }
             WindowsReportMessage => { task Worked }
             Refresh => { task Worked }

@@ -48,11 +48,13 @@ fn scaled(mut value: f64, base: f64, steps: &[(&str, usize)]) -> String {
 }
 
 fn bits_per_second(bits: u64) -> String {
-    scaled(bits as f64, Decimal::Kilo, &[("bps", 0), ("Kbps", 0), ("Mbps", 1), ("Gbps", 1)])
+    scaled(bits as f64, Decimal::Kilo, &[("bps", 0), ("Kbps", 0), ("Mbps", 1), ("Gbps", 1)],
+    )
 }
 
 fn bits_bound(bits: u64) -> String {
-    scaled(bits as f64 / Decimal::Kilo, Decimal::Kilo, &[("Kbps", 0), ("Mbps", 0), ("Gbps", 0)])
+    scaled(bits as f64 / Decimal::Kilo, Decimal::Kilo, &[("Kbps", 0), ("Mbps", 0), ("Gbps", 0)],
+    )
 }
 
 pub fn percent(value: f32) -> String {
@@ -61,6 +63,10 @@ pub fn percent(value: f32) -> String {
 
 pub fn ghz(mhz: u64) -> String {
     format!("{:.1}", mhz as f64 / 1000.0)
+}
+
+pub fn ghz_precise(mhz: u64) -> String {
+    format!("{:.2}", mhz as f64 / 1000.0)
 }
 
 pub fn temperature(celsius: f64) -> String {
@@ -91,7 +97,8 @@ pub fn rate_bound(rate: Rate, v: u64) -> String {
         Rate::Bits => return bits_bound(v.saturating_mul(8)),
     };
     let [kilo, mega, giga] = suffixes(units);
-    let written = scaled(v as f64 / Binary::Kib, Binary::Kib, &[(kilo, 0), (mega, 0), (giga, 0)]);
+    let written = scaled(v as f64 / Binary::Kib, Binary::Kib, &[(kilo, 0), (mega, 0), (giga, 0)],
+    );
     format!("{written}/s")
 }
 
@@ -101,7 +108,8 @@ pub fn clock(at: Clock) -> String {
 
 pub fn bytes(units: ByteUnits, v: u64) -> String {
     let [kilo, mega, giga] = suffixes(units);
-    scaled(v as f64, Binary::Kib, &[("B", 0), (kilo, 0), (mega, 1), (giga, 1)])
+    scaled(v as f64, Binary::Kib, &[("B", 0), (kilo, 0), (mega, 1), (giga, 1)],
+    )
 }
 
 #[cfg(test)]

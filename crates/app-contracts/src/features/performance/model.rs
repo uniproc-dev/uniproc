@@ -1,4 +1,4 @@
-use crate::features::agents::TemperatureSample;
+use crate::features::agents::{TemperatureSample, WindowsCpuInventory, WindowsSystemStats};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +18,8 @@ pub enum Resource {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PerformanceSample {
+    pub system_stats: Option<WindowsSystemStats>,
+    pub cpu_inventory: Option<Arc<WindowsCpuInventory>>,
     pub cpu_name: Option<Arc<str>>,
     pub cpu_percent: f32,
     pub user_percent: f32,

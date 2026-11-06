@@ -131,6 +131,18 @@ Asleep, its timers and bus subscriptions are paused; `cx.on_wake` is where a fea
 catches up (Processes resets its rates and asks for the service state).
 Ordinary tasks can finish and deliver replies while asleep; sleep is not cancellation.
 
+Window presentation is separate from route sleep. MainWindow installs
+`WindowPresentationFeature` and observes `on_window_presented` once in its installer.
+Visible and not minimized means presented; focus and occlusion do not change it.
+Heavy leaf views read `WindowPresentationState` before report state and return an
+empty native subtree while hidden. This removes chart Mount timers and table Views,
+while keeping their Guinea page state and data features alive. Layout mount/outlet
+passes continue, including ProcessesFeedback. On restore, views read the latest
+shared data and rebuild. Activity continues recording all events while its view
+projection is paused, then publishes a fresh view on restore. Harness-only standalone
+pages install the same presentation feature with a manual source.
+
+
 ## Agents
 
 `domain/features/agents` owns the connections: one `GenericAgentActor<B>` per backend
@@ -213,8 +225,10 @@ maximum, each with its label before the value. Missing core readings are exclude
 There is no core grid or bottom status bar. CPU statistics and temperatures occupy
 separate unframed sections below the chart. The statistics use independent content-sized columns per row:
 Utilization/Speed, then Processes/Threads/Handles, then an independent Up time block.
-CPU inventory and process counters not yet provided by the service are shown as
-unavailable placeholders.
+CPU inventory, system-wide process/thread/handle counts and uptime come from the
+service. Optional groups and individual inventory fields remain unavailable when absent;
+maximum frequency is never substituted for base frequency. A present hypervisor is
+shown explicitly rather than being interpreted as disabled firmware virtualization.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.
 

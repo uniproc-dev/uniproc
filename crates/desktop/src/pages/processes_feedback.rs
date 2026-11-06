@@ -9,6 +9,13 @@ pub(super) struct ProcessesFeedback;
 #[page]
 impl Page for ProcessesFeedback {
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
+        if !cx
+            .read::<app_contracts::features::window::WindowPresentationState>()
+            .0
+            .presented
+        {
+            return windows_reactor::Grid::new().into();
+        }
         let (processes, dispatch) = cx.read::<ProcessesState>();
         let (services, service_dispatch) = cx.read::<ServicesState>();
         let l10n = ui::l10n::use_tr(cx);

@@ -8,3 +8,5 @@ pub mod settings;
 pub mod sidebar;
 pub mod system;
 pub mod wsl;
+
+pub mod window_presentation;

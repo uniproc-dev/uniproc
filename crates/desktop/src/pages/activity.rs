@@ -1,8 +1,8 @@
 use app_contracts::features::activity::ActivityState;
 use guinea::feature::Install;
-use guinea::winui::{page, Page, PageCx, UpdateCx};
+use guinea::winui::{Page, PageCx, UpdateCx, page};
 use ui::pages::activity::{ActivityPage, ActivityPageMsg};
-use ui::theme::{scheme_context, Palette};
+use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, View};
 
 use crate::routes::ActivityRoute;
@@ -25,14 +25,26 @@ impl Page for Activity {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let (state, dispatch) = cx.read::<ActivityState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ActivityPageMsg| message);
         let menu = forward.clone();
         let selection = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ActivityPageMsg::MenuDismiss))),
-            Some(Callback::new(move |()| selection.call(ActivityPageMsg::Deselect))));
+        crate::table_events::watch(cx, Some(Callback::new(move |()| {
+                menu.call(ActivityPageMsg::MenuDismiss)
+            })),
+            Some(Callback::new(move |()| {
+                selection.call(ActivityPageMsg::Deselect)
+            })),
+        );
+        if !cx
+            .read::<app_contracts::features::window::WindowPresentationState>()
+            .0
+            .presented
+        {
+            return windows_reactor::Grid::new().into();
+        }
+        let (state, dispatch) = cx.read::<ActivityState>();
         let nav = cx.navigate::<ActivityRoute>();
         let manage = Callback::new(move |()| { let _ = nav.to(ActivityRoute::Groups); });
         self.0.view(&state, &dispatch, &l10n, palette, forward, manage)
@@ -49,14 +61,16 @@ mod tests {
         ActivityRow, Clock, DeleteGroup, DropRule, Filter, Group, Hover, Hue, MoveGroup, NewGroup, Pick, PutInGroup,
         RecolorGroup, RenameGroup, ShowCame, ShowGroup, ShowOther, ShowSeries, Span,
     };
-    use app_contracts::features::window::PressedAway;
     use app_contracts::features::agents::{
         ProcessCame, ProcessEvent, ProcessInstance, ProcessWent, WindowsProcessEvents,
     };
-    use domain::features::activity::settings::{remember, remembered, remembered_groups, ActivitySettings};
-    use guinea::prelude::Load;
+    use app_contracts::features::window::PressedAway;
+    use domain::features::activity::settings::{
+        ActivitySettings, remember, remembered, remembered_groups,
+    };
     use domain::features::activity::{ActivityDeps, ActivityFeature};
     use guinea::app::Harness;
+    use guinea::prelude::Load;
     use guinea::winui::harness::{Mounted, Node};
     use guinea_plugin_store::StoreAccess;
     use ui::pages::activity::ActivityMark;
@@ -86,7 +100,8 @@ mod tests {
         let store = crate::test_support::install_with(h, crate::platform::PlatformDeps {
             activity: ActivityDeps { now, clock: utc },
             ..Default::default()
-        });
+        },
+        );
         h.app(|app| app.install::<ActivityFeature>()).unwrap();
         store
     }
@@ -166,7 +181,34 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
-    fn the_log_keeps_everything_while_the_page_is_closed_and_shows_it_all_when_it_opens(h: &mut Harness) {
+    fn hidden_activity_records_events_without_building_views_and_catches_up_on_restore(
+        h: &mut Harness,
+    ) {
+        use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+        start_at(h, counted_now);
+        let mut page = mount(h);
+        live(h, &mut page, vec![came(20, 10)]);
+        assert_eq!(listed_now(h), 1);
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
+        page.settle();
+        DRAWN.set(0);
+        tell(h, vec![came(21, 11), came(22, 12)]);
+        h.advance(Duration::from_secs(6));
+        page.settle();
+        assert_eq!(DRAWN.get(), 0);
+        assert_eq!(listed_now(h), 1);
+        assert!(!says(&page.tree(), "tool.exe"));
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
+        page.settle();
+        assert_eq!(listed_now(h), 3);
+        assert!(says(&page.tree(), "tool.exe"));
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn the_log_keeps_everything_while_the_page_is_closed_and_shows_it_all_when_it_opens(h: &mut Harness,
+    ) {
         start(h);
         let h = &*h;
         tell(h, vec![came(20, 10), came(21, 11)]);
@@ -179,7 +221,8 @@ mod tests {
     }
 
     #[guinea::test(iterations = 8)]
-    fn what_is_heard_and_asked_while_a_view_is_being_built_is_in_the_view_after_it(h: &mut Harness) {
+    fn what_is_heard_and_asked_while_a_view_is_being_built_is_in_the_view_after_it(h: &mut Harness,
+    ) {
         start(h);
         let h = &*h;
         let _page = mount(h);
@@ -204,7 +247,8 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
-    fn a_process_that_came_is_listed_by_name_and_its_command_line_waits_in_its_facts(h: &mut Harness) {
+    fn a_process_that_came_is_listed_by_name_and_its_command_line_waits_in_its_facts(h: &mut Harness,
+    ) {
         start(h);
         let h = &*h;
         let mut page = mount(h);
@@ -242,7 +286,8 @@ mod tests {
             at: BASE + 10 * 60 * SECOND + 340 * SECOND / 1000,
             ..Default::default()
         });
-        live(h, &mut page, vec![came(20, 10), quick, came(21, 20), went(21, 26)]);
+        live(h, &mut page, vec![came(20, 10), quick, came(21, 20), went(21, 26)],
+        );
 
         let tree = page.tree();
         assert!(says(&tree, "340 ms"), "{tree:#?}");
@@ -299,7 +344,8 @@ mod tests {
         start(h);
         let h = &*h;
         let mut page = mount(h);
-        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)]);
+        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)],
+        );
         assert!(page.find(ActivityMark::Selected).is_none(), "{:#?}", page.tree());
 
         page.click(ActivityMark::Row).settle();
@@ -307,7 +353,8 @@ mod tests {
         assert!(page.find(ActivityMark::Selected).is_some(), "{:#?}", page.tree());
         assert!(page.find(ActivityMark::Facts).is_some(), "{:#?}", page.tree());
 
-        live(h, &mut page, vec![came_from(22, 1, r"C:\Third\third.exe", 30)]);
+        live(h, &mut page, vec![came_from(22, 1, r"C:\Third\third.exe", 30)],
+        );
 
         let tree = page.tree();
         assert_eq!(rows(&tree), 3, "{tree:#?}");
@@ -475,7 +522,8 @@ mod tests {
         start(h);
         let h = &*h;
         let mut page = mount(h);
-        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)]);
+        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)],
+        );
         right_click(&mut page);
         assert!(page.find(ActivityMark::HideExe).is_some(), "{:#?}", page.tree());
 
@@ -494,7 +542,8 @@ mod tests {
         start(h);
         let h = &*h;
         let mut page = mount(h);
-        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)]);
+        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)],
+        );
         right_click(&mut page);
         assert!(page.find(ActivityMark::Only).is_some(), "{:#?}", page.tree());
 
@@ -515,7 +564,8 @@ mod tests {
         let store = start(h);
         let h = &*h;
         let mut page = mount(h);
-        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)]);
+        live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)],
+        );
         right_click(&mut page);
         page.click(ActivityMark::HideExe).settle();
         page.settle();
@@ -535,7 +585,8 @@ mod tests {
                 clock: utc,
             },
             ..Default::default()
-        });
+        },
+        );
         let chosen = Filter {
             went: false,
             hidden: vec![Pick::Folder(r"c:\other".into())],
@@ -601,7 +652,8 @@ mod tests {
     fn tool_and_taskhost(h: &Harness) -> Mounted<'_, Activity> {
         let mut page = mount(h);
         act(h, ShowSeries(false));
-        live(h, &mut page, vec![came(20, 10), came_from(21, 1, TASKHOST, 20)]);
+        live(h, &mut page, vec![came(20, 10), came_from(21, 1, TASKHOST, 20)],
+        );
         page
     }
 
@@ -677,7 +729,8 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
-    fn a_group_is_renamed_recoloured_moved_emptied_and_deleted_but_the_built_in_one_stays(h: &mut Harness) {
+    fn a_group_is_renamed_recoloured_moved_emptied_and_deleted_but_the_built_in_one_stays(h: &mut Harness,
+    ) {
         let store = start(h);
         let h = &*h;
         let _page = tool_and_taskhost(h);

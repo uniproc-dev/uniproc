@@ -1,7 +1,7 @@
 use app_contracts::features::settings::{AppTheme, SettingsState};
 use domain::features::settings::SettingsFeature;
 use guinea::feature::Install;
-use guinea::winui::{layout, Layout, LayoutCx, UpdateCx};
+use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals};
 
 use crate::route_memory;
@@ -42,6 +42,9 @@ impl Layout for MainWindow {
 
     fn install(ctx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
         ctx.install::<SettingsFeature>(&())?;
+        ctx.install::<domain::features::window_presentation::WindowPresentationFeature>(
+            &domain::features::window_presentation::WindowPresentationSource::Native,
+        )?;
         crate::xaml_resources::override_navigation_view_resources();
         let window = Self {
             routes: Some(route_memory::open(&store)?),
@@ -59,11 +62,15 @@ impl Layout for MainWindow {
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let bus = cx.bus();
         cx.use_effect_guard("uniproc::window_press", (), move || {
-            crate::window_press::install(move || bus.publish(app_contracts::features::window::PressedAway))
+            crate::window_press::install(move || {
+                bus.publish(app_contracts::features::window::PressedAway)
+            })
         });
         let bus = cx.bus();
         cx.use_effect_guard("uniproc::window_deactivation", (), move || {
-            crate::window_press::install_deactivation(move || bus.publish(app_contracts::features::window::Deactivated))
+            crate::window_press::install_deactivation(move || {
+                bus.publish(app_contracts::features::window::Deactivated)
+            })
         });
         let on_scheme = cx.on(|scheme: ColorScheme| scheme);
         cx.on_color_scheme(on_scheme);

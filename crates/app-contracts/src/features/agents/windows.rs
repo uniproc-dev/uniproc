@@ -176,9 +176,35 @@ pub struct WindowsProcessorStats {
     pub dpc_percent: f32,
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct WindowsSystemStats {
+    pub process_count: u32,
+    pub thread_count: u32,
+    pub handle_count: u32,
+    pub uptime_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct WindowsCpuInventory {
+    pub active_package_count: Option<u32>,
+    pub physical_core_count: Option<u32>,
+    pub logical_processor_count: Option<u32>,
+    pub l1_cache_bytes: Option<u64>,
+    pub l2_cache_bytes: Option<u64>,
+    pub l3_cache_bytes: Option<u64>,
+    pub base_mhz: Option<u32>,
+    pub virtualization_hardware_supported: Option<bool>,
+    pub virtualization_firmware_enabled: Option<bool>,
+    pub hypervisor_present: Option<bool>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct WindowsMachineStats {
+    pub system_stats: Option<WindowsSystemStats>,
+    pub cpu_inventory: Option<Arc<WindowsCpuInventory>>,
     pub cpu_name: Option<Arc<str>>,
     pub total_physical_bytes: u64,
     pub available_physical_bytes: u64,
@@ -434,4 +460,3 @@ pub struct ActionFailure {
     pub target: Arc<str>,
     pub outcome: ActionOutcome,
 }
-

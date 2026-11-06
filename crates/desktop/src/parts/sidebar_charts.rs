@@ -1,9 +1,9 @@
 use app_contracts::features::metrics::MetricsState;
 use app_contracts::features::settings::{SettingsState, ShowSidebarChart};
 use app_contracts::features::sidebar::SidebarState;
-use guinea::winui::{page, Page, PageCx};
+use guinea::winui::{Page, PageCx, page};
 use guinea_widgets::chart::Chart;
-use ui::theme::{scheme_context, Palette};
+use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, View};
 
 #[derive(Default)]
@@ -14,6 +14,13 @@ pub struct SidebarCharts {
 #[page]
 impl Page for SidebarCharts {
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
+        if !cx
+            .read::<app_contracts::features::window::WindowPresentationState>()
+            .0
+            .presented
+        {
+            return windows_reactor::Grid::new().into();
+        }
         let (metrics, _) = cx.read::<MetricsState>();
         let (settings, dispatch) = cx.read::<SettingsState>();
         let (sidebar, _) = cx.read::<SidebarState>();
@@ -28,7 +35,9 @@ impl Page for SidebarCharts {
             cadence_ms: settings.update_interval_ms,
             charts: &self.charts,
             shown: settings.sidebar_charts,
-            on_show_chart: Callback::new(move |(chart, shown)| dispatch.emit(ShowSidebarChart(chart, shown))),
+            on_show_chart: Callback::new(move |(chart, shown)| {
+                dispatch.emit(ShowSidebarChart(chart, shown))
+            }),
         })
     }
 }

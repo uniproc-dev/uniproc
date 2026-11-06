@@ -21,6 +21,13 @@ impl Page for Performance {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
+        if !cx
+            .read::<app_contracts::features::window::WindowPresentationState>()
+            .0
+            .presented
+        {
+            return windows_reactor::Grid::new().into();
+        }
         let (metrics, _) = cx.read::<app_contracts::features::metrics::MetricsState>();
         let (settings, _) = cx.read::<SettingsState>();
         let l10n = ui::l10n::use_tr(cx);
@@ -109,6 +116,95 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
+    fn cpu_inventory_and_system_counts_use_service_values_and_preserve_unavailable_fields(h: &mut Harness) {
+        use app_contracts::features::agents::{WindowsCpuInventory, WindowsSystemStats};
+        crate::test_support::install(h);
+        h.install::<domain::features::metrics::MetricsFeature>(&()).unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
+        let mut sample = report(47.0);
+        sample.machine.cpu_current_mhz = 4010;
+        sample.machine.cpu_max_mhz = 4300;
+        sample.machine.system_stats = Some(WindowsSystemStats {
+            process_count: 359, thread_count: 6519, handle_count: 162175,
+            uptime_ms: (12 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000,
+        });
+        sample.machine.cpu_inventory = Some(Arc::new(WindowsCpuInventory {
+            active_package_count: Some(1), physical_core_count: Some(6),
+            logical_processor_count: Some(12), base_mhz: Some(2900),
+            l1_cache_bytes: Some(393216), l2_cache_bytes: Some(1572864),
+            l3_cache_bytes: Some(12582912), virtualization_firmware_enabled: Some(true),
+            ..Default::default()
+        }));
+        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone()))).settle();
+        page.settle();
+        for value in ["359", "6519", "162175", "12:03:04:05", "4.01 GHz", "2.90 GHz", "1", "6", "12", "Enabled"] {
+            assert!(says(&page.tree(), value), "missing {value}");
+        }
+        assert!(!says(&page.tree(), "4.30 GHz"));
+        sample.machine.system_stats = Some(WindowsSystemStats::default());
+        sample.machine.cpu_inventory = Some(Arc::new(WindowsCpuInventory {
+            hypervisor_present: Some(true), ..Default::default()
+        }));
+        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone()))).settle();
+        page.settle();
+        assert!(says(&page.tree(), "0"));
+        assert!(says(&page.tree(), "0:00:00:00"));
+        assert!(says(&page.tree(), "Hypervisor present"));
+        assert!(!says(&page.tree(), "Disabled"));
+        assert!(!says(&page.tree(), "2.90 GHz"));
+        sample.machine.system_stats = None;
+        sample.machine.cpu_inventory = None;
+        h.publish(WindowsReportMessage::Report(Arc::new(sample))).settle();
+        page.settle();
+        assert!(!says(&page.tree(), "0:00:00:00"));
+        assert!(!says(&page.tree(), "Hypervisor present"));
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn a_hidden_window_keeps_history_without_rendering_and_restores_the_selected_resource(
+        h: &mut Harness,
+    ) {
+        use app_contracts::features::metrics::MetricsState;
+        use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+        use guinea::observability::trace::Point;
+        crate::test_support::install(h);
+        h.install::<domain::features::metrics::MetricsFeature>(&())
+            .unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&())
+            .unwrap();
+        let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
+        h.publish(WindowsReportMessage::Report(Arc::new(report(25.0))))
+            .settle();
+        page.settle();
+        page.click(PerformanceMark::MemoryResource).settle();
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
+        page.settle();
+        assert!(page.find(PerformanceMark::Details).is_none());
+        let update = h.publish(WindowsReportMessage::Report(Arc::new(report(77.0))));
+        update.settle();
+        page.settle();
+        assert_eq!(
+            h.state::<MetricsState>()
+                .cpu_history
+                .ready()
+                .unwrap()
+                .last()
+                .unwrap()
+                .1,
+            77.0
+        );
+        assert_eq!(update.chain().points().into_iter().filter(|p| matches!(p, Point::Render { segment, .. } if segment.ends_with("Performance"))).count(), 0);
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
+        page.settle();
+        assert!(page.find_text("In use").is_some());
+        page.click(PerformanceMark::CpuResource).settle();
+        assert!(page.find_text("77.0%").is_some());
+    }
+
+    #[guinea::test(iterations = 4)]
     fn reports_drive_both_resources_and_disconnection_clears_stale_readings(h: &mut Harness) {
         crate::test_support::install(h);
         h.install::<domain::features::metrics::MetricsFeature>(&())
@@ -137,7 +233,7 @@ mod tests {
         );
         page.settle();
         assert!(says(&page.tree(), "48.0 °C"));
-        assert!(says(&page.tree(), "3.2 GHz"));
+        assert!(says(&page.tree(), "3.20 GHz"));
         assert!(says(&page.tree(), "51.5 °C"));
         page.click(PerformanceMark::MemoryResource).settle();
         assert!(page.find_text("In use").is_some());
@@ -157,7 +253,7 @@ mod tests {
         ))
         .settle();
         page.settle();
-        assert!(!says(&page.tree(), "3.2 GHz"));
+        assert!(!says(&page.tree(), "3.20 GHz"));
         assert!(!says(&page.tree(), "51.5 °C"));
         h.publish(WindowsReportMessage::Report(Arc::new(report(45.0))))
             .settle();

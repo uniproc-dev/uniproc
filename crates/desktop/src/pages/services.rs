@@ -1,17 +1,18 @@
+use crate::routes::ServicesRoute;
 use app_contracts::features::services::ServicesState;
+use domain::features::services::settings::ServicesSettings;
 use guinea::feature::Install;
-use guinea::winui::{page, Page, PageCx, UpdateCx};
-use ui::pages::services::{ServicesMsg, ServicesPage};
-use ui::theme::{scheme_context, Palette};
-use windows_reactor::{Callback, View};
+use guinea::winui::{Page, PageCx, UpdateCx, page};
 use guinea_plugin_store::StoreAccess;
 use ui::pages::services::ServicesSettingsMaps;
-use domain::features::services::settings::ServicesSettings;
-use crate::routes::ServicesRoute;
+use ui::pages::services::{ServicesMsg, ServicesPage};
+use ui::theme::{Palette, scheme_context};
+use windows_reactor::{Callback, View};
 
 pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<ServicesSettingsMaps> {
     let settings = store.try_settings::<ServicesSettings>()?;
-    Ok(ServicesSettingsMaps { columns: settings.columns().clone(), order: settings.order().clone() })
+    Ok(ServicesSettingsMaps { columns: settings.columns().clone(), order: settings.order().clone(),
+    })
 }
 
 #[derive(Default)]
@@ -30,26 +31,36 @@ impl Page for Services {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let (state, dispatch) = cx.read::<ServicesState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ServicesMsg| message);
         let menu = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ServicesMsg::MenuDismiss))), None);
+        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ServicesMsg::MenuDismiss))), None,
+        );
+        if !cx
+            .read::<app_contracts::features::window::WindowPresentationState>()
+            .0
+            .presented
+        {
+            return windows_reactor::Grid::new().into();
+        }
+        let (state, dispatch) = cx.read::<ServicesState>();
         let nav = cx.navigate::<ServicesRoute>();
         let settings = windows_reactor::Callback::new(move |()| { let _ = nav.to(ServicesRoute::Settings); });
         let operations = windows_reactor::component::<super::service_operations::ServiceOperations>("services-operations", ui::pages::services::OperationsProps {
             operations: state.operations.clone(),
-        }).into();
-        self.0.view(&state, &dispatch, &l10n, palette, forward, settings, operations)
+        },
+            ).into();
+        self.0.view(&state, &dispatch, &l10n, palette, forward, settings, operations,
+        )
     }
 }
 
 #[cfg(test)]
 mod tests {
     use domain::features::services::ServicesFeature;
-    use std::sync::atomic::{AtomicU32, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicU32, Ordering};
 
     use app_contracts::features::agents::{
         ActionOutcome, WindowsActionRequest, WindowsReport, WindowsReportMessage, WindowsServiceState,
@@ -74,11 +85,70 @@ mod tests {
     struct PendingServiceActions(std::sync::Mutex<Vec<futures::channel::oneshot::Sender<u32>>>);
 
     impl domain::features::agents::actions::ActsOnWindows for PendingServiceActions {
-        fn act(&self, _: app_contracts::features::agents::WindowsAction) -> futures::future::BoxFuture<'static, u32> {
+        fn act(&self, _: app_contracts::features::agents::WindowsAction,
+        ) -> futures::future::BoxFuture<'static, u32> {
             let (send, recv) = futures::channel::oneshot::channel();
             self.0.lock().unwrap().push(send);
             Box::pin(async move { recv.await.unwrap_or(u32::MAX) })
         }
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn hidden_services_receive_new_data_and_restore_the_selected_row(h: &mut Harness) {
+        use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+        use guinea::observability::trace::Point;
+        crate::test_support::install(h);
+        h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default())
+            .unwrap();
+        let mut page: Mounted<'_, Services> =
+            Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
+        let report = |label: &str| WindowsReport {
+            services: vec![WindowsServiceStats {
+                name: "sample".into(),
+                display_name: label.into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        };
+        h.publish(WindowsReportMessage::Report(Arc::new(report("Before"))))
+            .settle();
+        h.dispatch::<ServicesState>().emit(Select("sample".into()));
+        page.settle();
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
+        page.settle();
+        let update = h.publish(WindowsReportMessage::Report(Arc::new(report("After"))));
+        update.settle();
+        page.settle();
+        assert!(!crate::test_support::has_kind(&page.tree(), "ItemsRepeater"));
+        assert_eq!(
+            update
+                .chain()
+                .points()
+                .into_iter()
+                .filter(
+                    |p| matches!(p, Point::Render { segment, .. } if segment.ends_with("Services"))
+                )
+                .count(),
+            0
+        );
+        assert_eq!(
+            h.state::<ServicesState>().rows()[0]
+                .display_name
+                .as_ref(),
+            "After"
+        );
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
+        page.settle();
+        fn says(node: &Node, text: &str) -> bool {
+            node.text.as_deref() == Some(text) || node.children.iter().any(|child| says(child, text))
+        }
+        assert!(page.items().iter().any(|row| says(row, "After")));
+        assert_eq!(
+            h.state::<ServicesState>().selected.as_deref(),
+            Some("sample")
+        );
     }
 
     #[guinea::test(iterations = 4)]
@@ -113,7 +183,8 @@ mod tests {
         page.settle();
         for mark in [ui::widgets::service_menu::ServiceMenuMark::MenuStart,
             ui::widgets::service_menu::ServiceMenuMark::MenuStop,
-            ui::widgets::service_menu::ServiceMenuMark::MenuRestart] {
+            ui::widgets::service_menu::ServiceMenuMark::MenuRestart,
+        ] {
             let command = page.find(mark).unwrap();
             assert_eq!(page.property(command, PropertyId::IsEnabled), Some(&PropertyValue::Bool(false)));
         }
@@ -247,7 +318,8 @@ mod tests {
         h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let settings = store.try_settings::<ServicesSettings>().unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
-        h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport::default()))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport::default(),
+        ))).settle();
         page.settle();
         page.send(ServicesMsg::ColumnMenu);
         page.send(ServicesMsg::MenuAnchor { x: 40.0, y: 10.0 });
@@ -285,7 +357,8 @@ mod tests {
         crate::test_support::install(h);
         h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let mut page: Mounted<'_, Services> = Mounted::mount_at(h.child(), (), Route::Services(ServicesRoute::Overview)).unwrap();
-        h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport::default()))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport::default(),
+        ))).settle();
         page.settle();
         assert!(page.within(ServiceColumn::Name).find(ServicesMark::SortIndicator).is_some());
         page.click(ServiceColumn::Status).settle();
@@ -338,7 +411,8 @@ mod tests {
         crate::test_support::install_with(h, deps);
         h.install::<ServicesFeature>(&deps.services).unwrap();
         let mut page: Mounted<'_, Services> =
-            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
+            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview),
+        ).unwrap();
         page.settle();
         page.click(ServicesMark::RunNewTask).settle();
         page.click(ServicesMark::OpenServices).settle();
@@ -351,7 +425,8 @@ mod tests {
         crate::test_support::install(h);
         h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let mut page: Mounted<'_, Services> =
-            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
+            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview),
+        ).unwrap();
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
             services: vec![WindowsServiceStats {
                 name: "sample-service".into(),
@@ -377,7 +452,8 @@ mod tests {
         h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let h = &*h;
         let mut page =
-            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
+            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview),
+        ).unwrap();
         let report = WindowsReport {
             services: vec![WindowsServiceStats {
                 name: "Audiosrv".into(),
@@ -413,7 +489,8 @@ mod tests {
         h.install::<ServicesFeature>(&domain::features::services::ServicesDeps::default()).unwrap();
         let h = &*h;
         let mut page: Mounted<'_, Services> =
-            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
+            Mounted::mount_at(h.child(), (), Route::Services(crate::routes::ServicesRoute::Overview),
+        ).unwrap();
         let report = WindowsReport {
             services: vec![WindowsServiceStats {
                 name: SERVICE_NAME.into(),
@@ -433,7 +510,8 @@ mod tests {
 
         page.settle();
         page.segment().act::<ServicesState>(Select(SERVICE_NAME.into())).settle();
-        for kind in [ServiceActionKind::Stop, ServiceActionKind::Pause, ServiceActionKind::Restart] {
+        for kind in [ServiceActionKind::Stop, ServiceActionKind::Pause, ServiceActionKind::Restart,
+        ] {
             page.segment().act::<ServicesState>(Command(kind)).settle();
         }
         page.settle();

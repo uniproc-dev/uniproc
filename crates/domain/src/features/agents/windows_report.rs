@@ -6,7 +6,7 @@ use app_contracts::features::agents::{
     Architecture, DpiAwareness, ExtendedCfg, GpuEngineId, GpuEngineKind, IoPriority, Isolation, Mitigations,
     ProcessPriority, ProcessRunState, SignatureStatus, StackProtection, UacVirtualization, WindowsAction,
     WindowsGpu, WindowsGpuEngine, WindowsMachineStats, WindowsProcessStats, WindowsProcessorStats, WindowsReport,
-    WindowsServiceState, WindowsServiceStats, WindowsServiceStartType,
+    WindowsServiceState, WindowsServiceStats, WindowsServiceStartType, WindowsSystemStats, WindowsCpuInventory,
 };
 use uniproc_windows_agent::api::{self, MachineMetric, MachineMetrics, MetricSpec, ProcessMetrics};
 
@@ -204,6 +204,29 @@ impl Reports {
             _ => Arc::from([]),
         };
         WindowsMachineStats {
+            system_stats: sample
+                .system_stats
+                .as_ref()
+                .map(|value| WindowsSystemStats {
+                    process_count: value.process_count,
+                    thread_count: value.thread_count,
+                    handle_count: value.handle_count,
+                    uptime_ms: value.uptime_ms,
+                }),
+            cpu_inventory: sample.cpu_inventory.as_deref().map(|value| {
+                Arc::new(WindowsCpuInventory {
+                    active_package_count: value.active_package_count,
+                    physical_core_count: value.physical_core_count,
+                    logical_processor_count: value.logical_processor_count,
+                    l1_cache_bytes: value.l1_cache_bytes,
+                    l2_cache_bytes: value.l2_cache_bytes,
+                    l3_cache_bytes: value.l3_cache_bytes,
+                    base_mhz: value.base_mhz,
+                    virtualization_hardware_supported: value.virtualization_hardware_supported,
+                    virtualization_firmware_enabled: value.virtualization_firmware_enabled,
+                    hypervisor_present: value.hypervisor_present,
+                })
+            }),
             cpu_name: sample.cpu_name.as_ref().map(|name| Arc::from(name.as_str())),
             total_physical_bytes: memory.total_physical,
             available_physical_bytes: memory.available_physical,

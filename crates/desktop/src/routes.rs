@@ -90,6 +90,45 @@ mod tests {
     use crate::pages::{Services, Settings};
     use crate::test_agent;
 
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn the_window_hook_pauses_page_and_sidebar_views_without_stopping_shared_history(h: &mut Harness) {
+        use app_contracts::features::{agents::WindowsReportMessage, metrics::MetricsState};
+        use guinea::app::{roots, windows::set_presentation};
+        use std::{collections::HashSet, sync::Arc};
+        start(h);
+        serve("notepad.exe");
+        let before: HashSet<_> = roots::opened().into_iter().map(|(id, _)| id).collect();
+        let mut app = crate::test_support::mount_application(h, Route::Performance {}).unwrap();
+        h.advance(Duration::from_secs(1));
+        app.settle();
+        app.click(ui::pages::performance::PerformanceMark::MemoryResource).settle();
+        let application = h.application_scope();
+        let mut opened = roots::opened().into_iter().filter(|(id, scope)| {
+            !before.contains(id) && scope.parent() == Some(application)
+        });
+        let (_, window_scope) = opened.next().expect("MainWindow opened its root");
+        assert!(opened.next().is_none());
+        for (visible, minimized) in [(true, true), (false, false)] {
+            set_presentation(window_scope, visible, minimized);
+            app.settle();
+            assert!(app.find(ui::pages::performance::PerformanceMark::Details).is_none());
+            let update = h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+                machine: WindowsMachineStats { cpu_percent: 77.0, ..Default::default() },
+                ..Default::default()
+            })));
+            update.settle();
+            app.settle();
+            assert_eq!(app.state::<MetricsState>().cpu_history.ready().unwrap().last().unwrap().1, 77.0);
+            assert_eq!(update.chain().points().into_iter().filter(|point| {
+                matches!(point, Point::Render { segment, .. } if segment.ends_with("Performance") || segment.ends_with("SidebarCharts"))
+            }).count(), 0);
+            assert!(app.is_mounted::<crate::pages::Performance>());
+            set_presentation(window_scope, true, false);
+            app.settle();
+            assert!(app.find_text("In use").is_some());
+        }
+    }
+
     #[test]
     fn saved_routes_round_trip() {
         for route in [

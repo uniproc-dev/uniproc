@@ -2,9 +2,9 @@ use app_contracts::features::settings::SettingsState;
 use app_contracts::features::wsl::WslState;
 use domain::features::wsl::{WslDeps, WslFeature};
 use guinea::feature::Install;
-use guinea::winui::{page, Page, PageCx, UpdateCx};
+use guinea::winui::{Page, PageCx, UpdateCx, page};
 use ui::pages::wsl::{WslMsg, WslPage};
-use ui::theme::{scheme_context, Palette};
+use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, View};
 
 #[derive(Default)]
@@ -24,12 +24,20 @@ impl Page for Wsl {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let (state, _) = cx.read::<WslState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: WslMsg| message);
         let clear = forward.clone();
-        crate::table_events::watch(cx, None, Some(Callback::new(move |()| clear.call(WslMsg::Select(None)))));
+        crate::table_events::watch(cx, None, Some(Callback::new(move |()| clear.call(WslMsg::Select(None)))),
+        );
+        if !cx
+            .read::<app_contracts::features::window::WindowPresentationState>()
+            .0
+            .presented
+        {
+            return windows_reactor::Grid::new().into();
+        }
+        let (state, _) = cx.read::<WslState>();
         let (settings, _) = cx.read::<SettingsState>();
         self.0.view(&state, &l10n, palette, forward, settings.units.bytes)
     }
@@ -60,6 +68,45 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
+    fn hidden_wsl_keeps_scanning_and_restores_selected_position(h: &mut Harness) {
+        use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+        use guinea::winui::harness::Mounted;
+        use ui::pages::wsl::WslMark;
+        ADDED_DISTRO.set(false);
+        crate::test_support::install_with(
+            h,
+            crate::platform::PlatformDeps {
+                wsl: WslDeps { scan: listed },
+                ..Default::default()
+            },
+        );
+        h.install::<domain::features::settings::SettingsFeature>(&())
+            .unwrap();
+        let mut page: Mounted<'_, Wsl> =
+            Mounted::mount_at(h.child(), (), crate::routes::Route::Wsl {}).unwrap();
+        page.settle();
+        page.item_where(|item| says(item, "Beta")).click_here();
+        page.settle();
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
+        page.settle();
+        assert!(!crate::test_support::has_kind(&page.tree(), "ItemsRepeater"));
+        ADDED_DISTRO.set(true);
+        h.advance(Duration::from_secs(3));
+        page.settle();
+        assert!(!crate::test_support::has_kind(&page.tree(), "ItemsRepeater"));
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
+        page.settle();
+        assert_eq!(page.items().len(), 4);
+        assert!(page.find(WslMark::SelectedIndicator).is_some());
+        assert_eq!(
+            page.items().iter().position(|item| says(item, "Beta")),
+            Some(1)
+        );
+    }
+
+    #[guinea::test(iterations = 4)]
     fn distro_selection_uses_the_shared_indicator_and_clears_on_press_away(h: &mut Harness) {
         use guinea::winui::harness::{Mounted, PropertyId, PropertyValue};
         use ui::pages::wsl::WslMark;
@@ -67,7 +114,8 @@ mod tests {
         crate::test_support::install_with(h, crate::platform::PlatformDeps {
             wsl: WslDeps { scan: listed },
             ..Default::default()
-        });
+        },
+        );
         h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
         h.install::<WslFeature>(&WslDeps { scan: listed }).unwrap();
         let mut page: Mounted<'_, Wsl> = Mounted::mount_at(h.child(), (), crate::routes::Route::Wsl {}).unwrap();

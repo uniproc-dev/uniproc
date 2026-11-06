@@ -1,10 +1,10 @@
 use app_contracts::features::performance::Resource;
-use windows_reactor::{Border, Grid, GridLength, StackPanel, TextWrapping, View};
+use windows_reactor::{Border, FontWeight, Grid, GridLength, StackPanel, TextWrapping, View};
 
 use super::super::page::PerformanceProps;
 use crate::format;
 use crate::theme::{Palette, space};
-use crate::widgets::text::{body_large, caption, text};
+use crate::widgets::text::{caption, subtitle, text};
 
 fn statistic(label: String, value: String, palette: Palette) -> View {
     StackPanel::new()
@@ -13,7 +13,7 @@ fn statistic(label: String, value: String, palette: Palette) -> View {
             caption(label)
                 .foreground(palette.secondary_text)
                 .text_wrapping(TextWrapping::Wrap),
-            body_large(value),
+            subtitle(value).font_weight(FontWeight::NORMAL),
         ))
         .into()
 }
@@ -30,7 +30,7 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
         if mhz == 0 {
             unavailable()
         } else {
-            l10n.performance_frequency(format::ghz(mhz))
+            l10n.performance_frequency(format::ghz_precise(mhz))
         }
     };
     let bytes = |value| {
@@ -68,16 +68,29 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
             .column_spacing(space::Header)
             .children(
                 [
-                    l10n.performance_processes(),
-                    l10n.performance_threads(),
-                    l10n.performance_handles(),
+                    (
+                        l10n.performance_processes(),
+                        sample.system_stats.map(|stats| stats.process_count),
+                    ),
+                    (
+                        l10n.performance_threads(),
+                        sample.system_stats.map(|stats| stats.thread_count),
+                    ),
+                    (
+                        l10n.performance_handles(),
+                        sample.system_stats.map(|stats| stats.handle_count),
+                    ),
                 ]
                 .into_iter()
                 .enumerate()
-                .map(|(index, label)| {
+                .map(|(index, (label, value))| {
                     Border::new()
                         .grid_column(index as i32)
-                        .content(statistic(label, unavailable(), props.palette))
+                        .content(statistic(
+                            label,
+                            value.map(|n| n.to_string()).unwrap_or_else(unavailable),
+                            props.palette,
+                        ))
                         .into()
                 })
                 .collect::<Vec<View>>(),
@@ -85,24 +98,88 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
         let live = StackPanel::new().spacing(space::Header).children((
             primary,
             counts,
-            statistic(l10n.performance_uptime(), unavailable(), props.palette),
+            statistic(
+                l10n.performance_uptime(),
+                sample
+                    .system_stats
+                    .map(|stats| {
+                        let seconds = stats.uptime_ms / 1000;
+                        l10n.performance_uptime_value(
+                            (seconds / 86400).to_string(),
+                            format!("{:02}", seconds / 3600 % 24),
+                            format!("{:02}", seconds / 60 % 60),
+                            format!("{:02}", seconds % 60),
+                        )
+                    })
+                    .unwrap_or_else(unavailable),
+                props.palette,
+            ),
         ));
+        let inventory = sample.cpu_inventory.as_deref();
+        let number = |value: Option<u32>| {
+            value
+                .map(|value| value.to_string())
+                .unwrap_or_else(unavailable)
+        };
+        let cache = |value: Option<u64>| {
+            value
+                .map(|value| format::bytes(props.units, value))
+                .unwrap_or_else(unavailable)
+        };
+        let virtualization = match inventory {
+            Some(value) if value.hypervisor_present == Some(true) => {
+                l10n.performance_hypervisor_present()
+            }
+            Some(value) => match value.virtualization_firmware_enabled {
+                Some(true) => l10n.performance_virtualization_enabled(),
+                Some(false) => l10n.performance_virtualization_disabled(),
+                None if value.virtualization_hardware_supported == Some(false) => {
+                    l10n.performance_virtualization_unsupported()
+                }
+                None => unavailable(),
+            },
+            None => unavailable(),
+        };
         let hardware = [
-            (l10n.performance_base_speed(), unavailable()),
-            (l10n.performance_sockets(), unavailable()),
-            (l10n.performance_cores(), unavailable()),
+            (
+                l10n.performance_base_speed(),
+                inventory
+                    .and_then(|value| value.base_mhz)
+                    .map(|mhz| l10n.performance_frequency(format::ghz_precise(u64::from(mhz))))
+                    .unwrap_or_else(unavailable),
+            ),
+            (
+                l10n.performance_sockets(),
+                number(inventory.and_then(|value| value.active_package_count)),
+            ),
+            (
+                l10n.performance_cores(),
+                number(inventory.and_then(|value| value.physical_core_count)),
+            ),
             (
                 l10n.performance_logical_processors(),
-                if sample.logical_processors == 0 {
-                    unavailable()
-                } else {
-                    sample.logical_processors.to_string()
-                },
+                inventory
+                    .and_then(|value| value.logical_processor_count)
+                    .map(|value| value.to_string())
+                    .or_else(|| {
+                        (sample.logical_processors > 0)
+                            .then(|| sample.logical_processors.to_string())
+                    })
+                    .unwrap_or_else(unavailable),
             ),
-            (l10n.performance_virtualization(), unavailable()),
-            (l10n.performance_l1_cache(), unavailable()),
-            (l10n.performance_l2_cache(), unavailable()),
-            (l10n.performance_l3_cache(), unavailable()),
+            (l10n.performance_virtualization(), virtualization),
+            (
+                l10n.performance_l1_cache(),
+                cache(inventory.and_then(|value| value.l1_cache_bytes)),
+            ),
+            (
+                l10n.performance_l2_cache(),
+                cache(inventory.and_then(|value| value.l2_cache_bytes)),
+            ),
+            (
+                l10n.performance_l3_cache(),
+                cache(inventory.and_then(|value| value.l3_cache_bytes)),
+            ),
         ];
         return Grid::new()
             .columns([GridLength::Auto, GridLength::Star(1.0).min(150.0)])

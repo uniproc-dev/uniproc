@@ -44,11 +44,35 @@ fn on_worked(In(this, Worked { log, view, hovered }, cx): In<ActivityActor, Work
         Some((asked, view)) if asked == this.asked => {
             this.push.send(ActivityMsg::View(Arc::new(view)))
         }
-        Some(_) => this.wanted = true,
+        Some(_) if this.presented => this.wanted = true,
+        Some(_) => this.stale = true,
         None => {}
     }
-    if let Some(hovered) = hovered {
-        this.push.send(ActivityMsg::Hovered(hovered));
+    if this.presented {
+        if let Some(hovered) = hovered {
+            this.push.send(ActivityMsg::Hovered(hovered));
+        }
+    }
+    if let Some(work) = this.work() {
+        cx.task().spawn(work);
+    }
+}
+
+#[handler]
+fn window_presentation(
+    In(this, WindowPresentationChanged(shown), cx): In<ActivityActor, WindowPresentationChanged>,
+) {
+    if this.presented == shown {
+        return;
+    }
+    this.presented = shown;
+    if shown {
+        this.reask();
+    } else {
+        this.asked += 1;
+        this.wanted = false;
+        this.hovering = None;
+        this.stale = true;
     }
     if let Some(work) = this.work() {
         cx.task().spawn(work);
