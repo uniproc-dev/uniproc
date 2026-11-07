@@ -1,0 +1,35 @@
+Activity progressive rendering investigation, 2026-11-07
+
+Baseline: published guinea-widgets v0.35.1, Reactor 0.107.1,
+Canvas 0.107.0. Diagnostic-only no-activate Reactor copy as documented
+in ../20261107/RESULTS.txt. Uniproc owns no custom renderer.
+
+Native fixture: 200 rows, 100,000 points, 1000x720 DIPs,
+deferred chart mount, new shallow immutable scatter snapshot every
+250 ms, four seconds of UI heartbeat observation after first callback.
+Snapshot points are shared, not regenerated on each update.
+Each refresh advances now by 250 ms. No IPC or agent in this fixture.
+
+Three eager-stream runs:
+max UI callback gaps: 311.323, 316.465, 365.064 ms
+p95 gaps:             197.155, 185.679, 239.081 ms
+processed updates:   13 in every run
+
+These are wall-clock callback gaps, not sampled CPU time or GPU presents.
+The update timeout is rearmed after handling each refresh, so a busy UI
+causes drift rather than accumulating a synthetic update queue.
+Background machine load is uncontrolled. The observation includes initial
+chart creation and later updates; it does not identify which drawing
+stage is slow. Deferred mounting alone leaves long subsequent pauses.
+
+Owned cursor, debug UI unit test, 8 visits per size:
+100k: preparation 0.3-3.6 us, traversal 7.279-11.654 ms.
+1M:   preparation 0.3-0.8 us, traversal 74.371-91.956 ms.
+Worst observed 4096-point chunk: 1.394 ms.
+Traversal only: no markers, device, EndDraw, native image swap or GPU work.
+No flattening, point copying, or restarting from the beginning after yield.
+Tests cover cross-piece resumption, empty pieces, inclusive/reversed ranges,
+series styles and keeping an old snapshot alive after provider replacement.
+
+Current status: widget-owned progressive prototype is in development.
+No progressive improvement or bounded native render latency established yet.

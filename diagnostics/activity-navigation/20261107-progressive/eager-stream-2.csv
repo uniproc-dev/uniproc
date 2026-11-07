@@ -1,0 +1,2 @@
+rows,visit,rust_view_ms,ui_turn_ms,first_rendered_ms,max_gap_ms,p95_gap_ms,samples,updates
+200,0,3.143,128.617,126.602,365.064,239.081,65,13

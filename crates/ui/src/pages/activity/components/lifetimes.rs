@@ -83,6 +83,54 @@ pub struct Plotted {
     inks: Vec<Ink>,
 }
 
+struct Points {
+    scatter: Arc<Scatter>,
+    ink: Ink,
+    from: u64,
+    to: u64,
+    piece: usize,
+    run: usize,
+    dot: usize,
+    end: usize,
+}
+
+impl Iterator for Points {
+    type Item = ScatterPoint<ProcessInstance>;
+
+    fn next(&mut self) -> Option<Self::Item> {
+        loop {
+            let piece = self.scatter.pieces.get(self.piece)?;
+            if self.dot < self.end {
+                let dot = piece.dots[self.dot];
+                self.dot += 1;
+                return Some(ScatterPoint {
+                    key: dot.key(),
+                    at: dot.at(),
+                    value: level(dot.lived()),
+                });
+            }
+            let Some(run) = piece.runs.get(self.run) else {
+                self.piece += 1;
+                self.run = 0;
+                self.dot = 0;
+                self.end = 0;
+                continue;
+            };
+            self.run += 1;
+            if run.look != self.ink {
+                continue;
+            }
+            let dots = piece.run(run);
+            let start = dots.partition_point(|dot| dot.at() < self.from);
+            let end = dots.partition_point(|dot| dot.at() <= self.to);
+            self.dot = run.from + start;
+            self.end = run.from + end.max(start);
+        }
+    }
+}
+
+impl std::iter::FusedIterator for Points {}
+
 impl Plotted {
     pub fn new(scatter: Arc<Scatter>, palette: Palette) -> Self {
         let mut inks = Vec::new();
@@ -92,6 +140,23 @@ impl Plotted {
             }
         }
         Self { scatter, palette, inks }
+    }
+
+    fn cursor_between(&self, index: usize, from: u64, to: u64) -> Points {
+        Points {
+            scatter: self.scatter.clone(),
+            ink: self.inks[index],
+            from,
+            to,
+            piece: if from > to {
+                self.scatter.pieces.len()
+            } else {
+                0
+            },
+            run: 0,
+            dot: 0,
+            end: 0,
+        }
     }
 
     pub fn holds(&self, scatter: &Arc<Scatter>, palette: Palette) -> bool {
@@ -124,20 +189,8 @@ impl ScatterData<ProcessInstance> for Plotted {
         to: u64,
         each: &mut dyn FnMut(&ScatterPoint<ProcessInstance>),
     ) {
-        let ink = self.inks[index];
-        for piece in &self.scatter.pieces {
-            for run in piece.runs.iter().filter(|run| run.look == ink) {
-                let dots = piece.run(run);
-                let start = dots.partition_point(|dot| dot.at() < from);
-                let end = dots.partition_point(|dot| dot.at() <= to);
-                for dot in &dots[start..end.max(start)] {
-                    each(&ScatterPoint {
-                        key: dot.key(),
-                        at: dot.at(),
-                        value: level(dot.lived()),
-                    });
-                }
-            }
+        for point in self.cursor_between(index, from, to) {
+            each(&point);
         }
     }
 }
@@ -444,5 +497,121 @@ mod tests {
 
         scatter.area = Some(Area::default());
         assert_eq!(acts(&ScatterEvent::Clicked(None), &scatter), [Act::Clear]);
+    }
+    #[test]
+    fn a_cursor_resumes_across_pieces_without_losing_or_repeating_points() {
+        let piece = |offset: u32| {
+            (0..31)
+                .map(|index| {
+                    Dot::new(
+                        id(offset + index),
+                        NOW - 200 + u64::from(offset + index),
+                        if index % 3 == 0 {
+                            Lived::Running
+                        } else {
+                            Lived::Unknown
+                        },
+                        index % 2 == 0,
+                        Some(Hue::Blue),
+                    )
+                })
+                .collect::<Vec<_>>()
+                .into()
+        };
+        let scatter = Arc::new(Scatter {
+            pieces: vec![piece(0), Default::default(), piece(31), piece(62)],
+            ..scatter(Vec::new())
+        });
+        let plotted = Plotted::new(scatter.clone(), palette());
+        for index in 0..plotted.series() {
+            let expected = scatter
+                .dots()
+                .filter(|dot| {
+                    dot.look() == plotted.inks[index]
+                        && dot.at() >= NOW - 180
+                        && dot.at() <= NOW - 125
+                })
+                .map(|dot| (dot.key(), dot.at(), level(dot.lived())))
+                .collect::<Vec<_>>();
+            for chunk in [1, 7, 256] {
+                let mut cursor = plotted.cursor_between(index, NOW - 180, NOW - 125);
+                let mut actual = Vec::new();
+                loop {
+                    let batch = cursor
+                        .by_ref()
+                        .take(chunk)
+                        .map(|point| (point.key, point.at, point.value))
+                        .collect::<Vec<_>>();
+                    if batch.is_empty() {
+                        break;
+                    }
+                    actual.extend(batch);
+                }
+                assert_eq!(actual, expected);
+                assert!(cursor.next().is_none());
+                assert_eq!(plotted.cursor_between(index, NOW, 0).count(), 0);
+            }
+        }
+    }
+
+    #[test]
+    fn a_cursor_keeps_its_snapshot_when_a_new_provider_replaces_the_old_one() {
+        let source = Arc::new(scatter(
+            (0..20).map(|pid| dot(pid, Lived::Running, false)).collect(),
+        ));
+        let plotted = Plotted::new(source, palette());
+        let mut cursor = plotted.cursor_between(0, 0, NOW);
+        assert_eq!(cursor.next().unwrap().key, id(0));
+        drop(plotted);
+        let replacement = Plotted::new(
+            Arc::new(scatter(vec![dot(99, Lived::Running, false)])),
+            palette(),
+        );
+        assert_eq!(
+            replacement.cursor_between(0, 0, NOW).next().unwrap().key,
+            id(99)
+        );
+        assert_eq!(
+            cursor.map(|point| point.key).collect::<Vec<_>>(),
+            (1..20).map(id).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    #[ignore = "manual owned point-cursor preparation and traversal timing"]
+    fn activity_cursor_probe() {
+        use std::{hint::black_box, time::Instant};
+        for count in [100_000u32, 1_000_000] {
+            let source = Arc::new(scatter(
+                (0..count)
+                    .map(|pid| dot(pid, Lived::Running, false))
+                    .collect(),
+            ));
+            let plotted = Plotted::new(source, palette());
+            for visit in 0..8 {
+                let started = Instant::now();
+                let mut cursor = black_box(plotted.cursor_between(0, 0, NOW));
+                let preparation = started.elapsed();
+                let mut total = 0;
+                let mut worst = std::time::Duration::ZERO;
+                let traversal = Instant::now();
+                loop {
+                    let batch = Instant::now();
+                    let seen = cursor.by_ref().take(4096).map(black_box).count();
+                    worst = worst.max(batch.elapsed());
+                    total += seen;
+                    if seen == 0 {
+                        break;
+                    }
+                }
+                assert_eq!(total, count as usize);
+                println!(
+                    "ACTIVITY_CURSOR count={count} visit={visit} prepare_us={:.3} traverse_ms={:.3} worst_4096_ms={:.3}",
+                    preparation.as_secs_f64() * 1e6,
+                    traversal.elapsed().as_secs_f64() * 1000.0,
+                    worst.as_secs_f64() * 1000.0
+                );
+            }
+        }
     }
 }
