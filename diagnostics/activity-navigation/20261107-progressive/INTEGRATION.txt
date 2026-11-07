@@ -1,0 +1,24 @@
+Prepared consumer integration, not applied to normal dependencies yet.
+
+consumer-integration.patch adds the agreed ScatterData::cursor implementation,
+4 ms soft Scatter frame budget, a series-major trait-object lifetime test and
+project documentation. It was checked against the frozen widget prototype:
+130 UI tests passed, one manual benchmark ignored (run separately earlier).
+
+Prerequisite: published guinea-plugins v0.35.2 containing commit
+972e99fdc9828b2851717e75710c1e995e1b8c23. The owner's local checks passed,
+but publication approval review requires a direct human answer in that chat.
+Ignat explicitly authorized publication in the Uniproc chat; the owner reported
+that automatic review rejects cross-chat consent. A native approval question
+is pending in guinea-plugins. No publication through another actor/channel
+was attempted.
+
+After publication: verify the remote tag, apply consumer-integration.patch,
+bump the guinea-plugins git tags in Cargo.toml and update Cargo.lock normally.
+Run cargo test --workspace --locked, then build the ordinary desktop binary.
+Keep production dependencies on the published tag, never the diagnostic path.
+The native measurements already cover this rendering algorithm; added BeginDraw
+instrumentation in the final widget commit does not change scheduling/rendering.
+
+The normal source tree remains on published v0.35.1 and compiles as before.
+The currently running ordinary application has not been replaced by the prototype.

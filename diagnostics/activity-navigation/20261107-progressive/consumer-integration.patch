@@ -1,0 +1,107 @@
+diff --git a/AGENTS.md b/AGENTS.md
+index acf1726..3059afc 100644
+--- a/AGENTS.md
++++ b/AGENTS.md
+@@ -214,7 +214,11 @@ pages install the same presentation feature with a manual source.
+ through a keyed ItemsRepeater; its key revision changes with ordered instance keys.
+ ActivityArea is kept across navigation and owns ActivityWatchFeature's clocks,
+ which pause with the area and refresh immediately on waking. The log remains
+-app-lifetime. Activity's chart mounts after a one-shot native Rendered callback
++app-lifetime. Activity supplies Scatter with an owned, resumable series-major
++cursor over immutable pieces and enables a soft 4 ms frame budget. The widget
++owns offscreen rendering, keeps the last completed front, and retains only the
++latest pending snapshot while a job finishes. No custom renderer lives here.
++Activity's chart mounts after a one-shot native Rendered callback
+ registered after the initial scene commit, followed by a cancellable low-priority
+ UI message. This protects the first core UI frame, not GPU/DWM present timing;
+ large chart draws can still stall later. Measurements are in
+diff --git a/crates/ui/src/pages/activity/components/lifetimes.rs b/crates/ui/src/pages/activity/components/lifetimes.rs
+index 44ce497..992c324 100644
+--- a/crates/ui/src/pages/activity/components/lifetimes.rs
++++ b/crates/ui/src/pages/activity/components/lifetimes.rs
+@@ -1,9 +1,10 @@
++use std::rc::Rc;
+ use std::sync::Arc;
+ 
+ use app_contracts::features::activity::{Area, Fate, Lived, Look as Ink, Scatter};
+ use app_contracts::features::agents::ProcessInstance;
+ use guinea_widgets::chart::scatter::{
+-    Area as Brushed, Level, Marker, Scale, ScatterData, ScatterEvent, ScatterOptions, ScatterPoint, SeriesStyle,
++    Area as Brushed, Level, Marker, Scale, ScatterCursor, ScatterData, ScatterEvent, ScatterOptions, ScatterPoint, SeriesStyle,
+ };
+ use windows_reactor::Color;
+ 
+@@ -165,6 +166,13 @@ impl Plotted {
+ }
+ 
+ impl ScatterData<ProcessInstance> for Plotted {
++    fn cursor(self: Rc<Self>, from: u64, to: u64) -> Option<ScatterCursor<ProcessInstance>> {
++        let count = self.inks.len();
++        Some(Box::new((0..count).flat_map(move |index| {
++            self.cursor_between(index, from, to).map(move |point| (index, point))
++        })))
++    }
++
+     fn series(&self) -> usize {
+         self.inks.len()
+     }
+@@ -498,6 +506,31 @@ mod tests {
+         scatter.area = Some(Area::default());
+         assert_eq!(acts(&ScatterEvent::Clicked(None), &scatter), [Act::Clear]);
+     }
++    #[test]
++    fn a_progressive_cursor_keeps_series_order_after_the_provider_is_dropped() {
++        let plotted: Rc<dyn ScatterData<ProcessInstance>> = Rc::new(Plotted::new(
++            Arc::new(scatter(vec![
++                dot(20, Lived::Running, false),
++                dot(21, Lived::Unknown, true),
++                dot(22, Lived::For(Ticks::Second), false),
++                dot(23, Lived::Running, true),
++            ])),
++            palette(),
++        ));
++        let mut expected = Vec::new();
++        for index in 0..plotted.series() {
++            plotted.points_between(index, 0, NOW, &mut |point| {
++                expected.push((index, point.key, point.at, point.value));
++            });
++        }
++        let mut cursor = plotted.clone().cursor(0, NOW).unwrap();
++        let first = cursor.next().unwrap();
++        drop(plotted);
++        let mut actual = vec![(first.0, first.1.key, first.1.at, first.1.value)];
++        actual.extend(cursor.map(|(index, point)| (index, point.key, point.at, point.value)));
++        assert_eq!(actual, expected);
++    }
++
+     #[test]
+     fn a_cursor_resumes_across_pieces_without_losing_or_repeating_points() {
+         let piece = |offset: u32| {
+diff --git a/crates/ui/src/pages/activity/page.rs b/crates/ui/src/pages/activity/page.rs
+index d08ed7a..29b66c3 100644
+--- a/crates/ui/src/pages/activity/page.rs
++++ b/crates/ui/src/pages/activity/page.rs
+@@ -1,6 +1,7 @@
+ use std::cell::{Cell, RefCell};
+ use std::collections::HashSet;
+ use std::rc::Rc;
++use std::time::Duration;
+ 
+ use app_contracts::features::activity::{
+     ActivityRow, ActivityState, ActivityView, ClearArea, Filter, Group, Hide, Hover, NewGroup, NewOnly, Only,
+@@ -48,6 +49,7 @@ struct Plot;
+ impl Plot {
+     const Height: f64 = 220.0;
+     const CardGap: f64 = 12.0;
++    const FrameBudget: Duration = Duration::from_millis(4);
+ }
+ 
+ #[derive(Clone)]
+@@ -273,6 +275,7 @@ impl ActivityPage {
+     fn chart(&self, view: &ActivityView, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+         let scatter = view.scatter.clone();
+         let chart = self.chart.clone();
++        chart.set_frame_budget(Some(Plot::FrameBudget));
+         let kept = self.plotted.clone();
+         let l10n = l10n.clone();
+         let dispatch = dispatch.clone();
