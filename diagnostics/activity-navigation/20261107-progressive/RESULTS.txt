@@ -31,5 +31,57 @@ No flattening, point copying, or restarting from the beginning after yield.
 Tests cover cross-piece resumption, empty pieces, inclusive/reversed ranges,
 series styles and keeping an old snapshot alive after provider replacement.
 
-Current status: widget-owned progressive prototype is in development.
-No progressive improvement or bounded native render latency established yet.
+Same-binary eager vs progressive (frozen widget prototype)
+Three alternating pairs, same source/binary/scene and 4-second observation.
+Only UNIPROC_ACTIVITY_FRAME_MS changes: unset = eager, 4 = progressive.
+Two seconds of drain follow the measured phase, with updates stopped.
+
+Medians                  eager       progressive
+First WinUI Rendered     100.867 ms    87.503 ms
+Max gap after first turn 320.711 ms    47.915 ms
+p95 UI callback gap      212.612 ms    23.752 ms
+Processed updates         13          15
+
+Progressive maximum per-chunk wall time across all three runs: 7.154 ms.
+The 4 ms budget is soft; per-64-point checks and scheduling can overshoot it.
+Across these runs offscreen-finish tail was <=1.828 ms, final-copy command
+submission <=0.0061 ms, surface-paint <=1.042 ms. These maxima exclude GPU
+execution; native SIS BeginDraw is not separately attributed in this snapshot.
+Device creation still costs 27-35 ms and initial scene work remains.
+
+Every run completed 12-13 snapshots during the active phase, cancelled zero
+jobs, then drained to front_revision == requested_revision with 15 completed
+snapshots / 1.5M yielded points total. New data did not repeatedly cancel work.
+A complete snapshot still takes roughly 0.3 seconds wall time across frames.
+This demonstrates smaller uninterrupted UI stalls, not a reduction in total
+CPU work or a guarantee of 60 FPS. The remaining 47.9 ms median worst steady
+gap and initial ~88 ms core Rendered time are not fixed by point chunking.
+There was no user input/focus automation; hover was not manually exercised.
+
+Implementation lives in guinea-widgets, not an Uniproc custom renderer.
+Uniproc provides an owned cursor and selects an optional budget. The widget
+freezes the displayed transform and data, builds an owned GPU bitmap across
+Rendering callbacks, keeps the last complete front and retains only latest
+pending data. Full code provenance is in prototype-manifest.json.
+The owner's 57 library tests include raster comparison at 100/150/200% DPI,
+viewport cancellation and sustained updates. Consumer native measurements
+here use the currently configured desktop scale only.
+
+CSV and log evidence is stored as *-same-binary-*; summary.json contains all
+numeric values and medians. Ordinary dependencies were restored after each
+diagnostic build; no local dependency override is committed.
+
+Reproduce the sustained-update fixture:
+UNIPROC_ACTIVITY_NATIVE_DOTS=100000
+UNIPROC_ACTIVITY_NATIVE_DEFER=1
+UNIPROC_ACTIVITY_NATIVE_UPDATE_MS=250
+UNIPROC_ACTIVITY_NATIVE_OBSERVE_MS=4000
+UNIPROC_ACTIVITY_NATIVE_DRAIN_MS=2000
+UNIPROC_ACTIVITY_NATIVE_REPORT=<new CSV path>
+
+With UPDATE_MS set, only the 200-row case runs. The refresh timer stops
+at the end of observation; DRAIN_MS allows outstanding work to finish
+before the fixture closes itself. Without UPDATE_MS the original mount
+cases (0/20/200 rows, four visits) remain unchanged.
+The diagnostic no-activate Reactor override is required to keep user focus.
+Stop builds and other probes before collecting comparable native runs.

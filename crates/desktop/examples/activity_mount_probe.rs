@@ -139,7 +139,7 @@ impl Component for Probe {
             visits: if refresh_every.is_some() { vec![200] } else { [0, 20, 200].into_iter().flat_map(|count| [count; 4]).collect() },
             pending: Instant::now(), first_turn: 0.0, first_frame: None,
             deferred: std::env::var_os("UNIPROC_ACTIVITY_NATIVE_DEFER").is_some(), build: 0.0, last: Instant::now(), settling: None, gaps: Vec::new(),
-            report: "rows,visit,rust_view_ms,ui_turn_ms,first_rendered_ms,max_gap_ms,p95_gap_ms,samples,updates\n".into(),
+            report: "rows,visit,rust_view_ms,ui_turn_ms,first_rendered_ms,max_gap_ms,p95_gap_ms,samples,updates,steady_max_ms\n".into(),
         }
     }
 
@@ -208,6 +208,8 @@ impl Component for Probe {
                     self.timer = Some(cx.set_timeout(Duration::from_millis(10), Message::Measured));
                     return;
                 }
+                self.refresh_timer = None;
+                let steady_max = self.gaps.iter().skip(1).copied().fold(0.0_f64, f64::max);
                 self.gaps.sort_by(f64::total_cmp);
                 let max = self.gaps.last().unwrap();
                 let p95 = self.gaps[self.gaps.len() * 95 / 100];
@@ -216,7 +218,7 @@ impl Component for Probe {
                     .map(|value| format!("{value:.3}"))
                     .unwrap_or_default();
                 self.report.push_str(&format!(
-                    "{},{},{:.3},{:.3},{first_frame},{max:.3},{p95:.3},{},{}\n",
+                    "{},{},{:.3},{:.3},{first_frame},{max:.3},{p95:.3},{},{},{steady_max:.3}\n",
                     self.visits[self.index],
                     self.index % 4,
                     self.build,
@@ -231,7 +233,9 @@ impl Component for Probe {
                     self.first_turn
                 );
                 self.index += 1;
-                self.timer = Some(cx.set_timeout(Duration::from_millis(300), Message::Clear));
+                let drain = Duration::from_millis(std::env::var("UNIPROC_ACTIVITY_NATIVE_DRAIN_MS").ok()
+                    .map(|value| value.parse::<u64>().unwrap()).unwrap_or(300));
+                self.timer = Some(cx.set_timeout(drain, Message::Clear));
             }
             Message::Clear => {
                 self.refresh_timer = None;
