@@ -23,6 +23,7 @@ pub enum MenuTarget {
     Window { window: ProcessWindow },
     Service { name: Arc<str> },
     Absent { image: ProcessRow },
+    Many,
     Columns,
 }
 
@@ -37,7 +38,7 @@ impl MenuTarget {
                     display_name: row.display_name.to_string(),
                 },
             )),
-            Self::Window { .. } | Self::Service { .. } | Self::Columns => None,
+            Self::Window { .. } | Self::Service { .. } | Self::Many | Self::Columns => None,
         }
     }
 
@@ -168,8 +169,14 @@ fn group_lines(leader: &ProcessRow, members: &[ProcessRow], pinned: bool, l10n: 
             MenuCommand::Group(GroupCommand::Resume),
         ));
     }
+    lines.push(Line::entry(
+        ProcessesMark::MenuPriority,
+        icon!(top_speed).size(size::Icon).build_element(),
+        l10n.processes_menu_priority(),
+        MenuCommand::ShowPriority,
+    ).enabled_if(!acting.is_empty()));
     lines.push(Line::Separator);
-    lines.extend(file_lines(leader, l10n));
+    lines.extend(file_lines(members.iter().find(|row| !row.exe_path.is_empty()).unwrap_or(leader), l10n));
     lines
 }
 
@@ -353,6 +360,11 @@ pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupCont
             Callback::new(move |kind| on_command.call(MenuCommand::Service(kind))), on_dismiss);
     }
     let lines = match &menu.target {
+        MenuTarget::Many | MenuTarget::Group { .. } if menu.priority => {
+            let current = members.first().and_then(|row| row.details.priority).filter(|priority| members.iter().all(|row| row.details.priority == Some(*priority)));
+            priority_lines(current, l10n)
+        }
+        MenuTarget::Many => members.first().map(|row| group_lines(row, members, pinned, l10n)).unwrap_or_default(),
         MenuTarget::Process(row) if menu.priority => priority_lines(row.details.priority, l10n),
         MenuTarget::Process(row) => process_lines(row, pinned, l10n),
         MenuTarget::Group { leader } => group_lines(leader, members, pinned, l10n),

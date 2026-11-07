@@ -20,13 +20,57 @@ fn select(In(this, Select(pid), _): In<ProcessesActor, Select>) {
 }
 
 #[handler]
-fn select_linux(In(this, SelectLinux(key), _): In<ProcessesActor, SelectLinux>) {
-    if this.selected.take().is_some() {
-        this.push.send(ProcessesMsg::SetSelected(None));
+fn select_many(
+    In(
+        this,
+        SelectMany {
+            pids,
+            primary,
+            linux_pids,
+            primary_linux,
+        },
+        _,
+    ): In<ProcessesActor, SelectMany>,
+) {
+    let mut seen = std::collections::HashSet::new();
+    let pids = pids.into_iter().filter(|pid| seen.insert(*pid)).collect();
+    seen.clear();
+    let linux_pids = linux_pids
+        .into_iter()
+        .filter(|pid| seen.insert(*pid))
+        .collect();
+    this.set_selection(pids, primary, linux_pids, primary_linux);
+}
+
+#[handler]
+fn run_processes_command(
+    In(this, RunProcessesCommand { pids, command }, cx): In<ProcessesActor, RunProcessesCommand>,
+) {
+    let pids: std::collections::HashSet<_> = pids.into_iter().collect();
+    for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
+        if let Some(action) = process_action(command, row.pid) {
+            if row.takes_actions() {
+                cx.task()
+                    .spawn(act(action, row.display_name.clone(), cx.async_ctx()));
+            }
+        } else if let Some(request) = image_request(command, &row.exe_path, &row.name) {
+            (this.shell)(request);
+        }
     }
-    this.selected_linux = Some(key);
-    this.push
-        .send(ProcessesMsg::SetSelectedLinux(this.selected_linux));
+}
+
+fn process_action(command: ProcessCommand, pid: u32) -> Option<WindowsAction> {
+    match command {
+        ProcessCommand::Suspend => Some(WindowsAction::Suspend { pid }),
+        ProcessCommand::Resume => Some(WindowsAction::Resume { pid }),
+        ProcessCommand::Priority(priority) => Some(WindowsAction::SetPriority { pid, priority }),
+        _ => None,
+    }
+}
+
+#[handler]
+fn select_linux(In(this, SelectLinux(key), _): In<ProcessesActor, SelectLinux>) {
+    this.set_selection(Vec::new(), None, vec![key], Some(key));
 }
 
 #[handler]
@@ -36,27 +80,25 @@ fn deselect(In(this, _msg, _): In<ProcessesActor, Deselect>) {
 
 #[handler]
 fn terminate(In(this, _msg, cx): In<ProcessesActor, Terminate>) {
-    let Some(row) = this.selected_row() else {
-        return;
-    };
-    if !row.takes_actions() {
-        tracing::debug!(
-            pid = row.pid,
-            "a kernel process or the monitor itself is not ended"
-        );
-        return;
+    let selected: std::collections::HashSet<_> = this.selected_pids.iter().copied().collect();
+    for row in this
+        .rows
+        .iter()
+        .filter(|row| selected.contains(&row.pid) && row.takes_actions())
+    {
+        cx.task().spawn(act(
+            WindowsAction::Kill { pid: row.pid },
+            row.display_name.clone(),
+            cx.async_ctx(),
+        ));
     }
-    cx.task().spawn(act(
-        WindowsAction::Kill { pid: row.pid },
-        row.display_name.clone(),
-        cx.async_ctx(),
-    ));
 }
 
 #[handler]
 fn run_group_command(
     In(this, RunGroupCommand { pids, command }, cx): In<ProcessesActor, RunGroupCommand>,
 ) {
+    let pids: std::collections::HashSet<_> = pids.into_iter().collect();
     for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
         let pid = row.pid;
         if !row.takes_actions() {
@@ -86,33 +128,16 @@ fn run_new_task(In(this, _msg, _): In<ProcessesActor, RunNewTask>) {
 fn run_process_command(
     In(this, RunProcessCommand(command), cx): In<ProcessesActor, RunProcessCommand>,
 ) {
-    let Some(row) = this.selected_row() else {
-        return;
-    };
-    let pid = row.pid;
-    let action = match command {
-        ProcessCommand::Suspend => Some(WindowsAction::Suspend { pid }),
-        ProcessCommand::Resume => Some(WindowsAction::Resume { pid }),
-        ProcessCommand::Priority(priority) => Some(WindowsAction::SetPriority { pid, priority }),
-        ProcessCommand::OpenFileLocation
-        | ProcessCommand::Properties
-        | ProcessCommand::SearchOnline => None,
-    };
-    if let Some(action) = action {
-        if row.takes_actions() {
-            cx.task()
-                .spawn(act(action, row.display_name.clone(), cx.async_ctx()));
-        } else {
-            tracing::debug!(
-                pid,
-                ?command,
-                "a kernel process or the monitor itself is left alone"
-            );
+    let selected: std::collections::HashSet<_> = this.selected_pids.iter().copied().collect();
+    for row in this.rows.iter().filter(|row| selected.contains(&row.pid)) {
+        if let Some(action) = process_action(command, row.pid) {
+            if row.takes_actions() {
+                cx.task()
+                    .spawn(act(action, row.display_name.clone(), cx.async_ctx()));
+            }
+        } else if let Some(request) = image_request(command, &row.exe_path, &row.name) {
+            (this.shell)(request);
         }
-        return;
-    }
-    if let Some(request) = image_request(command, &row.exe_path, &row.name) {
-        (this.shell)(request);
     }
 }
 

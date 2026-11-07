@@ -1,5 +1,5 @@
-use crate::machine::MachineSummary;
 use crate::features::agents::{ActionFailure, AgentConnectionState, ProcessPriority};
+use crate::machine::MachineSummary;
 use serde::Deserialize;
 use std::rc::Rc;
 
@@ -13,8 +13,12 @@ pub enum ProcessesMsg {
         agent_state: AgentConnectionState,
     },
     SetWsl(Rc<[WslEnvironment]>),
-    SetSelected(Option<u32>),
-    SetSelectedLinux(Option<u32>),
+    SetSelection {
+        pids: Vec<u32>,
+        primary: Option<u32>,
+        linux_pids: Vec<u32>,
+        primary_linux: Option<u32>,
+    },
     SetSort {
         column: ProcessColumn,
         descending: bool,
@@ -33,6 +37,22 @@ pub struct Sort(pub ProcessColumn);
 #[derive(Clone, Debug, Deserialize, guinea::Remote)]
 #[remote(action)]
 pub struct Select(pub u32);
+
+#[derive(Clone, Debug, Deserialize, guinea::Remote)]
+#[remote(action)]
+pub struct SelectMany {
+    pub pids: Vec<u32>,
+    pub primary: Option<u32>,
+    pub linux_pids: Vec<u32>,
+    pub primary_linux: Option<u32>,
+}
+
+#[derive(Clone, Debug, Deserialize, guinea::Remote)]
+#[remote(action)]
+pub struct RunProcessesCommand {
+    pub pids: Vec<u32>,
+    pub command: ProcessCommand,
+}
 
 #[derive(Clone, Debug, Deserialize, guinea::Remote)]
 #[remote(action)]

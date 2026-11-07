@@ -1,5 +1,5 @@
 use std::cell::{Cell, RefCell};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
@@ -9,7 +9,7 @@ use app_contracts::features::agents::AgentConnectionState;
 use app_contracts::features::processes::{
     ColumnConfig, Deselect, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessesState, RunNewTask,
     RunProcessCommand,
-    RunImageCommand, RunWindowCommand, Select, SelectLinux, Sort, Terminate, GroupCommand, RunGroupCommand,
+    RunImageCommand, RunWindowCommand, SelectMany, RunProcessesCommand, Sort, Terminate, GroupCommand, RunGroupCommand,
 };
 use app_contracts::features::settings::Units;
 use app_contracts::features::services::{self, ServicesState};
@@ -22,11 +22,12 @@ use windows_reactor::{
     View,
 };
 
+use super::components::selection::SelectionSet;
 use super::components::column_layout::ColumnLayout;
 use super::components::columns::{build_columns, ColumnInputs, GroupByType, NameCellActions};
 use super::components::context_menu::{context_menu, MenuCommand, MenuInputs, MenuTarget, OpenMenu};
 use super::components::grouping::{
-    environment_key, flatten_for_display, group_members, highlight, keep_group_place, keep_member_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
+    environment_key, flatten_for_display, group_members, group_member_ids, resolve_selections, keep_many_places, highlight, highlight_many, keep_group_place, keep_member_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
     Held, Order, SectionId, SectionOrder, Selection, ViewState, WslRow,
 };
 use super::components::overlay::disconnected_overlay;
@@ -61,6 +62,10 @@ pub enum ProcessesMsg {
     TogglePin(Arc<str>, PinnedProcess),
     ToggleGroupByType,
     SelectGroup(Option<u32>),
+    Selection(SelectionSet),
+    ClearSelection,
+    Pointer(PointerEventInfo),
+    Pins(Vec<(Arc<str>, PinnedProcess)>, bool),
     MenuAnchor { x: f64, y: f64 },
     MenuFor(Option<MenuTarget>),
     MenuPriority,
@@ -83,7 +88,7 @@ impl Press {
             (None, Some(WslRow::Environment { pid_ns, .. })) => Self::Expand(environment_key(*pid_ns)),
             (None, Some(WslRow::Process { global_pid })) => Self::Select(Selection::Linux(*global_pid)),
             (None, None) if d.absent => Self::Nothing,
-            (None, None) if d.has_children => Self::Select(Selection::Group(d.row.pid)),
+            (None, None) if d.has_children && d.depth == 1 => Self::Select(Selection::Group(d.row.pid)),
             (None, None) => Self::Select(Selection::Process(d.row.pid)),
         }
     }
@@ -108,13 +113,16 @@ fn menu_target(d: &DisplayRow) -> Option<MenuTarget> {
     }
 }
 
-fn selected_span(rows: &[DisplayRow]) -> Option<Range<usize>> {
-    let start = rows.iter().position(|d| d.highlight.is_some())?;
-    let len = rows[start..]
-        .iter()
-        .take_while(|d| d.highlight.is_some())
-        .count();
-    Some(start..start + len)
+fn selected_spans(rows: &[DisplayRow]) -> Vec<Range<usize>> {
+    let mut spans = Vec::new();
+    let mut at = 0;
+    while at < rows.len() {
+        if rows[at].highlight.is_none() { at += 1; continue; }
+        let start = at;
+        while at < rows.len() && rows[at].highlight.is_some() { at += 1; }
+        spans.push(start..at);
+    }
+    spans
 }
 
 pub struct ProcessesPage {
@@ -130,7 +138,14 @@ pub struct ProcessesPage {
     kept_place: Cell<Option<(u32, usize)>>,
     kept_member: Cell<Option<(u32, usize)>>,
     selected_group: Option<u32>,
+    selection: SelectionSet,
+    pointer: Rc<Cell<PointerEventInfo>>,
+    places: RefCell<HashMap<u32, (usize, usize)>>,
+    held_many: RefCell<HashMap<Selection, Held>>,
+    selected_rows: RefCell<Vec<ProcessRow>>,
     selected_group_size: Cell<Option<usize>>,
+    selected_multiple: Cell<bool>,
+    selected_count: Cell<usize>,
     held: RefCell<Held>,
     icons: Rc<context::IconCache>,
     menu_anchor: Option<(f64, f64)>,
@@ -221,7 +236,14 @@ impl ProcessesPage {
             kept_place: Cell::new(None),
             kept_member: Cell::new(None),
             selected_group: None,
+            selection: SelectionSet::default(),
+            pointer: Rc::new(Cell::new(PointerEventInfo::default())),
+            places: RefCell::new(HashMap::new()),
+            held_many: RefCell::new(HashMap::new()),
+            selected_rows: RefCell::new(Vec::new()),
             selected_group_size: Cell::new(None),
+            selected_multiple: Cell::new(false),
+            selected_count: Cell::new(0),
             held: RefCell::new(Held::default()),
             icons: Rc::new(context::IconCache::new()),
             menu_anchor: None,
@@ -301,6 +323,25 @@ impl ProcessesPage {
                     setting.set(self.by_type);
                 }
             }
+            ProcessesMsg::Selection(selection) => self.selection = selection,
+            ProcessesMsg::Pointer(pointer) => {
+                self.pointer.set(pointer);
+                self.update(if pointer.is_right_button_pressed {
+                    ProcessesMsg::MenuAnchor { x: pointer.x, y: pointer.y }
+                } else { ProcessesMsg::MenuDismiss });
+            }
+            ProcessesMsg::ClearSelection => {
+                self.selection = SelectionSet::default();
+                self.selected_group = None;
+            }
+            ProcessesMsg::Pins(pins, enabled) => {
+                if let Some(map) = &self.pins {
+                    for (name, pin) in pins {
+                        let result = if enabled { map.insert(name.to_string(), &pin) } else { map.remove(&name.to_string()).map(|_| ()) };
+                        if let Err(err) = result { tracing::warn!(?err, %name, "could not update the process pin"); }
+                    }
+                }
+            }
             ProcessesMsg::SelectGroup(pid) => self.selected_group = pid,
             ProcessesMsg::MenuAnchor { x, y } => {
                 self.menu_anchor = Some((x, y));
@@ -340,6 +381,7 @@ impl ProcessesPage {
         service_dispatch: &Dispatch,
     ) -> View {
         self.selected_group_size.set(None);
+        self.selected_multiple.set(false);
         let body = match &state.rows {
             Load::Ready(rows) => {
                 self.table(state, rows, dispatch, l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch)
@@ -351,7 +393,9 @@ impl ProcessesPage {
         let live = state
             .selected
             .and_then(|pid| state.rows().iter().find(|r| r.pid == pid));
-        let selected_label = match (live, self.selected_group_size.get()) {
+        let selected_label = if self.selected_multiple.get() {
+            l10n.processes_selected_many(self.selected_count.get() as i64)
+        } else { match (live, self.selected_group_size.get()) {
             (Some(row), Some(count)) => l10n.processes_selected_group(row.name.to_string(), count as i64),
             (Some(row), None) => l10n.processes_selected(row.name.to_string(), row.pid as i64),
             (None, _) => state
@@ -376,9 +420,11 @@ impl ProcessesPage {
                     ))
                 })
                 .unwrap_or_default(),
+        }
         };
-
-        let tree: Option<Vec<u32>> = self.selected_group_size.get().map(|_| {
+        let tree: Option<Vec<u32>> = if self.selected_multiple.get() {
+            Some(self.selected_rows.borrow().iter().filter(|row| row.takes_actions() && state.rows().iter().any(|live| live.pid == row.pid)).map(|row| row.pid).collect())
+        } else { self.selected_group_size.get().map(|_| {
             self.held
                 .borrow()
                 .rows()
@@ -386,8 +432,10 @@ impl ProcessesPage {
                 .filter(|row| row.takes_actions() && state.rows().iter().any(|live| live.pid == row.pid))
                 .map(|row| row.pid)
                 .collect()
-        });
+        })
+        };
         let (end_label, end_enabled) = match &tree {
+            Some(pids) if self.selected_multiple.get() => (l10n.processes_end_selected_tasks(), !pids.is_empty()),
             Some(pids) => (l10n.processes_end_tree_tasks(), !pids.is_empty()),
             None => (l10n.processes_end_task(), live.is_some_and(ProcessRow::takes_actions)),
         };
@@ -509,10 +557,20 @@ impl ProcessesPage {
                 }
             })
             .or(state.selected_linux.map(Selection::Linux));
-        let exited_rows = self.held.borrow().exited(selection, rows);
+        let active = if (state.selected.is_some() || state.selected_linux.is_some()) && self.selection.pids() == state.selected_pids && self.selection.linux_pids() == state.selected_linux_pids {
+            self.selection.clone()
+        } else {
+            selection.map(|key| SelectionSet::single(key, state.selected_pids.clone())).unwrap_or_default()
+        };
+        let keys: HashSet<_> = active.entries.iter().map(|(key, _)| *key).collect();
+        let mut exited_rows = self.held.borrow().exited(selection, rows);
+        let mut seen: HashSet<_> = exited_rows.iter().map(|row| row.pid).collect();
+        for (key, held) in self.held_many.borrow().iter().filter(|(key, _)| keys.contains(key)) {
+            exited_rows.extend(held.exited(Some(*key), rows).into_iter().filter(|row| seen.insert(row.pid)));
+        }
         let kept = self.held.borrow().section(selection);
         let exited: HashSet<u32> = exited_rows.iter().map(|row| row.pid).collect();
-        let (display_rows, members) = {
+        let (display_rows, members, choices, active) = {
             let mut groups = self.groups.borrow_mut();
             let sections = groups.get(
                 rows,
@@ -527,10 +585,16 @@ impl ProcessesPage {
                     section_order: &self.section_order,
                 },
             );
-            self.kept_place
-                .set(keep_group_place(sections, state.selected, self.kept_place.get()));
-            self.kept_member.set(keep_member_place(sections,
-                state.selected.filter(|pid| self.selected_group != Some(*pid)), self.kept_member.get()));
+            if active.entries.len() > 1 {
+                keep_many_places(sections, &active.pids(), &mut self.places.borrow_mut());
+            } else { self.places.borrow_mut().clear(); }
+            if active.entries.len() <= 1 {
+                self.kept_place.set(keep_group_place(sections, state.selected, self.kept_place.get()));
+            }
+            if active.entries.len() <= 1 {
+                self.kept_member.set(keep_member_place(sections,
+                    state.selected.filter(|pid| self.selected_group != Some(*pid)), self.kept_member.get()));
+            }
             self.held.borrow_mut().hold(sections, selection);
             let mut display_rows = flatten_for_display(
                 sections,
@@ -541,17 +605,48 @@ impl ProcessesPage {
                     exited: &exited,
                 },
             );
-            highlight(&mut display_rows, selection);
+            let mut active = active;
+            let mut held_many = self.held_many.borrow_mut();
+            held_many.retain(|key, _| keys.contains(key));
+            let mut resolved = resolve_selections(sections, &keys);
+            let mut selected = Vec::new();
+            let mut seen = HashSet::new();
+            for (key, pids) in &mut active.entries {
+                let (section, members) = resolved.remove(key).map(|(section, rows)| (Some(section), rows)).unwrap_or_default();
+                *pids = members.iter().map(|row| row.pid).collect();
+                selected.extend(members.iter().filter(|row| seen.insert(row.pid)).cloned());
+                held_many.entry(*key).or_default().hold_rows(*key, section, members);
+            }
+            if keys.len() == 1 { highlight(&mut display_rows, keys.iter().next().copied()); }
+            else { highlight_many(&mut display_rows, &keys); }
+            self.selected_multiple.set(active.entries.len() > 1);
+            self.selected_count.set(selected.len() + active.linux_pids().len());
+            *self.selected_rows.borrow_mut() = selected;
+            let spans = selected_spans(&display_rows);
+            for span in spans {
+                let end = span.end;
+                for at in span.clone() { display_rows[at].highlight = Some(crate::widgets::table_cell::Highlight { top: at == span.start, bottom: at + 1 == end }); }
+            }
+            let group_ids = group_member_ids(sections);
+            let choices = display_rows.iter().filter_map(|row| match Press::of(row) {
+                Press::Select(key) => Some((key, match key {
+                    Selection::Process(pid) => vec![pid],
+                    Selection::Group(pid) => group_ids.get(&pid).map(|pids| pids.to_vec()).unwrap_or_else(|| vec![pid]),
+                    Selection::Linux(_) => Vec::new(),
+                })),
+                _ => None,
+            }).collect::<Vec<_>>();
             let placement = self.grab.and_then(|grab| section_drag::placement(&display_rows, &grab));
             self.placement.set(placement);
             if let Some(grab) = &self.grab {
                 section_drag::mark(&mut display_rows, grab, placement);
             }
             let members = match self.menu.as_ref().map(|menu| &menu.target) {
+                Some(MenuTarget::Many) => self.selected_rows.borrow().clone(),
                 Some(MenuTarget::Group { leader }) => group_members(sections, leader.pid),
                 _ => Vec::new(),
             };
-            (display_rows, members)
+            (display_rows, members, choices, active)
         };
         if let Some(Selection::Group(pid)) = selection {
             self.selected_group_size.set(
@@ -585,16 +680,20 @@ impl ProcessesPage {
             }),
         };
 
-        let span = selected_span(&display_rows);
+        let spans = selected_spans(&display_rows);
         let presses: Vec<Press> = display_rows.iter().map(Press::of).collect();
         let targets: Vec<Option<MenuTarget>> = display_rows.iter().map(menu_target).collect();
         let select = dispatch.clone();
         let press_forward = forward.clone();
+        let pointer = self.pointer.clone();
+        let right_menu = self.menu_anchor.is_some();
         let on_press = Callback::new(move |at: Option<usize>| {
             if at.is_none() {
+                press_forward.call(ProcessesMsg::ClearSelection);
                 press_forward.call(ProcessesMsg::SelectGroup(None));
                 select.emit(Deselect);
             }
+            let mut many = false;
             match at.and_then(|at| presses.get(at)) {
                 Some(Press::Toggle(category)) => {
                     press_forward.call(ProcessesMsg::ToggleSection(*category));
@@ -603,33 +702,25 @@ impl ProcessesPage {
                     press_forward.call(ProcessesMsg::ToggleGroup(key.clone()));
                 }
                 Some(Press::Select(selection)) => {
-                    let group = match *selection {
-                        Selection::Group(pid) => Some(pid),
-                        Selection::Process(_) | Selection::Linux(_) => None,
-                    };
+                    let event = pointer.take();
+                    let next = active.pick(*selection, &choices, event.modifiers, event.is_right_button_pressed || right_menu);
+                    let primary = next.primary().and_then(|key| match key { Selection::Group(pid) | Selection::Process(pid) => Some(pid), Selection::Linux(_) => None });
+                    let group = match next.primary() { Some(Selection::Group(pid)) => Some(pid), _ => None };
+                    many = next.entries.len() > 1;
                     press_forward.call(ProcessesMsg::SelectGroup(group));
-                    match *selection {
-                        Selection::Group(pid) | Selection::Process(pid) => select.emit(Select(pid)),
-                        Selection::Linux(global_pid) => select.emit(SelectLinux(global_pid)),
-                    }
+                    let primary_linux = match next.primary() { Some(Selection::Linux(pid)) => Some(pid), _ => None };
+                    select.emit(SelectMany { pids: next.pids(), primary, linux_pids: next.linux_pids(), primary_linux });
+                    press_forward.call(ProcessesMsg::Selection(next));
                 }
                 Some(Press::Nothing) | None => {}
             }
-            let target = at.and_then(|at| targets.get(at)).cloned().flatten();
+            let target = at.and_then(|at| targets.get(at)).cloned().flatten().map(|target| if many { MenuTarget::Many } else { target });
             press_forward.call(ProcessesMsg::MenuFor(target));
         });
 
         let pointer_forward = forward.clone();
         let on_pointer_pressed = Callback::new(move |pointer: PointerEventInfo| {
-            let message = if pointer.is_right_button_pressed {
-                ProcessesMsg::MenuAnchor {
-                    x: pointer.x,
-                    y: pointer.y,
-                }
-            } else {
-                ProcessesMsg::MenuDismiss
-            };
-            pointer_forward.call(message);
+            pointer_forward.call(ProcessesMsg::Pointer(pointer));
         });
 
         let menu = self.menu.as_ref().map(|menu| {
@@ -639,7 +730,16 @@ impl ProcessesPage {
             let command_forward = forward.clone();
             let dismiss_forward = forward.clone();
             let pin = menu.target.pin();
-            let pinned = pin.as_ref().is_some_and(|(name, _)| pins.contains_key(name));
+            let batch = matches!(menu.target, MenuTarget::Many | MenuTarget::Group { .. });
+            let mut batch_pins = Vec::new();
+            let mut names = HashSet::new();
+            for row in &members {
+                if names.insert(row.name.clone()) {
+                    if let Some(pin) = MenuTarget::Process(row.clone()).pin() { batch_pins.push(pin); }
+                }
+            }
+            let pinned = if batch { !batch_pins.is_empty() && batch_pins.iter().all(|(name, _)| pins.contains_key(name)) }
+                else { pin.as_ref().is_some_and(|(name, _)| pins.contains_key(name)) };
             let image = menu
                 .target
                 .image()
@@ -655,7 +755,8 @@ impl ProcessesPage {
                 on_command: Callback::new(move |command: MenuCommand| {
                     match command {
                         MenuCommand::TogglePin => {
-                            if let Some((name, pin)) = pin.clone() {
+                            if batch { command_forward.call(ProcessesMsg::Pins(batch_pins.clone(), !pinned)); }
+                            else if let Some((name, pin)) = pin.clone() {
                                 command_forward.call(ProcessesMsg::TogglePin(name, pin));
                             }
                         }
@@ -668,6 +769,7 @@ impl ProcessesPage {
                             command_forward.call(ProcessesMsg::MenuPriority);
                             return;
                         }
+                        MenuCommand::Process(command) if batch => command_dispatch.emit(RunProcessesCommand { pids: group.clone(), command }),
                         MenuCommand::Process(command) => match image.clone() {
                             Some((exe_path, name)) => command_dispatch.emit(RunImageCommand { command, exe_path, name }),
                             None => command_dispatch.emit(RunProcessCommand(command)),
@@ -728,11 +830,8 @@ impl ProcessesPage {
         let table = table(display_rows, columns)
             .look(Look::standard(palette))
             .corner_radius(radius::Card)
-            .selection(span.as_ref().map(|span| span.start), on_press);
-        let table = match span {
-            Some(span) => table.selected_span(span),
-            None => table,
-        };
+            .selection(spans.first().map(|span| span.start), on_press)
+            .selected_spans(spans);
 
         let table = table
             .widths(self.layout.widths())

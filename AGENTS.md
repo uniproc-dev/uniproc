@@ -53,7 +53,14 @@ Its table reads ServicesState only while a service menu is open; ProcessesFeedba
 owns failure feedback and its state subscriptions separately. Unrelated service reports
 must not rebuild the process table. The grouping cache refreshes existing Windows groups
 when input PID order, names, categories and console ownership are unchanged; topology or
-layout changes rebuild them. CPU sorting caches comparison keys and retains hysteresis.
+layout changes rebuild them. CPU sorting caches comparison keys and retains hysteresis. Processes supports Ctrl toggling,
+Shift ranges in visible row order and Ctrl+Shift additive ranges. Right-clicking an
+already selected row keeps the set. Selected PIDs (Windows and WSL separately) are
+published atomically by ProcessesActor. Groups resolve to their current members;
+Windows bulk actions deduplicate PIDs, skip protected or exited processes and apply
+file actions to every eligible process, including repeated executable paths.
+Bulk pinning pins all images unless all are already pinned, in which case it unpins
+all. WSL retains its existing lack of process actions.
 Both pages use `widgets::service_menu` and the Services actor for Start, Stop and Restart;
 process termination is never substituted for an action on a hosted service.
 

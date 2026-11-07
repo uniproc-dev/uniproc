@@ -1072,14 +1072,14 @@ pub(crate) enum WslRow {
     Process { global_pid: u32 },
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub(crate) enum Selection {
     Process(u32),
     Group(u32),
     Linux(u32),
 }
 
-fn selected_rows(sections: &[Section], selection: Option<Selection>) -> Vec<ProcessRow> {
+pub(crate) fn selected_rows(sections: &[Section], selection: Option<Selection>) -> Vec<ProcessRow> {
     let Some(selection) = selection else {
         return Vec::new();
     };
@@ -1108,6 +1108,49 @@ fn selected_rows(sections: &[Section], selection: Option<Selection>) -> Vec<Proc
 
 pub(crate) fn group_members(sections: &[Section], pid: u32) -> Vec<ProcessRow> {
     selected_rows(sections, Some(Selection::Group(pid)))
+}
+
+pub(crate) fn resolve_selections(
+    sections: &[Section],
+    keys: &HashSet<Selection>,
+) -> HashMap<Selection, (SectionId, Vec<ProcessRow>)> {
+    let mut found = HashMap::new();
+    for section in sections {
+        for group in &section.groups {
+            for row in &group.members {
+                if keys.contains(&Selection::Process(row.pid)) {
+                    found.insert(Selection::Process(row.pid), (section.id, vec![row.clone()]));
+                }
+                if keys.contains(&Selection::Group(row.pid)) {
+                    found.insert(
+                        Selection::Group(row.pid),
+                        (section.id, group.members.clone()),
+                    );
+                }
+            }
+        }
+        for row in section.consoles.values().flatten() {
+            if keys.contains(&Selection::Process(row.pid)) {
+                found.insert(Selection::Process(row.pid), (section.id, vec![row.clone()]));
+            }
+        }
+    }
+    found
+}
+
+pub(crate) fn group_member_ids(sections: &[Section]) -> HashMap<u32, Rc<[u32]>> {
+    let mut groups = HashMap::new();
+    for group in sections
+        .iter()
+        .flat_map(|section| &section.groups)
+        .filter(|group| group.members.len() > 1)
+    {
+        let pids: Rc<[u32]> = group.members.iter().map(|row| row.pid).collect();
+        for row in &group.members {
+            groups.insert(row.pid, pids.clone());
+        }
+    }
+    groups
 }
 
 #[derive(Default)]
@@ -1156,6 +1199,12 @@ impl Held {
         }
         self.selection = selection;
         self.rows = selected_rows(sections, selection);
+    }
+
+    pub(crate) fn hold_rows(&mut self, selection: Selection, section: Option<SectionId>, rows: Vec<ProcessRow>) {
+        if self.selection != Some(selection) { self.section = section; }
+        self.selection = Some(selection);
+        self.rows = rows;
     }
 
     pub(crate) fn row(&self, pid: u32) -> Option<&ProcessRow> {
@@ -1244,6 +1293,44 @@ pub(crate) fn highlight(rows: &mut [DisplayRow], selection: Option<Selection>) {
             paint_block(span);
         }
         at += members + 1;
+    }
+}
+
+pub(crate) fn highlight_many(rows: &mut [DisplayRow], keys: &HashSet<Selection>) {
+    let mut at = 0;
+    while at < rows.len() {
+        let row = &rows[at];
+        let group = row.section.is_none()
+            && !row.absent
+            && row.wsl.is_none()
+            && keys.contains(&Selection::Group(row.row.pid));
+        let process = row.wsl.is_none()
+            && row.stands_for_one_process()
+            && keys.contains(&Selection::Process(row.row.pid));
+        let linux = match row.wsl {
+            Some(WslRow::Process { global_pid }) => keys.contains(&Selection::Linux(global_pid)),
+            _ => false,
+        };
+        if !group && !process && !linux {
+            at += 1;
+            continue;
+        }
+        let depth = row.depth;
+        let children = if group && row.depth == 1 && row.is_expanded {
+            rows[at + 1..]
+                .iter()
+                .take_while(|row| row.depth > depth)
+                .count()
+        } else if process && row.details_expanded {
+            rows[at + 1..]
+                .iter()
+                .take_while(|row| row.child.is_some() && row.depth > depth)
+                .count()
+        } else {
+            0
+        };
+        paint_block(&mut rows[at..=at + children]);
+        at += children + 1;
     }
 }
 
@@ -1370,6 +1457,60 @@ pub(crate) fn keep_group_place(
     let holds = |group: &ProcessGroup| group.members.iter().any(|member| member.pid == pid);
     let section = sections.iter().position(|section| section.groups.iter().any(holds))?;
     keep_place(&mut sections[section].groups, pid, holds, previous)
+}
+
+fn hold_positions<T>(items: &mut Vec<T>, destination: impl Fn(usize, &T) -> Option<usize>) {
+    let mut fixed = Vec::new();
+    let mut moving = Vec::new();
+    for (at, item) in items.drain(..).enumerate() {
+        match destination(at, &item) {
+            Some(at) => fixed.push((at, item)),
+            None => moving.push(item),
+        }
+    }
+    fixed.sort_by_key(|(at, _)| *at);
+    let mut moving = moving.into_iter();
+    for (at, item) in fixed {
+        while items.len() < at {
+            let Some(next) = moving.next() else { break };
+            items.push(next);
+        }
+        items.push(item);
+    }
+    items.extend(moving);
+}
+
+pub(crate) fn keep_many_places(
+    sections: &mut [Section],
+    pids: &[u32],
+    previous: &mut HashMap<u32, (usize, usize)>,
+) {
+    let selected: HashSet<_> = pids.iter().copied().collect();
+    previous.retain(|pid, _| selected.contains(pid));
+    for section in sections {
+        hold_positions(&mut section.groups, |at, group| {
+            group
+                .members
+                .iter()
+                .find(|row| selected.contains(&row.pid))
+                .map(|row| previous.get(&row.pid).map(|place| place.0).unwrap_or(at))
+        });
+        for (at, group) in section.groups.iter_mut().enumerate() {
+            hold_positions(&mut group.members, |index, row| {
+                selected
+                    .contains(&row.pid)
+                    .then(|| previous.get(&row.pid).map(|place| place.1).unwrap_or(index))
+            });
+            for (index, row) in group
+                .members
+                .iter()
+                .enumerate()
+                .filter(|(_, row)| selected.contains(&row.pid))
+            {
+                previous.insert(row.pid, (at, index));
+            }
+        }
+    }
 }
 
 #[cfg(test)]

@@ -24,7 +24,7 @@ use app_contracts::features::agents::{
 use app_contracts::features::processes::{
     Deselect, DismissFailure, GroupCommand, ProcessColumn, ProcessCommand, ProcessRow,
     ProcessesMsg, ProcessesState, RunGroupCommand, RunImageCommand, RunNewTask, RunProcessCommand,
-    RunWindowCommand, Select, SelectLinux, Sort, Terminate, WslEnvironment,
+    RunWindowCommand, Select, SelectMany, RunProcessesCommand, SelectLinux, Sort, Terminate, WslEnvironment,
 };
 
 #[derive(Clone, Debug)]
@@ -52,7 +52,9 @@ pub struct ProcessesActor {
     sort_column: ProcessColumn,
     descending: bool,
     selected: Option<u32>,
+    selected_pids: Vec<u32>,
     selected_linux: Option<u32>,
+    selected_linux_pids: Vec<u32>,
     agent_state: AgentConnectionState,
     io_rates: IoRates,
     building: bool,
@@ -85,21 +87,25 @@ impl ProcessesActor {
             sort_column: ProcessColumn::Cpu,
             descending: true,
             selected: None,
+            selected_pids: Vec::new(),
             selected_linux: None,
+            selected_linux_pids: Vec::new(),
         }
     }
 
-    fn selected_row(&self) -> Option<&ProcessRow> {
-        let pid = self.selected?;
-        self.rows.iter().find(|row| row.pid == pid)
+    fn set_selection(&mut self, pids: Vec<u32>, primary: Option<u32>, linux_pids: Vec<u32>, primary_linux: Option<u32>) {
+        self.selected = primary.filter(|pid| pids.contains(pid)).or_else(|| pids.last().copied());
+        self.selected_linux = primary_linux.filter(|pid| linux_pids.contains(pid)).or_else(|| linux_pids.last().copied());
+        self.selected_pids = pids;
+        self.selected_linux_pids = linux_pids;
+        self.push.send(ProcessesMsg::SetSelection {
+            pids: self.selected_pids.clone(), primary: self.selected,
+            linux_pids: self.selected_linux_pids.clone(), primary_linux: self.selected_linux,
+        });
     }
 
     fn select_windows(&mut self, pid: Option<u32>) {
-        self.selected = pid;
-        self.push.send(ProcessesMsg::SetSelected(pid));
-        if self.selected_linux.take().is_some() {
-            self.push.send(ProcessesMsg::SetSelectedLinux(None));
-        }
+        self.set_selection(pid.into_iter().collect(), pid, Vec::new(), None);
     }
 
     fn clear_selection(&mut self) {
@@ -129,6 +135,8 @@ actor! {
         handlers {
             Sort,
             Select,
+            SelectMany,
+            RunProcessesCommand => { task Acted }
             SelectLinux,
             Deselect,
             Terminate => { task Acted }

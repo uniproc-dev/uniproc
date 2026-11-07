@@ -1,16 +1,19 @@
 use std::ops::Range;
 use std::rc::Rc;
 
-use guinea::winui::MarkExt;
 use guinea::Mark;
+use guinea::winui::MarkExt;
 use guinea_widgets::resize::RESIZE_HANDLE_WIDTH;
 use windows_reactor::{
-    keyed, Border, Callback, Color, Grid, GridLength, HorizontalAlignment, IntoPayloadCallback, ItemsRepeater,
-    PointerEventInfo, Rectangle, ScrollBarVisibility, ScrollViewer, Thickness, VerticalAlignment, View,
+    Border, Callback, Color, Grid, GridLength, HorizontalAlignment, IntoPayloadCallback,
+    ItemsRepeater, PointerEventInfo, Rectangle, ScrollBarVisibility, ScrollViewer, Thickness,
+    VerticalAlignment, View, keyed,
 };
 
-use super::columns::{placed, width_of, ColumnOrder, ColumnSpec, ColumnWidths, Laid, Look, Reordered, Resized};
-use super::header::{handle, header_cell, HeaderCell, Moving};
+use super::columns::{
+    ColumnOrder, ColumnSpec, ColumnWidths, Laid, Look, Reordered, Resized, placed, width_of,
+};
+use super::header::{HeaderCell, Moving, handle, header_cell};
 use super::rows::rows_source;
 use super::sort::SortState;
 
@@ -29,13 +32,16 @@ pub struct Table<T, C> {
     on_reorder: Option<Callback<Reordered>>,
     sort: Option<(SortState<C>, Callback<C>)>,
     selection: Option<(Option<usize>, Callback<Option<usize>>)>,
-    span: Option<Range<usize>>,
+    spans: Vec<Range<usize>>,
     sort_indicator: Option<Rc<dyn Fn(bool) -> Option<View>>>,
     look: Look,
     corner_radius: f64,
 }
 
-pub fn table<T: 'static, C: Mark + Clone + PartialEq>(rows: Vec<T>, columns: Vec<ColumnSpec<T, C>>) -> Table<T, C> {
+pub fn table<T: 'static, C: Mark + Clone + PartialEq>(
+    rows: Vec<T>,
+    columns: Vec<ColumnSpec<T, C>>,
+) -> Table<T, C> {
     Table {
         widths: ColumnWidths::default(),
         rows,
@@ -45,7 +51,7 @@ pub fn table<T: 'static, C: Mark + Clone + PartialEq>(rows: Vec<T>, columns: Vec
         on_reorder: None,
         sort: None,
         selection: None,
-        span: None,
+        spans: Vec::new(),
         sort_indicator: None,
         look: Look::default(),
         corner_radius: 0.0,
@@ -88,13 +94,22 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         self
     }
 
-    pub fn selection(mut self, at: Option<usize>, on_select: impl IntoPayloadCallback<Option<usize>>) -> Self {
+    pub fn selection(
+        mut self,
+        at: Option<usize>,
+        on_select: impl IntoPayloadCallback<Option<usize>>,
+    ) -> Self {
         self.selection = Some((at, on_select.into_payload_callback()));
         self
     }
 
     pub fn selected_span(mut self, rows: Range<usize>) -> Self {
-        self.span = Some(rows);
+        self.spans = vec![rows];
+        self
+    }
+
+    pub fn selected_spans(mut self, rows: Vec<Range<usize>>) -> Self {
+        self.spans = rows;
         self
     }
 
@@ -114,7 +129,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             on_reorder,
             sort,
             selection,
-            span,
+            spans,
             sort_indicator,
             look,
             corner_radius,
@@ -136,7 +151,11 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             let slot = laid.slots[at];
             let rounded = (
                 if slot == 0 { corner_radius } else { 0.0 },
-                if slot == last && reaches_right { corner_radius } else { 0.0 },
+                if slot == last && reaches_right {
+                    corner_radius
+                } else {
+                    0.0
+                },
             );
             let railed = on_resize.is_some() && !column.fill;
 
@@ -184,8 +203,18 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
                         .grid_column(slot as i32)
                         .width(RESIZE_HANDLE_WIDTH)
                         .horizontal_alignment(HorizontalAlignment::Right)
-                        .margin(Thickness::new(0.0, 0.0, 0.5 - RESIZE_HANDLE_WIDTH / 2.0, 0.0))
-                        .content(handle(column, width_of(&widths, column), look.separator, on_resize.clone()))
+                        .margin(Thickness::new(
+                            0.0,
+                            0.0,
+                            0.5 - RESIZE_HANDLE_WIDTH / 2.0,
+                            0.0,
+                        ))
+                        .content(handle(
+                            column,
+                            width_of(&widths, column),
+                            look.separator,
+                            on_resize.clone(),
+                        ))
                         .into(),
                 ));
             }
@@ -205,7 +234,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let lines = ItemsRepeater::new()
             .margin(look.rows_margin())
             .horizontal_alignment(HorizontalAlignment::Stretch)
-            .virtual_source(rows_source(rows, columns, laid, selection, span, look));
+            .virtual_source(rows_source(rows, columns, laid, selection, spans, look));
 
         let content: View = match on_deselect {
             Some(on_deselect) => Grid::new()

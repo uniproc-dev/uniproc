@@ -1,5 +1,5 @@
-use crate::machine::MachineSummary;
 use crate::features::agents::{ActionFailure, AgentConnectionState};
+use crate::machine::MachineSummary;
 use guinea::prelude::*;
 use std::rc::Rc;
 
@@ -12,7 +12,9 @@ pub struct ProcessesState {
     pub wsl: Rc<[WslEnvironment]>,
     pub machine_summary: Load<MachineSummary>,
     pub selected: Option<u32>,
+    pub selected_pids: Vec<u32>,
     pub selected_linux: Option<u32>,
+    pub selected_linux_pids: Vec<u32>,
     pub sort_column: ProcessColumn,
     pub descending: bool,
     pub agent_state: AgentConnectionState,
@@ -26,7 +28,9 @@ impl Default for ProcessesState {
             wsl: Rc::from(Vec::new()),
             machine_summary: Load::Loading,
             selected: None,
+            selected_pids: Vec::new(),
             selected_linux: None,
+            selected_linux_pids: Vec::new(),
             agent_state: AgentConnectionState::Disconnected,
             sort_column: ProcessColumn::Cpu,
             descending: true,
@@ -50,7 +54,10 @@ impl ProcessesState {
 
     pub fn linux_process(&self, global_pid: u32) -> Option<(&WslEnvironment, &WslProcess)> {
         self.wsl.iter().find_map(|environment| {
-            let process = environment.processes.iter().find(|p| p.global_pid == global_pid)?;
+            let process = environment
+                .processes
+                .iter()
+                .find(|p| p.global_pid == global_pid)?;
             Some((environment, process))
         })
     }
@@ -59,14 +66,27 @@ impl ProcessesState {
 #[reducer]
 fn processes(this: &mut ProcessesState, update: ProcessesMsg) {
     match update {
-        ProcessesMsg::SetRows { rows, machine, agent_state } => {
+        ProcessesMsg::SetRows {
+            rows,
+            machine,
+            agent_state,
+        } => {
             this.rows = Load::Ready(rows);
             this.machine_summary = Load::Ready(machine);
             this.agent_state = agent_state;
         }
         ProcessesMsg::SetWsl(environments) => this.wsl = environments,
-        ProcessesMsg::SetSelected(pid) => this.selected = pid,
-        ProcessesMsg::SetSelectedLinux(global_pid) => this.selected_linux = global_pid,
+        ProcessesMsg::SetSelection {
+            pids,
+            primary,
+            linux_pids,
+            primary_linux,
+        } => {
+            this.selected_pids = pids;
+            this.selected = primary;
+            this.selected_linux_pids = linux_pids;
+            this.selected_linux = primary_linux;
+        }
         ProcessesMsg::SetSort { column, descending } => {
             this.sort_column = column;
             this.descending = descending;

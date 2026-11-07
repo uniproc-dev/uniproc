@@ -87,3 +87,6 @@ processes-category-background-microsoft = Background processes (Microsoft)
 processes-category-windows-service = Services
 processes-category-windows-kernel = Windows kernel
 processes-flat-view = Flat view
+
+processes-selected-many = Selected: { $count } processes
+processes-end-selected-tasks = End tasks

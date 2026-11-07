@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use guinea::Mark;
 use windows_reactor::{
-    keyed, Border, Callback, Grid, Thickness, VerticalAlignment, View, VirtualSource,
+    Border, Callback, Grid, Thickness, VerticalAlignment, View, VirtualSource, keyed,
 };
 
 use super::columns::{ColumnSpec, Laid, Look};
@@ -13,7 +13,7 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
     columns: Vec<ColumnSpec<T, C>>,
     laid: Laid,
     selection: Option<(Option<usize>, Callback<Option<usize>>)>,
-    span: Option<Range<usize>>,
+    spans: Vec<Range<usize>>,
     look: Look,
 ) -> VirtualSource {
     let count = rows.len();
@@ -24,7 +24,11 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
         Some((at, callback)) => (at, Some(callback)),
         None => (None, None),
     };
-    let painted = span.or_else(|| selected.map(|at| at..at + 1));
+    let painted = if spans.is_empty() {
+        selected.map(|at| vec![at..at + 1]).unwrap_or_default()
+    } else {
+        spans
+    };
 
     VirtualSource::new(
         count as u64,
@@ -37,8 +41,12 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
                     let on_select = on_select.clone();
                     Callback::new(move |()| on_select.call(Some(index)))
                 });
-                let selected = painted.as_ref().filter(|run| run.contains(&index))
-                    .map(|run| crate::widgets::table_cell::Highlight { top: index == run.start, bottom: index + 1 == run.end });
+                let selected = painted.iter().find(|run| run.contains(&index)).map(|run| {
+                    crate::widgets::table_cell::Highlight {
+                        top: index == run.start,
+                        bottom: index + 1 == run.end,
+                    }
+                });
                 super::row_surface(cells, look, selected, None, on_press)
             }
             None => Border::new().into(),

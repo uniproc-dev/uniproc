@@ -62,11 +62,10 @@ impl Layout for Processes {
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let dismiss = forward.clone();
-        let selected = state.selected;
+        let selected = (state.selected, state.selected_linux);
         cx.use_effect("uniproc::processes::menu_needs_a_selection", selected, move || {
-            if selected.is_none() {
-                dismiss.call(ProcessesMsg::MenuDismiss);
-            }
+            if selected.0.is_none() { dismiss.call(ProcessesMsg::MenuDismiss); }
+            if selected == (None, None) { dismiss.call(ProcessesMsg::ClearSelection); }
             None
         },
         );
@@ -1226,6 +1225,8 @@ mod tests {
             shell_requests(),
             [
                 ShellRequest::SearchOnline("notepad.exe".into()),
+                ShellRequest::SearchOnline("chrome.exe".into()),
+                ShellRequest::SearchOnline("chrome.exe".into()),
                 ShellRequest::SearchOnline("chrome.exe".into()),
             ]
         );
@@ -2463,4 +2464,349 @@ mod tests {
         assert!(page.find_text("25.0%").is_some(), "{:#?}", page.tree());
         assert!(page.find_text("4.0 GB").is_none());
     }
+    fn modified_select(
+        page: &mut Mounted<'_, Processes>,
+        wanted: &str,
+        modifiers: windows_reactor::InputModifiers,
+    ) {
+        page.send(ProcessesMsg::Pointer(windows_reactor::PointerEventInfo {
+            modifiers,
+            is_left_button_pressed: true,
+            ..Default::default()
+        }));
+        select(page, wanted);
+    }
+
+    fn selected_pids(h: &Harness) -> Vec<u32> {
+        let mut pids = h.state::<ProcessesState>().selected_pids.clone();
+        pids.sort_unstable();
+        pids
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn ctrl_selects_and_removes_processes_and_right_click_keeps_the_set(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        select(&mut page, "notepad.exe");
+        modified_select(
+            &mut page,
+            "chrome.exe (3)",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        assert_eq!(selected_pids(h), [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
+        assert_eq!(
+            marked_selected(&mut page),
+            ["notepad.exe", "chrome.exe (3)"]
+        );
+        right_click(&mut page, "notepad.exe");
+        assert_eq!(selected_pids(h), [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
+        assert!(page.find(ProcessesMark::MenuEndGroup).is_some());
+        page.send(ProcessesMsg::MenuDismiss);
+        modified_select(
+            &mut page,
+            "notepad.exe",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        assert_eq!(selected_pids(h), CHROME);
+        assert_eq!(marked_selected(&mut page), ["chrome.exe (3)"]);
+        modified_select(
+            &mut page,
+            "chrome.exe (3)",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        assert!(selected_pids(h).is_empty());
+        assert!(marked_selected(&mut page).is_empty());
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn shift_uses_visible_order_and_ctrl_shift_adds_a_range(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        select(&mut page, "notepad.exe");
+        modified_select(&mut page, "cmd.exe", windows_reactor::InputModifiers::SHIFT);
+        let pids = selected_pids(h);
+        assert!(pids.contains(&NOTEPAD) && pids.contains(&CMD));
+        assert!(CHROME.iter().all(|pid| pids.contains(pid)));
+        modified_select(
+            &mut page,
+            "chrome.exe (3)",
+            windows_reactor::InputModifiers::SHIFT,
+        );
+        assert_eq!(selected_pids(h), [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
+        let mut modifiers = windows_reactor::InputModifiers::CONTROL;
+        modifiers |= windows_reactor::InputModifiers::SHIFT;
+        modified_select(&mut page, "cmd.exe", modifiers);
+        assert!(selected_pids(h).contains(&CMD));
+        page.send(ProcessesMsg::Pointer(Default::default()));
+        select(&mut page, "cmd.exe");
+        assert_eq!(selected_pids(h), [CMD]);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn ctrl_removes_a_member_from_a_selected_group_without_losing_the_others(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        open(&mut page, "chrome.exe (3)");
+        select(&mut page, "chrome.exe (3)");
+        modified_select(
+            &mut page,
+            "chrome.exe",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        assert_eq!(selected_pids(h), [CHROME[1], CHROME[2]]);
+        assert_eq!(marked_selected(&mut page), ["chrome.exe", "chrome.exe"]);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn selected_processes_run_every_menu_action_and_skip_protected_targets(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let (_service, asked) = fake_service(h);
+        select(&mut page, "notepad.exe");
+        modified_select(
+            &mut page,
+            "chrome.exe (3)",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        right_click(&mut page, "notepad.exe");
+        page.click(ProcessesMark::MenuSuspendGroup).settle();
+        page.settle();
+        let mut pids = asked
+            .borrow()
+            .iter()
+            .map(|action| match action {
+                WindowsAction::Suspend { pid } => *pid,
+                other => panic!("{other:?}"),
+            })
+            .collect::<Vec<_>>();
+        pids.sort_unstable();
+        assert_eq!(pids, [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
+        asked.borrow_mut().clear();
+        right_click(&mut page, "notepad.exe");
+        page.click(ProcessesMark::MenuPriority).settle();
+        page.settle();
+        page.click(ProcessesMark::MenuPriorityHigh).settle();
+        page.settle();
+        assert_eq!(asked.borrow().len(), 4);
+        assert!(asked.borrow().iter().all(|action| matches!(
+            action,
+            WindowsAction::SetPriority {
+                priority: ProcessPriority::High,
+                ..
+            }
+        )));
+        asked.borrow_mut().clear();
+        page.click(ProcessesMark::EndTask).settle();
+        page.settle();
+        assert_eq!(asked.borrow().len(), 4);
+        let mut protected = with_kernel();
+        protected.push(process(std::process::id(), "uniproc.exe", 0.1));
+        report(h, protected);
+        page.settle();
+        h.dispatch::<ProcessesState>()
+            .emit(app_contracts::features::processes::SelectMany {
+                pids: vec![NOTEPAD, NOTEPAD, KERNEL, std::process::id()],
+                primary: Some(NOTEPAD),
+                linux_pids: Vec::new(),
+                primary_linux: None,
+            });
+        page.settle();
+        asked.borrow_mut().clear();
+        h.dispatch::<ProcessesState>().emit(Terminate);
+        page.settle();
+        assert_eq!(*asked.borrow(), [WindowsAction::Kill { pid: NOTEPAD }]);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn bulk_file_actions_open_each_process_and_bulk_pins_have_one_direction(h: &mut Harness) {
+        let store = start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let mut processes = machine();
+        for process in &mut processes {
+            if CHROME.contains(&process.pid) {
+                process.image_path = r"C:\Apps\chrome.exe".into();
+            }
+        }
+        report(h, processes);
+        page.settle();
+        select(&mut page, "notepad.exe");
+        modified_select(
+            &mut page,
+            "chrome.exe (3)",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        for mark in [
+            ProcessesMark::MenuOpenFileLocation,
+            ProcessesMark::MenuSearchOnline,
+            ProcessesMark::MenuProperties,
+        ] {
+            right_click(&mut page, "notepad.exe");
+            page.click(mark).settle();
+            page.settle();
+        }
+        assert_eq!(shell_requests().len(), 12);
+        assert_eq!(
+            shell_requests()
+                .iter()
+                .filter(|request| matches!(request, ShellRequest::FileProperties(_)))
+                .count(),
+            4
+        );
+        right_click(&mut page, "notepad.exe");
+        page.click(ProcessesMark::MenuPin).settle();
+        page.settle();
+        let settings = store.try_settings::<ProcessesSettings>().unwrap();
+        assert!(
+            settings
+                .grouping()
+                .pins()
+                .get(&"notepad.exe".to_string())
+                .is_some()
+        );
+        assert!(
+            settings
+                .grouping()
+                .pins()
+                .get(&"chrome.exe".to_string())
+                .is_some()
+        );
+        right_click(&mut page, "notepad.exe");
+        page.click(ProcessesMark::MenuUnpin).settle();
+        page.settle();
+        assert_eq!(settings.grouping().pins().entries().count(), 0);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn selected_rows_keep_their_places_after_a_tick_and_pressed_away_clears_everything(
+        h: &mut Harness,
+    ) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        select(&mut page, "notepad.exe");
+        modified_select(
+            &mut page,
+            "chrome.exe (3)",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        let notepad = position(&mut page, "notepad.exe");
+        let chrome = position(&mut page, "chrome.exe (3)");
+        let mut processes = machine();
+        for process in &mut processes {
+            if process.pid == NOTEPAD || CHROME.contains(&process.pid) {
+                process.cpu_percent = 0.0;
+            } else {
+                process.cpu_percent = 90.0;
+            }
+        }
+        report(h, processes);
+        page.settle();
+        assert_eq!(position(&mut page, "notepad.exe"), notepad);
+        assert_eq!(position(&mut page, "chrome.exe (3)"), chrome);
+        h.bus().publish(PressedAway);
+        page.settle();
+        assert!(selected_pids(h).is_empty());
+        assert!(marked_selected(&mut page).is_empty());
+        select(&mut page, "notepad.exe");
+        assert_eq!(selected_pids(h), [NOTEPAD]);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn ctrl_and_shift_select_linux_rows_without_confusing_their_pids_with_windows(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = wsl_page(h);
+        select(&mut page, "Ubuntu (3)");
+        select(&mut page, "init");
+        modified_select(&mut page, "bash", windows_reactor::InputModifiers::SHIFT);
+        assert_eq!(marked_selected(&mut page), ["bash", "cupsd", "init"]);
+        assert_eq!(h.state::<ProcessesState>().selected_linux_pids.len(), 3);
+        assert!(selected_pids(h).is_empty());
+        modified_select(
+            &mut page,
+            "notepad.exe",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        assert_eq!(selected_pids(h), [NOTEPAD]);
+        assert_eq!(h.state::<ProcessesState>().selected_linux_pids.len(), 3);
+        assert_eq!(marked_selected(&mut page).len(), 4);
+        modified_select(&mut page, "init", windows_reactor::InputModifiers::CONTROL);
+        assert_eq!(h.state::<ProcessesState>().selected_linux_pids.len(), 2);
+        assert_eq!(selected_pids(h), [NOTEPAD]);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn multiple_selected_members_keep_their_positions_when_siblings_resort(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        open(&mut page, "chrome.exe (3)");
+        let first = position(&mut page, "chrome.exe").unwrap();
+        page.item(first).click_here();
+        page.settle();
+        page.send(ProcessesMsg::Pointer(windows_reactor::PointerEventInfo {
+            modifiers: windows_reactor::InputModifiers::CONTROL,
+            ..Default::default()
+        }));
+        page.item(first + 2).click_here();
+        page.settle();
+        let before = page
+            .items()
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| is_marked_selected(item))
+            .map(|(at, item)| (at, cell(item, ProcessColumn::Memory)))
+            .collect::<Vec<_>>();
+        let selected = selected_pids(h);
+        let mut changed = machine();
+        for row in &mut changed {
+            row.cpu_percent = if selected.contains(&row.pid) {
+                0.0
+            } else {
+                20.0
+            };
+        }
+        report(h, changed);
+        page.settle();
+        let after = page
+            .items()
+            .iter()
+            .enumerate()
+            .filter(|(_, item)| is_marked_selected(item))
+            .map(|(at, item)| (at, cell(item, ProcessColumn::Memory)))
+            .collect::<Vec<_>>();
+        assert_eq!(after, before);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn exited_members_stay_selected_and_a_right_click_outside_replaces_the_selection(
+        h: &mut Harness,
+    ) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        select(&mut page, "notepad.exe");
+        modified_select(
+            &mut page,
+            "chrome.exe (3)",
+            windows_reactor::InputModifiers::CONTROL,
+        );
+        report(h, without(&[NOTEPAD, CHROME[1]]));
+        page.settle();
+        assert_eq!(
+            marked_selected(&mut page),
+            ["notepad.exe Exited", "chrome.exe (3)"]
+        );
+        assert_eq!(selected_pids(h), [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
+        right_click(&mut page, "idle.exe");
+        assert_eq!(selected_pids(h), [IDLE]);
+        assert_eq!(marked_selected(&mut page), ["idle.exe"]);
+        assert!(page.find(ProcessesMark::MenuEndTask).is_some());
+    }
+
 }
