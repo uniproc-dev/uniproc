@@ -1,0 +1,35 @@
+--- a/crates/ui/src/pages/activity/page.rs
++++ b/crates/ui/src/pages/activity/page.rs
+@@ -272,10 +272,13 @@
+             .into()
+     }
+ 
++    pub fn chart_render_stats(&self) -> guinea_widgets::chart::scatter::ScatterRenderStats { self.chart.render_stats() }
++
+     fn chart(&self, view: &ActivityView, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+         let scatter = view.scatter.clone();
+         let chart = self.chart.clone();
+-        chart.set_frame_budget(Some(Plot::FrameBudget));
++        chart.set_frame_budget(std::env::var("UNIPROC_ACTIVITY_FRAME_MS").ok().map(|value|
++            Duration::from_millis(value.parse().unwrap_or(Plot::FrameBudget.as_millis() as u64))));
+         let kept = self.plotted.clone();
+         let l10n = l10n.clone();
+         let dispatch = dispatch.clone();
+--- a/crates/desktop/examples/activity_mount_probe.rs
++++ b/crates/desktop/examples/activity_mount_probe.rs
+@@ -210,6 +210,7 @@
+                 }
+                 self.refresh_timer = None;
+                 let steady_max = self.gaps.iter().skip(1).copied().fold(0.0_f64, f64::max);
++                println!("ACTIVITY_PROGRESSIVE_ACTIVE {:?}", self.page.as_ref().unwrap().chart_render_stats());
+                 self.gaps.sort_by(f64::total_cmp);
+                 let max = self.gaps.last().unwrap();
+                 let p95 = self.gaps[self.gaps.len() * 95 / 100];
+@@ -238,6 +239,7 @@
+                 self.timer = Some(cx.set_timeout(drain, Message::Clear));
+             }
+             Message::Clear => {
++                println!("ACTIVITY_PROGRESSIVE_DRAINED {:?}", self.page.as_ref().unwrap().chart_render_stats());
+                 self.refresh_timer = None;
+                 self.scene = TextBlock::new().text("Between visits").into();
+                 self.page = None;

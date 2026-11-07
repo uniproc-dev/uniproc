@@ -214,10 +214,14 @@ pages install the same presentation feature with a manual source.
 through a keyed ItemsRepeater; its key revision changes with ordered instance keys.
 ActivityArea is kept across navigation and owns ActivityWatchFeature's clocks,
 which pause with the area and refresh immediately on waking. The log remains
-app-lifetime. Activity's chart mounts after a one-shot native Rendered callback
+app-lifetime. Activity supplies Scatter with an owned, resumable series-major
+cursor over immutable pieces and enables a soft 4 ms frame budget. The widget
+owns offscreen rendering, keeps the last completed front, and retains only the
+latest pending snapshot while a job finishes. No custom renderer lives here.
+Activity's chart mounts after a one-shot native Rendered callback
 registered after the initial scene commit, followed by a cancellable low-priority
 UI message. This protects the first core UI frame, not GPU/DWM present timing;
-large chart draws can still stall later. Measurements are in
+the soft budget does not bound all native or layout work. Measurements are in
 `diagnostics/activity-navigation/20261107/RESULTS.txt`.
 
 UI text says **service**, never "agent".

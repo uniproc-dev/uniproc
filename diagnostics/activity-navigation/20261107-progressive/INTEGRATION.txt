@@ -1,24 +1,38 @@
-Prepared consumer integration, not applied to normal dependencies yet.
+Production integration
 
-consumer-integration.patch adds the agreed ScatterData::cursor implementation,
-4 ms soft Scatter frame budget, a series-major trait-object lifetime test and
-project documentation. It was checked against the frozen widget prototype:
-130 UI tests passed, one manual benchmark ignored (run separately earlier).
+Uniproc uses the published guinea-plugins v0.35.2 tag, peeled commit
+972e99fdc9828b2851717e75710c1e995e1b8c23. Reactor remains 0.107.1,
+Canvas 0.107.0, Guinea 0.35.4. No local dependency override is required.
 
-Prerequisite: published guinea-plugins v0.35.2 containing commit
-972e99fdc9828b2851717e75710c1e995e1b8c23. The owner's local checks passed,
-but publication approval review requires a direct human answer in that chat.
-Ignat explicitly authorized publication in the Uniproc chat; the owner reported
-that automatic review rejects cross-chat consent. A native approval question
-is pending in guinea-plugins. No publication through another actor/channel
-was attempted.
+Activity's Plotted implements the optional owned ScatterData::cursor.
+The cursor owns its immutable snapshot, resumes at piece/run/dot indices,
+and retains series-major drawing order and inclusive time boundaries.
+Activity enables a soft 4 ms Scatter frame budget. Rendering remains inside
+guinea-widgets; the consumer contains no custom drawing implementation.
 
-After publication: verify the remote tag, apply consumer-integration.patch,
-bump the guinea-plugins git tags in Cargo.toml and update Cargo.lock normally.
-Run cargo test --workspace --locked, then build the ordinary desktop binary.
-Keep production dependencies on the published tag, never the diagnostic path.
-The native measurements already cover this rendering algorithm; added BeginDraw
-instrumentation in the final widget commit does not change scheduling/rendering.
+Native A/B reproduction
 
-The normal source tree remains on published v0.35.1 and compiles as before.
-The currently running ordinary application has not been replaced by the prototype.
+native-measurement.patch adds only diagnostic budget selection and stage
+statistics to the normal Activity view and existing native mount example.
+It is not part of the ordinary application build. Apply it to the matching
+source, build desktop --example activity_mount_probe using the diagnostic
+no-activate Reactor copy described in ../20261107/RESULTS.txt, then restore
+the source patch and exact original Cargo.lock after the diagnostic build.
+Do not use the no-activate dependency override in the ordinary application.
+
+Use the environment from RESULTS.txt. Unset UNIPROC_ACTIVITY_FRAME_MS for
+eager rendering; set it to 4 for progressive rendering on the same binary.
+ACTIVE statistics are captured at the end of observation; DRAINED statistics
+after publication has stopped. No user input automation is required.
+Do not compile concurrently with native measurements.
+
+The committed measurement evidence uses the frozen prototype identified by
+prototype-manifest.json. Final v0.35.2 adds BeginDraw instrumentation and
+interaction regression coverage without changing the measured scheduling
+algorithm. The original prepared consumer patch is preserved in commit
+7a0721b; its source changes are now applied to the normal consumer.
+
+Consumer validation on the published tag:
+cargo test --workspace --locked -j 1: 545 passed, 0 failed, 5 ignored.
+The manual cursor timing probe was run separately; live SCM e2e remains ignored.
+Both production Cargo.toml and Cargo.lock contain the published git tag only.

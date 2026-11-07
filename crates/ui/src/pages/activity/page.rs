@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::rc::Rc;
+use std::time::Duration;
 
 use app_contracts::features::activity::{
     ActivityRow, ActivityState, ActivityView, ClearArea, Filter, Group, Hide, Hover, NewGroup, NewOnly, Only,
@@ -48,6 +49,7 @@ struct Plot;
 impl Plot {
     const Height: f64 = 220.0;
     const CardGap: f64 = 12.0;
+    const FrameBudget: Duration = Duration::from_millis(4);
 }
 
 #[derive(Clone)]
@@ -273,6 +275,7 @@ impl ActivityPage {
     fn chart(&self, view: &ActivityView, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
         let scatter = view.scatter.clone();
         let chart = self.chart.clone();
+        chart.set_frame_budget(Some(Plot::FrameBudget));
         let kept = self.plotted.clone();
         let l10n = l10n.clone();
         let dispatch = dispatch.clone();

@@ -1,9 +1,10 @@
+use std::rc::Rc;
 use std::sync::Arc;
 
 use app_contracts::features::activity::{Area, Fate, Lived, Look as Ink, Scatter};
 use app_contracts::features::agents::ProcessInstance;
 use guinea_widgets::chart::scatter::{
-    Area as Brushed, Level, Marker, Scale, ScatterData, ScatterEvent, ScatterOptions, ScatterPoint, SeriesStyle,
+    Area as Brushed, Level, Marker, Scale, ScatterCursor, ScatterData, ScatterEvent, ScatterOptions, ScatterPoint, SeriesStyle,
 };
 use windows_reactor::Color;
 
@@ -165,6 +166,13 @@ impl Plotted {
 }
 
 impl ScatterData<ProcessInstance> for Plotted {
+    fn cursor(self: Rc<Self>, from: u64, to: u64) -> Option<ScatterCursor<ProcessInstance>> {
+        let count = self.inks.len();
+        Some(Box::new((0..count).flat_map(move |index| {
+            self.cursor_between(index, from, to).map(move |point| (index, point))
+        })))
+    }
+
     fn series(&self) -> usize {
         self.inks.len()
     }
@@ -498,6 +506,31 @@ mod tests {
         scatter.area = Some(Area::default());
         assert_eq!(acts(&ScatterEvent::Clicked(None), &scatter), [Act::Clear]);
     }
+    #[test]
+    fn a_progressive_cursor_keeps_series_order_after_the_provider_is_dropped() {
+        let plotted: Rc<dyn ScatterData<ProcessInstance>> = Rc::new(Plotted::new(
+            Arc::new(scatter(vec![
+                dot(20, Lived::Running, false),
+                dot(21, Lived::Unknown, true),
+                dot(22, Lived::For(Ticks::Second), false),
+                dot(23, Lived::Running, true),
+            ])),
+            palette(),
+        ));
+        let mut expected = Vec::new();
+        for index in 0..plotted.series() {
+            plotted.points_between(index, 0, NOW, &mut |point| {
+                expected.push((index, point.key, point.at, point.value));
+            });
+        }
+        let mut cursor = plotted.clone().cursor(0, NOW).unwrap();
+        let first = cursor.next().unwrap();
+        drop(plotted);
+        let mut actual = vec![(first.0, first.1.key, first.1.at, first.1.value)];
+        actual.extend(cursor.map(|(index, point)| (index, point.key, point.at, point.value)));
+        assert_eq!(actual, expected);
+    }
+
     #[test]
     fn a_cursor_resumes_across_pieces_without_losing_or_repeating_points() {
         let piece = |offset: u32| {
