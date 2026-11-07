@@ -184,7 +184,7 @@ mod tests {
         app.items().iter().any(|item| says(item, name))
     }
 
-    fn start(h: &mut Harness) {
+    fn start(h: &mut Harness) -> amethystate::Store {
         test_agent::reset(true);
         h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps {
             processes: ProcessesDeps {
@@ -193,7 +193,7 @@ mod tests {
             },
             agent_link: test_agent::agent_link(),
             ..Default::default()
-        })).unwrap();
+        })).unwrap()
     }
 
     fn sample(clock_100ns: u64) -> WindowsMachineSample {
@@ -341,4 +341,31 @@ mod tests {
         app.settle();
         assert!(listed(&mut app, "calc.exe"), "{:#?}", app.tree());
     }
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn remembering_the_route_does_not_redraw_the_window(h: &mut Harness) {
+        let store = start(h);
+        let h = &*h;
+        serve("notepad.exe");
+        let mut app = crate::test_support::mount_application(h, Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
+        h.advance(Duration::from_secs(1));
+        app.settle();
+        for route in [Route::Processes(ProcessesRoute::Overview), Route::Performance {}, Route::Settings {}, Route::Services(crate::routes::ServicesRoute::Overview)] {
+            let navigation = app.navigate(route);
+            navigation.settle();
+            app.settle();
+            let renders = navigation.chain().points().into_iter().filter_map(|point| match point {
+                Point::Render { segment, .. } => Some(*segment), _ => None,
+            }).collect::<Vec<_>>();
+            assert!(renders.iter().any(|segment| segment.ends_with("::Shell")), "{renders:?}");
+            assert!(!renders.iter().any(|segment| segment.ends_with("::MainWindow")), "{renders:?}");
+        }
+        use guinea_plugin_store::StoreAccess;
+        let settings = store.try_settings::<domain::features::settings::settings::GeneralSettings>().unwrap();
+        settings.start_page().set(app_contracts::features::settings::StartPage::LastOpened.id().to_string());
+        assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
+        app.navigate(Route::Settings {}).settle();
+        app.settle();
+        assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
+    }
+
 }

@@ -116,6 +116,8 @@ Routes are a `Routable` enum in `desktop/src/routes.rs`. Layouts explicitly moun
 children and select routes with `cx.outlet`. `MainWindow` is the root; the
 last route survives a restart, see `route_memory.rs`. It owns the window (size, backdrop,
 theme, colour scheme) and holds `Shell`, which draws the title bar and navigation.
+Shell persists route changes through its existing navigation subscription; remembering
+the last route does not subscribe or redraw MainWindow.
 The shell mounts parts (`desktop/src/parts/`) for its footer and overlay. They redraw
 on their own: a machine sample redraws `SidebarCharts`, not the shell or the page.
 Sidebar CPU and GPU charts show available package/core temperatures from the existing

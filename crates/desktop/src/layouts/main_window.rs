@@ -4,8 +4,6 @@ use guinea::feature::Install;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals};
 
-use crate::route_memory;
-use crate::routes::Route;
 
 struct Window;
 
@@ -18,7 +16,6 @@ impl Window {
 #[derive(Default)]
 pub struct MainWindow {
     scheme: ColorScheme,
-    routes: Option<route_memory::RouteSettings>,
 }
 
 fn window_theme(theme: AppTheme) -> WindowTheme {
@@ -40,16 +37,13 @@ fn icon_theme(scheme: ColorScheme) -> guicons::Theme {
 impl Layout for MainWindow {
     type Message = ColorScheme;
 
-    fn install(ctx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
+    fn install(ctx: &Install) -> anyhow::Result<Self> {
         ctx.install::<SettingsFeature>(&())?;
         ctx.install::<domain::features::window_presentation::WindowPresentationFeature>(
             &domain::features::window_presentation::WindowPresentationSource::Native,
         )?;
         crate::xaml_resources::override_navigation_view_resources();
-        let window = Self {
-            routes: Some(route_memory::open(&store)?),
-            ..Self::default()
-        };
+        let window = Self::default();
         guicons::set_theme(icon_theme(window.scheme));
         Ok(window)
     }
@@ -81,15 +75,6 @@ impl Layout for MainWindow {
                 .backdrop(WindowBackdrop::Mica)
                 .theme(window_theme(settings.theme)),
         );
-
-        let current = cx.navigate::<Route>().current();
-        let routes = self.routes.clone();
-        cx.use_effect("uniproc::remember_route", current.clone(), move || {
-            if let (Some(routes), Some(current)) = (&routes, &current) {
-                route_memory::remember(routes, current);
-            }
-            None
-        });
 
         let shell = cx.mount::<crate::layouts::Shell>(&());
         let shell = windows_reactor::provide(

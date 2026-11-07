@@ -14,6 +14,7 @@ use crate::routes::{Route, ProcessesRoute, ActivityRoute, SystemRoute};
 #[derive(Default)]
 pub struct Shell {
     last: RefCell<Vec<Route>>,
+    routes: Option<crate::route_memory::RouteSettings>,
 }
 
 pub enum ShellMsg {
@@ -37,10 +38,10 @@ fn nav(route: &Route) -> ShellNav {
 impl Layout for Shell {
     type Message = ShellMsg;
 
-    fn install(cx: &Install) -> anyhow::Result<Self> {
+    fn install(cx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
         cx.install::<SidebarFeature>(&())?;
         cx.install::<domain::features::metrics::MetricsFeature>(&())?;
-        Ok(Self::default())
+        Ok(Self { routes: Some(crate::route_memory::open(&store)?), ..Self::default() })
     }
 
     fn update(&mut self, message: ShellMsg, cx: &mut UpdateCx<'_, Self>) {
@@ -71,6 +72,14 @@ impl Layout for Shell {
         let l10n = ui::l10n::use_tr(cx);
         let navigate = cx.navigate::<Route>();
         let route = navigate.current();
+        let routes = self.routes.clone();
+        let remembered_route = route.clone();
+        cx.use_effect("uniproc::remember_route", route.clone(), move || {
+            if let (Some(routes), Some(current)) = (&routes, &remembered_route) {
+                crate::route_memory::remember(routes, current);
+            }
+            None
+        });
         let current = route.as_ref().map(nav);
         if let Some(route) = route {
             let mut last = self.last.borrow_mut();
