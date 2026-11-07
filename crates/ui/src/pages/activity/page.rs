@@ -73,8 +73,8 @@ pub struct ActivityPage {
     selected: Cell<Option<ProcessInstance>>,
     pinned: RefCell<Pinned<ActivityRow, ProcessInstance>>,
     asked: RefCell<Option<(Span, Filter)>>,
-    chart: Scatter<ProcessInstance>,
-    plotted: RefCell<Option<Rc<Plotted>>>,
+    chart: Rc<Scatter<ProcessInstance>>,
+    plotted: Rc<RefCell<Option<Rc<Plotted>>>>,
     pressing: RefCell<Option<(Callback<ActivityPageMsg>, Callback<ProcessInstance>)>>,
 }
 
@@ -272,27 +272,38 @@ impl ActivityPage {
 
     fn chart(&self, view: &ActivityView, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
         let scatter = view.scatter.clone();
-        let plotted = {
-            let mut kept = self.plotted.borrow_mut();
-            match &*kept {
-                Some(plotted) if plotted.holds(&scatter, palette) => plotted.clone(),
-                _ => {
-                    let plotted = Rc::new(Plotted::new(scatter.clone(), palette));
-                    *kept = Some(plotted.clone());
-                    plotted
-                }
-            }
-        };
-        self.chart.publish(plotted, options(&scatter, l10n, palette));
+        let chart = self.chart.clone();
+        let kept = self.plotted.clone();
+        let l10n = l10n.clone();
         let dispatch = dispatch.clone();
-        let plot = self.chart.view(move |event: ScatterEvent<ProcessInstance>| {
-            for act in acts(&event, &scatter) {
-                match act {
-                    Act::Hover(key) => dispatch.emit(Hover(key)),
-                    Act::Pick(area) => dispatch.emit(PickArea(area)),
-                    Act::Clear => dispatch.emit(ClearArea),
+        let placeholder = caption(l10n.activity_chart_loading())
+            .foreground(palette.secondary_text)
+            .horizontal_alignment(HorizontalAlignment::Center)
+            .vertical_alignment(VerticalAlignment::Center).into();
+        let plot = super::components::deferred::deferred(placeholder, move || {
+            let plotted = {
+                let mut kept = kept.borrow_mut();
+                match &*kept {
+                    Some(plotted) if plotted.holds(&scatter, palette) => plotted.clone(),
+                    _ => {
+                        let plotted = Rc::new(Plotted::new(scatter.clone(), palette));
+                        *kept = Some(plotted.clone());
+                        plotted
+                    }
                 }
-            }
+            };
+            chart.publish(plotted, options(&scatter, &l10n, palette));
+            let dispatch = dispatch.clone();
+            let scatter = scatter.clone();
+            chart.view(move |event: ScatterEvent<ProcessInstance>| {
+                for act in acts(&event, &scatter) {
+                    match act {
+                        Act::Hover(key) => dispatch.emit(Hover(key)),
+                        Act::Pick(area) => dispatch.emit(PickArea(area)),
+                        Act::Clear => dispatch.emit(ClearArea),
+                    }
+                }
+            })
         });
         Border::new().mark(ActivityMark::Scatter).height(Plot::Height).content(plot).into()
     }

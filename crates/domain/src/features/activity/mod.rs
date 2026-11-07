@@ -9,4 +9,4 @@ mod packed;
 pub mod settings;
 
 pub use install::{ActivityDeps, ActivityFeature};
-pub use watch::watch;
+pub use watch::ActivityWatchFeature;

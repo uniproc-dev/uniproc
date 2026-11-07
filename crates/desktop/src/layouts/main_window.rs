@@ -78,6 +78,11 @@ impl Layout for MainWindow {
 
         let shell = cx.mount::<crate::layouts::Shell>(&());
         let shell = windows_reactor::provide(
+            ui::pages::activity::frame_context(),
+            Some(crate::frame_ready::schedule as ui::pages::activity::AfterFrame),
+            shell,
+        );
+        let shell = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),
             Some(crate::menu::apply_menu_acrylic as ui::widgets::popup_menu::MenuMaterialBridge),
             shell,

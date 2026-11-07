@@ -96,3 +96,5 @@ activity-seconds = { $count } s
 activity-minutes = { $count } min
 activity-hours = { $count } h
 activity-days = { $count } d
+
+activity-chart-loading = Loading chart…

@@ -1,0 +1,2 @@
+Microsoft::UI::Xaml::Media::CompositionTarget::{add_Rendered, remove_Rendered}
+Microsoft::UI::Dispatching::DispatcherQueue::{GetForCurrentThread, TryEnqueueWithPriority}

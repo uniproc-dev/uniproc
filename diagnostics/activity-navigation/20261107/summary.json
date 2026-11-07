@@ -1,0 +1,46 @@
+{
+  "activity-native-before-0": {
+    "rust_view_ms": 5.893,
+    "ui_turn_ms": 276.979,
+    "max_gap_ms": 276.979
+  },
+  "activity-native-after-0": {
+    "rust_view_ms": 0.396,
+    "ui_turn_ms": 82.515,
+    "max_gap_ms": 82.515
+  },
+  "activity-native-before-100000": {
+    "rust_view_ms": 5.89,
+    "ui_turn_ms": 457.638,
+    "max_gap_ms": 457.637
+  },
+  "activity-native-after-100000": {
+    "rust_view_ms": 0.368,
+    "ui_turn_ms": 244.837,
+    "max_gap_ms": 244.837
+  },
+  "activity-final-eager-10000": {
+    "rust_view_ms": 0.279,
+    "ui_turn_ms": 95.257,
+    "max_gap_ms": 95.257,
+    "first_rendered_ms": 90.827
+  },
+  "activity-final-deferred-10000": {
+    "rust_view_ms": 0.461,
+    "ui_turn_ms": 41.81,
+    "max_gap_ms": 62.786,
+    "first_rendered_ms": 37.829
+  },
+  "activity-final-eager-100000": {
+    "rust_view_ms": 0.297,
+    "ui_turn_ms": 241.478,
+    "max_gap_ms": 241.478,
+    "first_rendered_ms": 240.439
+  },
+  "activity-final-deferred-100000": {
+    "rust_view_ms": 0.291,
+    "ui_turn_ms": 39.597,
+    "max_gap_ms": 226.645,
+    "first_rendered_ms": 36.934
+  }
+}

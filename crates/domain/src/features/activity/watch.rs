@@ -10,9 +10,19 @@ impl Pace {
     const Flush: Duration = Duration::from_millis(250);
 }
 
-pub fn watch(cx: &Install) {
+feature! { pub ActivityWatchFeature {} }
+
+#[installs]
+fn activity_watch(cx: &Install) -> anyhow::Result<ActivityWatchFeature> {
+    watch(cx);
+    Ok(ActivityWatchFeature)
+}
+
+fn watch(cx: &Install) {
     let clock = cx.spawn(ActivityClock);
     clock.send(Refresh);
+    let wake = clock.clone();
+    cx.on_wake(move || wake.send(Refresh));
     cx.every(Pace::Refresh, || Refresh, clock.clone())
         .named("activity-refresh");
     cx.every(Pace::Flush, || Flush, clock.clone())

@@ -210,7 +210,15 @@ pages install the same presentation feature with a manual source.
   batches), keyed by `ProcessInstance` (pid, sequence), from the service's
   `watch_process_events` (or the monitor in process). `activity` keeps the log for the
   whole run; batches only record, a 250 ms flush publishes the view, and the view builds
-  full rows only for the newest 200.
+  full rows only for the newest 200. The Activity list virtualizes those rows
+through a keyed ItemsRepeater; its key revision changes with ordered instance keys.
+ActivityArea is kept across navigation and owns ActivityWatchFeature's clocks,
+which pause with the area and refresh immediately on waking. The log remains
+app-lifetime. Activity's chart mounts after a one-shot native Rendered callback
+registered after the initial scene commit, followed by a cancellable low-priority
+UI message. This protects the first core UI frame, not GPU/DWM present timing;
+large chart draws can still stall later. Measurements are in
+`diagnostics/activity-navigation/20261107/RESULTS.txt`.
 
 UI text says **service**, never "agent".
 
@@ -302,7 +310,7 @@ migrations or compatibility shims for old local data.
 - App metadata — `desktop/build.rs`, from `app.toml`.
 - `<crate>/src/bindings.rs` in `context`, `domain`, `ui`, `xtask` — `cargo run -p xtask --
   bindings`, from `bindings.txt` next to it; an xtask test fails when one is out of date.
-- `desktop/src/window_press/bindings.rs` — `cargo run -p xtask --
+- `desktop/src/window_press/bindings.rs` and `desktop/src/frame_ready/bindings.rs` — `cargo run -p xtask --
   winui-bindings <winmd dir>`, from `bindings.txt` next to it. The WinUI metadata is
   `crates/tools/reactor-metadata/winmd` of a windows-rs checkout at the commit
   `windows-reactor-pre` was published from; without the argument the command names that

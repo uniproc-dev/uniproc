@@ -110,7 +110,7 @@ impl Layout for Shell {
         let content = cx.outlet::<Route>(|route| match route {
             Route::Processes(_) => mount::<ProcessesArea>(()).keep(),
             Route::Performance {} => mount::<Performance>(()).keep(),
-            Route::Activity(_) => mount::<ActivityArea>(()),
+            Route::Activity(_) => mount::<ActivityArea>(()).keep(),
             Route::Services(_) => mount::<ServicesArea>(()).keep(),
             Route::Wsl {} => mount::<Wsl>(()).keep(),
             Route::System(_) => mount::<SystemArea>(()),

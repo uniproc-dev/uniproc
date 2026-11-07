@@ -1,3 +1,6 @@
+#[path = "../src/frame_ready.rs"]
+mod frame_ready;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -10,7 +13,7 @@ use ui::pages::activity::ActivityPage;
 use ui::theme::Palette;
 use windows_reactor::{App, Callback, ColorScheme, Component, ComponentContext, ComponentTimer, Grid, TextBlock, View, ViewContext};
 
-enum Message { Mount, Measured, Clear }
+enum Message { Mount, Measured, Clear, Rendered { mount: Instant, at: Instant } }
 
 struct Probe {
     timer: Option<ComponentTimer>,
@@ -22,6 +25,8 @@ struct Probe {
     visits: Vec<usize>,
     pending: Instant,
     first_turn: f64,
+    first_frame: Option<f64>,
+    deferred: bool,
     build: f64,
     last: Instant,
     settling: Option<Instant>,
@@ -63,8 +68,9 @@ impl Component for Probe {
             scene: TextBlock::new().text("Activity mount probe").into(), page: None,
             state: state(0), l10n: L10n::for_tag("en").unwrap(), index: 0,
             visits: [0, 20, 200].into_iter().flat_map(|count| [count; 4]).collect(),
-            pending: Instant::now(), first_turn: 0.0, build: 0.0, last: Instant::now(), settling: None, gaps: Vec::new(),
-            report: "rows,visit,rust_view_ms,ui_turn_ms,max_gap_ms,p95_gap_ms,samples\n".into(),
+            pending: Instant::now(), first_turn: 0.0, first_frame: None,
+            deferred: std::env::var_os("UNIPROC_ACTIVITY_NATIVE_DEFER").is_some(), build: 0.0, last: Instant::now(), settling: None, gaps: Vec::new(),
+            report: "rows,visit,rust_view_ms,ui_turn_ms,first_rendered_ms,max_gap_ms,p95_gap_ms,samples\n".into(),
         }
     }
 
@@ -75,12 +81,18 @@ impl Component for Probe {
                 self.page = Some(ActivityPage::default());
                 self.pending = Instant::now();
                 self.last = self.pending;
+                self.first_frame = None;
                 self.settling = None;
                 self.gaps.clear();
                 self.scene = self.page.as_ref().unwrap().view(&self.state, &Dispatch::nowhere(), &self.l10n,
                     Palette::of(ColorScheme::Dark), Callback::new(|_| {}), Callback::new(|()| {}));
                 self.build = self.pending.elapsed().as_secs_f64() * 1000.0;
                 self.timer = Some(cx.set_timeout(Duration::from_millis(1), Message::Measured));
+            }
+            Message::Rendered { mount, at } => {
+                if mount == self.pending && self.page.is_some() && self.first_frame.is_none() {
+                    self.first_frame = Some(at.duration_since(mount).as_secs_f64() * 1000.0);
+                }
             }
             Message::Measured => {
                 let now = Instant::now();
@@ -97,9 +109,10 @@ impl Component for Probe {
                 self.gaps.sort_by(f64::total_cmp);
                 let max = self.gaps.last().unwrap();
                 let p95 = self.gaps[self.gaps.len() * 95 / 100];
-                self.report.push_str(&format!("{},{},{:.3},{:.3},{max:.3},{p95:.3},{}\n",
+                let first_frame = self.first_frame.map(|value| format!("{value:.3}")).unwrap_or_default();
+                self.report.push_str(&format!("{},{},{:.3},{:.3},{first_frame},{max:.3},{p95:.3},{}\n",
                     self.visits[self.index], self.index % 4, self.build, self.first_turn, self.gaps.len()));
-                println!("ACTIVITY_NATIVE rows={} visit={} first_ms={:.3} max_gap_ms={max:.3}", self.visits[self.index], self.index % 4, self.first_turn);
+                println!("ACTIVITY_NATIVE rows={} visit={} turn_ms={:.3} rendered_ms={first_frame} max_gap_ms={max:.3}", self.visits[self.index], self.index % 4, self.first_turn);
                 self.index += 1;
                 self.timer = Some(cx.set_timeout(Duration::from_millis(300), Message::Clear));
             }
@@ -118,7 +131,17 @@ impl Component for Probe {
     }
 
     fn view(&self, _: &(), cx: &mut ViewContext<Self>) -> View {
-        cx.window_frame("Activity native mount probe", Grid::new().width(1000.0).height(720.0).children((self.scene.clone(),)))
+        if self.page.is_some() {
+            let mount = self.pending;
+            let rendered = cx.callback(move |()| Message::Rendered { mount, at: Instant::now() });
+            cx.use_effect_guard("activity-probe::first-rendered", mount, move || {
+                frame_ready::once(rendered).expect("WinUI Rendered must be available for the native probe")
+            });
+        }
+        let scene: View = Grid::new().width(1000.0).height(720.0).children((self.scene.clone(),)).into();
+        let scene = windows_reactor::provide(ui::pages::activity::frame_context(),
+            self.deferred.then_some(frame_ready::schedule as ui::pages::activity::AfterFrame), scene);
+        cx.window_frame("Activity native mount probe", scene)
     }
 }
 

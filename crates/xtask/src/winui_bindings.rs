@@ -1,10 +1,16 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-const TARGETS: [(&str, &str); 1] = [(
-    "crates/desktop/src/window_press/bindings.txt",
-    "crates/desktop/src/window_press/bindings.rs",
-)];
+const TARGETS: [(&str, &str); 2] = [
+    (
+        "crates/desktop/src/window_press/bindings.txt",
+        "crates/desktop/src/window_press/bindings.rs",
+    ),
+    (
+        "crates/desktop/src/frame_ready/bindings.txt",
+        "crates/desktop/src/frame_ready/bindings.rs",
+    ),
+];
 const REACTOR: &str = "windows-reactor-pre";
 
 pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
@@ -12,7 +18,8 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
         Some(dir) => PathBuf::from(dir),
         None => anyhow::bail!(
             "pass the WinUI metadata: crates/tools/reactor-metadata/winmd of a windows-rs checkout at {}",
-            reactor_commit(workspace_root).unwrap_or_else(|| format!("the commit {REACTOR} was published from"))
+            reactor_commit(workspace_root)
+                .unwrap_or_else(|| format!("the commit {REACTOR} was published from"))
         ),
     };
     anyhow::ensure!(winmd.is_dir(), "no WinUI metadata at {}", winmd.display());
@@ -46,5 +53,7 @@ fn reactor_commit(workspace_root: &Path) -> Option<String> {
         .to_owned();
     let vcs = std::fs::read(Path::new(&manifest).parent()?.join(".cargo_vcs_info.json")).ok()?;
     let vcs: serde_json::Value = serde_json::from_slice(&vcs).ok()?;
-    vcs["git"]["sha1"].as_str().map(|sha| format!("{sha} ({REACTOR})"))
+    vcs["git"]["sha1"]
+        .as_str()
+        .map(|sha| format!("{sha} ({REACTOR})"))
 }

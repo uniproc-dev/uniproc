@@ -368,4 +368,44 @@ mod tests {
         assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
     }
 
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn activity_keeps_expanded_rows_and_catches_up_when_returning(h: &mut Harness) {
+        use app_contracts::features::activity::{ActivityState, ShowSeries};
+        use app_contracts::features::agents::{ProcessCame, ProcessEvent, ProcessInstance, WindowsProcessEvents};
+        use guinea::prelude::Load;
+        use std::sync::Arc;
+        use ui::pages::activity::ActivityMark;
+        start(h);
+        let h = &*h;
+        let mut app = crate::test_support::mount_application(h, Route::Activity(ActivityRoute::Overview)).unwrap();
+        h.advance(Duration::from_secs(1));
+        app.settle();
+        h.dispatch::<ActivityState>().emit(ShowSeries(false));
+        app.settle();
+        let now = (domain::features::activity::ActivityDeps::default().now)();
+        let event = |pid| ProcessEvent::Came(ProcessCame {
+            instance: ProcessInstance { pid, sequence: 1 },
+            at: now - 10_000_000,
+            image_path: format!(r"C:\Activity Fixture\process-{pid}.exe").into(),
+            command_line: format!("process-{pid}.exe --sample").into(),
+            ..Default::default()
+        });
+        h.publish(WindowsProcessEvents { events: Arc::from([event(120_001)]), ..Default::default() }).settle();
+        h.advance(Duration::from_secs(1));
+        app.settle();
+        app.item(0).click(ActivityMark::Row).settle();
+        app.settle();
+        assert!(app.items().iter().any(|item| item.find(ActivityMark::Facts).is_some()));
+        app.navigate(Route::Settings {}).settle();
+        app.settle();
+        h.publish(WindowsProcessEvents { events: Arc::from([event(120_002)]), ..Default::default() }).settle();
+        h.advance(Duration::from_secs(6));
+        app.settle();
+        assert!(matches!(&h.state::<ActivityState>().view, Load::Ready(view) if view.rows.len() == 1), "hidden view: {:?}", h.state::<ActivityState>().view);
+        app.navigate(Route::Activity(ActivityRoute::Overview)).settle();
+        app.settle();
+        assert!(matches!(&h.state::<ActivityState>().view, Load::Ready(view) if view.rows.len() == 2));
+        assert!(app.items().iter().any(|item| item.find(ActivityMark::Facts).is_some()));
+    }
+
 }

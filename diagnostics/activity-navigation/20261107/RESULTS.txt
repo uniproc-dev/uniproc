@@ -1,0 +1,94 @@
+Activity first UI frame, 2026-11-07
+
+Implemented
+- The 200-row Activity list now uses keyed VirtualSource/ItemsRepeater. The
+  key revision follows ordered process-instance keys, including reorders at the
+  same length. Expansion, selection, pinning, context menus and the earlier
+  footer remain covered by the existing 31 Activity checks through virtual items.
+- ActivityArea is kept across top-level navigation. Its ActivityWatchFeature owns
+  refresh/flush timers at the area's scope and requests a fresh view on waking.
+  The app-lifetime log keeps collecting while the area sleeps. A real-tree
+  harness regression verifies catch-up and preservation of expanded facts.
+- The first Activity scene reserves the chart's height and shows Loading chart.
+  After that scene is committed, a raw component registers a one-shot native
+  CompositionTarget.Rendered handler. The handler queues its ready message at
+  low priority; only that later message constructs/publishes the Scatter view.
+  There is no timeout. Event and pending work are cancelled on teardown. The
+  factory reads its newest input, including updates received while waiting.
+- Production uses the normal registry Reactor. The native frame hook is a small
+  generated WinUI bridge, not a custom chart renderer.
+
+Method
+The existing desktop/examples/activity_mount_probe.rs creates a separate WinUI
+window, mounts the real ActivityPage, removes it and mounts it again. Data is
+prepared before timing. It tests 0, 20 and 200 rows, four visits each. Each run
+closes its own window. All CSV rows are retained; medians below use visits 1..3
+at 200 rows. This is a small sequential experiment, not a statistical guarantee.
+The scene is declared at 1000 by 720 DIPs. There are no service/IPC operations,
+user-input automation or live-app navigation in the probe. No own compilation
+runs during measurement; external machine load was not controlled.
+
+Both sides use Guinea 0.35.4, widgets from guinea-plugins v0.35.1 and Reactor
+0.107.1. A diagnostic-only copy of registry Reactor changes only initial native
+Activate to ShowWindow(SW_SHOWNOACTIVATE). The same driver is used for both sides.
+Registry/vendor sources are unchanged; no local patch remains in Cargo.lock.
+The final driver confirmed a visible main-window handle for each case, without
+activating the window. Its source copy was prepared by the Guinea owner at
+D:/projects/guinea/target/reactor-noactivate-0.107.1.
+
+Metrics
+rust_view_ms: ActivityPage::view construction; excludes later raw-component and
+virtual-item expansion, so it is not total rendering work.
+ui_turn_ms: elapsed to the next UI timer callback. This is not first paint: one
+previous trial returned at 257 ms even though Rendered had occurred at 38 ms.
+first_rendered_ms: elapsed to the first WinUI core Rendered event subscribed
+AFTER committing this mount, with a mount-generation check. This is not GPU/DWM
+present latency. The event is thread-wide, not specific to one UIElement; this
+fixture has exactly one window and no other UI work in the process.
+max_gap_ms: maximum sampled UI heartbeat gap during the 350 ms observation period
+following the first callback; a long gap can extend that period. It includes late
+chart work and must not be substituted for first_rendered_ms or CPU time.
+
+Results A: virtualization only, UI-turn latency
+points       eager StackPanel       ItemsRepeater
+0            276.979 ms              82.515 ms
+100000       457.638 ms             244.837 ms
+The graph still dominates the remaining entry stall in the large-data case;
+these measurements do not separate device, surface, label and point-draw costs.
+
+Results B: one final binary, virtualization on both sides, deferred graph toggle
+points       eager first Rendered   deferred first Rendered
+10000         90.827 ms              37.829 ms
+100000       240.439 ms              36.934 ms
+
+points       eager max UI gap       deferred max UI gap
+10000         95.257 ms              62.786 ms
+100000       241.478 ms             226.645 ms
+
+Interpretation
+The initial scene is substantially cheaper and retains the list/range controls;
+it is not the fully populated chart. All original points remain in the data.
+The 100000-point chart STILL causes a later approximately 227 ms UI stall. This
+change does not claim to eliminate that cost or improve every frame. Scatter's
+native surface/point drawing needs separate attribution/optimization; that exact
+remaining measurement was sent to the widgets owner. Scope keep preserves Rust
+page/chart handles, not a promise that native GPU surfaces survive detachment.
+
+Reproduce
+Build desktop --example activity_mount_probe with the same diagnostic-only
+no-activate Reactor override for every compared binary. Keep a backup of Cargo.lock
+and restore it after the diagnostic build. Do not use that override in production.
+Set UNIPROC_ACTIVITY_NATIVE_DOTS to 10000 or 100000 and
+UNIPROC_ACTIVITY_NATIVE_REPORT to a new CSV path. Unset
+UNIPROC_ACTIVITY_NATIVE_DEFER for eager; set it to 1 for deferred. Run the binary
+with the console hidden. Wait for its normal exit before the next run/build.
+For the list-only control use UNIPROC_ACTIVITY_NATIVE_DOTS=0; before-list source
+is in the parent commit of this change. Capture/rebuild both with the same driver.
+
+WinUI contract
+https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.xaml.media.compositiontarget.rendered?view=windows-app-sdk-1.8
+https://learn.microsoft.com/en-us/windows/windows-app-sdk/api/winrt/microsoft.ui.dispatching.dispatcherqueue.tryenqueue?view=windows-app-sdk-1.8
+
+Generated projection
+cargo run -p xtask -- winui-bindings <Reactor-compatible winmd directory>
+The generator now writes both window_press/bindings.rs and frame_ready/bindings.rs.

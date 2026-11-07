@@ -7,3 +7,4 @@ pub mod lifetimes;
 pub mod picks;
 pub mod rows;
 pub mod timeline;
+pub mod deferred;

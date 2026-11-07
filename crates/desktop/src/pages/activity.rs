@@ -1,5 +1,4 @@
 use app_contracts::features::activity::ActivityState;
-use guinea::feature::Install;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
 use ui::pages::activity::{ActivityPage, ActivityPageMsg};
 use ui::theme::{Palette, scheme_context};
@@ -13,11 +12,6 @@ pub struct Activity(ActivityPage);
 #[page]
 impl Page for Activity {
     type Message = ActivityPageMsg;
-
-    fn install(ctx: &Install) -> anyhow::Result<Self> {
-        domain::features::activity::watch(ctx);
-        Ok(Self::default())
-    }
 
     fn update(&mut self, message: ActivityPageMsg, cx: &mut UpdateCx<'_, Self>) {
         let (_, dispatch) = cx.read::<ActivityState>();
@@ -116,10 +110,29 @@ mod tests {
     }
 
     fn mount(h: &Harness) -> Mounted<'_, Activity> {
+        h.install::<domain::features::activity::ActivityWatchFeature>(&()).unwrap();
         let mut page =
             Mounted::mount_at(h.child(), (), Route::Activity(ActivityRoute::Overview)).unwrap();
         page.settle();
         page
+    }
+
+    fn tree_with_items(page: &mut Mounted<'_, Activity>) -> Node {
+        let mut tree = page.tree();
+        fn attach(node: &mut Node, items: &mut Option<Vec<Node>>) {
+            if node.id.as_deref() == Some(guinea::Mark::name(&ActivityMark::Rows)) {
+                node.children = items.take().unwrap_or_default();
+                return;
+            }
+            for child in &mut node.children { attach(child, items); }
+        }
+        let mut items = Some(if page.find(ActivityMark::Rows).is_some() { page.items() } else { Vec::new() });
+        attach(&mut tree, &mut items);
+        tree
+    }
+
+    fn has(page: &mut Mounted<'_, Activity>, mark: ActivityMark) -> bool {
+        page.find(mark).is_some() || (page.find(ActivityMark::Rows).is_some() && page.items().iter().any(|item| item.find(mark).is_some()))
     }
 
     fn id(pid: u32) -> ProcessInstance {
@@ -198,12 +211,12 @@ mod tests {
         page.settle();
         assert_eq!(DRAWN.get(), 0);
         assert_eq!(listed_now(h), 1);
-        assert!(!says(&page.tree(), "tool.exe"));
+        assert!(!says(&tree_with_items(&mut page), "tool.exe"));
         h.dispatch::<WindowPresentationState>()
             .emit(SetWindowPresented(true));
         page.settle();
         assert_eq!(listed_now(h), 3);
-        assert!(says(&page.tree(), "tool.exe"));
+        assert!(says(&tree_with_items(&mut page), "tool.exe"));
     }
 
     #[guinea::test(iterations = 4)]
@@ -215,9 +228,9 @@ mod tests {
         h.advance(Duration::from_secs(6));
         assert_eq!(listed_now(h), 0, "no view is built for a closed page");
 
-        let page = mount(h);
+        let mut page = mount(h);
 
-        assert_eq!(listed_now(h), 2, "{:#?}", page.tree());
+        assert_eq!(listed_now(h), 2, "{:#?}", tree_with_items(&mut page));
     }
 
     #[guinea::test(iterations = 8)]
@@ -254,7 +267,7 @@ mod tests {
         let mut page = mount(h);
         live(h, &mut page, vec![came(20, 10)]);
 
-        let tree = page.tree();
+        let tree = tree_with_items(&mut page);
         assert!(says(&tree, "tool.exe"), "{tree:#?}");
         assert!(!says(&tree, "tool.exe --check"), "{tree:#?}");
     }
@@ -273,7 +286,7 @@ mod tests {
         page.settle();
 
         assert!(DRAWN.with(Cell::get) <= 2, "drawn {} times", DRAWN.with(Cell::get));
-        assert_eq!(rows(&page.tree()), 40, "{:#?}", page.tree());
+        assert_eq!(rows(&tree_with_items(&mut page)), 40, "{:#?}", tree_with_items(&mut page));
     }
 
     #[guinea::test(iterations = 4)]
@@ -289,7 +302,7 @@ mod tests {
         live(h, &mut page, vec![came(20, 10), quick, came(21, 20), went(21, 26)],
         );
 
-        let tree = page.tree();
+        let tree = tree_with_items(&mut page);
         assert!(says(&tree, "340 ms"), "{tree:#?}");
         assert!(says(&tree, "6 min"), "{tree:#?}");
     }
@@ -308,11 +321,11 @@ mod tests {
         });
         live(h, &mut page, vec![coded]);
         let shows_code = |node: &Node| mentions(node, "code 3");
-        assert!(!shows_code(&page.tree()), "{:#?}", page.tree());
+        assert!(!shows_code(&tree_with_items(&mut page)), "{:#?}", tree_with_items(&mut page));
 
-        page.click(ActivityMark::Row).settle();
+        page.item(0).click(ActivityMark::Row).settle();
         page.settle();
-        assert!(shows_code(&page.tree()), "{:#?}", page.tree());
+        assert!(shows_code(&tree_with_items(&mut page)), "{:#?}", tree_with_items(&mut page));
     }
 
     #[guinea::test(iterations = 4)]
@@ -321,14 +334,14 @@ mod tests {
         let h = &*h;
         let mut page = mount(h);
         live(h, &mut page, vec![came(20, 10)]);
-        assert_eq!(rows(&page.tree()), 1, "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Facts).is_none());
+        assert_eq!(rows(&tree_with_items(&mut page)), 1, "{:#?}", tree_with_items(&mut page));
+        assert!(!has(&mut page, ActivityMark::Facts));
 
-        page.click(ActivityMark::Row).settle();
+        page.item(0).click(ActivityMark::Row).settle();
         page.settle();
 
-        let tree = page.tree();
-        assert!(page.find(ActivityMark::Facts).is_some(), "{tree:#?}");
+        let tree = tree_with_items(&mut page);
+        assert!(has(&mut page, ActivityMark::Facts), "{tree:#?}");
         assert!(says(&tree, "tool.exe --check"), "{tree:#?}");
     }
 
@@ -346,27 +359,27 @@ mod tests {
         let mut page = mount(h);
         live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)],
         );
-        assert!(page.find(ActivityMark::Selected).is_none(), "{:#?}", page.tree());
+        assert!(!has(&mut page, ActivityMark::Selected), "{:#?}", tree_with_items(&mut page));
 
-        page.click(ActivityMark::Row).settle();
+        page.item(0).click(ActivityMark::Row).settle();
         page.settle();
-        assert!(page.find(ActivityMark::Selected).is_some(), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Facts).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::Selected), "{:#?}", tree_with_items(&mut page));
+        assert!(has(&mut page, ActivityMark::Facts), "{:#?}", tree_with_items(&mut page));
 
         live(h, &mut page, vec![came_from(22, 1, r"C:\Third\third.exe", 30)],
         );
 
-        let tree = page.tree();
+        let tree = tree_with_items(&mut page);
         assert_eq!(rows(&tree), 3, "{tree:#?}");
         let top = first_row(&tree).expect("a row");
         assert!(says(top, "other.exe"), "the clicked row is still first: {tree:#?}");
-        assert!(page.find(ActivityMark::Facts).is_some(), "{tree:#?}");
-        assert!(page.find(ActivityMark::SelectedIndicator).is_some());
+        assert!(has(&mut page, ActivityMark::Facts), "{tree:#?}");
+        assert!(has(&mut page, ActivityMark::SelectedIndicator));
         h.publish(PressedAway).settle();
         page.settle();
-        assert!(page.find(ActivityMark::Selected).is_none());
-        assert!(page.find(ActivityMark::SelectedIndicator).is_none());
-        assert!(page.find(ActivityMark::Facts).is_some());
+        assert!(!has(&mut page, ActivityMark::Selected));
+        assert!(!has(&mut page, ActivityMark::SelectedIndicator));
+        assert!(has(&mut page, ActivityMark::Facts), "{:#?}", tree_with_items(&mut page));
     }
 
     #[guinea::test(iterations = 4)]
@@ -376,7 +389,7 @@ mod tests {
         let mut page = mount(h);
         live(h, &mut page, vec![went(30, 20)]);
 
-        let tree = page.tree();
+        let tree = tree_with_items(&mut page);
         assert!(says(&tree, "Process 30"), "{tree:#?}");
         assert!(!says(&tree, "30"), "{tree:#?}");
     }
@@ -409,18 +422,18 @@ mod tests {
                 came_from(22, 4, GIT, 30),
             ],
         );
-        assert_eq!(rows(&page.tree()), 2, "{:#?}", page.tree());
-        assert!(says(&page.tree(), "git.exe × 3"), "{:#?}", page.tree());
+        assert_eq!(rows(&tree_with_items(&mut page)), 2, "{:#?}", tree_with_items(&mut page));
+        assert!(says(&tree_with_items(&mut page), "git.exe × 3"), "{:#?}", tree_with_items(&mut page));
 
         page.click(ActivityMark::Series).settle();
         h.advance(Duration::from_secs(1));
         page.settle();
-        assert_eq!(rows(&page.tree()), 4, "{:#?}", page.tree());
+        assert_eq!(rows(&tree_with_items(&mut page)), 4, "{:#?}", tree_with_items(&mut page));
     }
 
     fn right_click(page: &mut Mounted<'_, Activity>) {
         page.send(ActivityPageMsg::MenuAnchor { x: 40.0, y: 60.0 });
-        page.click(ActivityMark::Row).settle();
+        page.item(0).click(ActivityMark::Row).settle();
         page.settle();
     }
 
@@ -445,9 +458,9 @@ mod tests {
         live(h, &mut page, vec![came(20, 10)]);
 
         right_click(&mut page);
-        assert!(menu_open(&page), "{:#?}", page.tree());
+        assert!(menu_open(&page), "{:#?}", tree_with_items(&mut page));
 
-        let tree = page.tree();
+        let tree = tree_with_items(&mut page);
         assert!(keeps(&tree, ActivityMark::Row), "{tree:#?}");
         assert!(keeps(&tree, ActivityMark::RowMenuBackdrop), "{tree:#?}");
     }
@@ -459,12 +472,12 @@ mod tests {
         let mut page = mount(h);
         live(h, &mut page, vec![came(20, 10)]);
 
-        page.click(ActivityMark::Row).settle();
+        page.item(0).click(ActivityMark::Row).settle();
         page.settle();
-        assert!(page.find(ActivityMark::Facts).is_some(), "{:#?}", page.tree());
-        assert!(!menu_open(&page), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::HideExe).is_none(), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Only).is_none(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::Facts), "{:#?}", tree_with_items(&mut page));
+        assert!(!menu_open(&page), "{:#?}", tree_with_items(&mut page));
+        assert!(!has(&mut page, ActivityMark::HideExe), "{:#?}", tree_with_items(&mut page));
+        assert!(!has(&mut page, ActivityMark::Only), "{:#?}", tree_with_items(&mut page));
     }
 
     #[guinea::test(iterations = 4)]
@@ -475,21 +488,21 @@ mod tests {
         live(h, &mut page, vec![came(20, 10)]);
 
         right_click(&mut page);
-        assert!(menu_open(&page), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Facts).is_none(), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Selected).is_some(), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::HideExe).is_some(), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::HideFolder).is_some(), "{:#?}", page.tree());
+        assert!(menu_open(&page), "{:#?}", tree_with_items(&mut page));
+        assert!(!has(&mut page, ActivityMark::Facts), "{:#?}", tree_with_items(&mut page));
+        assert!(has(&mut page, ActivityMark::Selected), "{:#?}", tree_with_items(&mut page));
+        assert!(has(&mut page, ActivityMark::HideExe), "{:#?}", tree_with_items(&mut page));
+        assert!(has(&mut page, ActivityMark::HideFolder), "{:#?}", tree_with_items(&mut page));
 
         page.click(ActivityMark::RowMenuBackdrop).settle();
         page.settle();
-        assert!(!menu_open(&page), "{:#?}", page.tree());
+        assert!(!menu_open(&page), "{:#?}", tree_with_items(&mut page));
 
         right_click(&mut page);
-        assert!(menu_open(&page), "{:#?}", page.tree());
+        assert!(menu_open(&page), "{:#?}", tree_with_items(&mut page));
         h.publish(PressedAway).settle();
         page.settle();
-        assert!(!menu_open(&page), "a press elsewhere in the window closes it: {:#?}", page.tree());
+        assert!(!menu_open(&page), "a press elsewhere in the window closes it: {:#?}", tree_with_items(&mut page));
         right_click(&mut page);
         h.publish(app_contracts::features::window::Deactivated).settle();
         page.settle();
@@ -511,10 +524,10 @@ mod tests {
                 came_from(22, 4, GIT, 30),
             ],
         );
-        assert_eq!(rows(&page.tree()), 2, "{:#?}", page.tree());
+        assert_eq!(rows(&tree_with_items(&mut page)), 2, "{:#?}", tree_with_items(&mut page));
 
         right_click(&mut page);
-        assert!(page.find(ActivityMark::HideLauncher).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::HideLauncher), "{:#?}", tree_with_items(&mut page));
     }
 
     #[guinea::test(iterations = 4)]
@@ -525,16 +538,16 @@ mod tests {
         live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)],
         );
         right_click(&mut page);
-        assert!(page.find(ActivityMark::HideExe).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::HideExe), "{:#?}", tree_with_items(&mut page));
 
         page.click(ActivityMark::HideExe).settle();
         page.settle();
         assert!(!menu_open(&page), "a command closes the menu");
         h.advance(Duration::from_secs(1));
         page.settle();
-        assert_eq!(rows(&page.tree()), 1, "{:#?}", page.tree());
-        assert!(!says(&page.tree(), "other.exe"), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Picked).is_none(), "{:#?}", page.tree());
+        assert_eq!(rows(&tree_with_items(&mut page)), 1, "{:#?}", tree_with_items(&mut page));
+        assert!(!says(&tree_with_items(&mut page), "other.exe"), "{:#?}", tree_with_items(&mut page));
+        assert!(!has(&mut page, ActivityMark::Picked), "{:#?}", tree_with_items(&mut page));
     }
 
     #[guinea::test(iterations = 4)]
@@ -545,14 +558,14 @@ mod tests {
         live(h, &mut page, vec![came(20, 10), came_from(21, 1, r"C:\Other\other.exe", 20)],
         );
         right_click(&mut page);
-        assert!(page.find(ActivityMark::Only).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::Only), "{:#?}", tree_with_items(&mut page));
 
         page.click(ActivityMark::Only).settle();
         h.advance(Duration::from_secs(1));
         page.settle();
-        assert_eq!(rows(&page.tree()), 1, "{:#?}", page.tree());
-        assert!(!says(&page.tree(), "tool.exe"), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Picked).is_some(), "{:#?}", page.tree());
+        assert_eq!(rows(&tree_with_items(&mut page)), 1, "{:#?}", tree_with_items(&mut page));
+        assert!(!says(&tree_with_items(&mut page), "tool.exe"), "{:#?}", tree_with_items(&mut page));
+        assert!(has(&mut page, ActivityMark::Picked), "{:#?}", tree_with_items(&mut page));
     }
 
     fn stored(store: &amethystate::Store) -> ActivitySettings {
@@ -617,7 +630,7 @@ mod tests {
             Span::Connected,
         ];
         let offered: Vec<Span> = spans.into_iter().filter(|&span| page.find(span).is_some()).collect();
-        assert_eq!(offered, spans, "{:#?}", page.tree());
+        assert_eq!(offered, spans, "{:#?}", tree_with_items(&mut page));
 
         page.click(Span::Day).settle();
         page.settle();
@@ -813,8 +826,8 @@ mod tests {
         let h = &*h;
         let mut page = tool_and_taskhost(h);
         page.settle();
-        assert!(page.find(ActivityMark::LegendGroup).is_some(), "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::LegendOther).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::LegendGroup), "{:#?}", tree_with_items(&mut page));
+        assert!(has(&mut page, ActivityMark::LegendOther), "{:#?}", tree_with_items(&mut page));
 
         page.click(ActivityMark::LegendGroup).settle();
         page.settle();
@@ -835,7 +848,7 @@ mod tests {
         let mut page = tool_and_taskhost(h);
         page.settle();
 
-        let tree = page.tree();
+        let tree = tree_with_items(&mut page);
         assert_eq!(rows(&tree), 2, "{tree:#?}");
         assert_eq!(marked(&tree, "Stripe"), 1, "{tree:#?}");
     }
@@ -849,7 +862,7 @@ mod tests {
         let taskhost = Pick::Exe("taskhostw.exe".into());
 
         right_click(&mut page);
-        assert!(page.find(ActivityMark::NewGroup).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::NewGroup), "{:#?}", tree_with_items(&mut page));
         page.click(ActivityMark::NewGroup).settle();
         page.settle();
         let groups = h.state::<ActivityState>().groups.clone();
@@ -858,7 +871,7 @@ mod tests {
         assert!(!menu_open(&page), "a command closes the menu");
 
         right_click(&mut page);
-        assert!(page.find(ActivityMark::PutIn).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::PutIn), "{:#?}", tree_with_items(&mut page));
         page.click(ActivityMark::PutIn).settle();
         page.settle();
         let groups = h.state::<ActivityState>().groups.clone();
@@ -872,7 +885,7 @@ mod tests {
         let h = &*h;
         let mut page = mount(h);
         live(h, &mut page, vec![came(20, 10)]);
-        assert!(page.find(ActivityMark::ManageGroups).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::ManageGroups), "{:#?}", tree_with_items(&mut page));
 
         page.click(ActivityMark::ManageGroups).settle();
 
@@ -885,12 +898,12 @@ mod tests {
         let h = &*h;
         let mut page = mount(h);
         live(h, &mut page, vec![went(30, 20)]);
-        assert_eq!(rows(&page.tree()), 1, "{:#?}", page.tree());
-        assert!(page.find(ActivityMark::Menu).is_some(), "{:#?}", page.tree());
+        assert_eq!(rows(&tree_with_items(&mut page)), 1, "{:#?}", tree_with_items(&mut page));
+        assert!(has(&mut page, ActivityMark::Menu), "{:#?}", tree_with_items(&mut page));
 
         page.click(ActivityMark::Went).settle();
         page.settle();
 
-        assert!(page.find(ActivityMark::Empty).is_some(), "{:#?}", page.tree());
+        assert!(has(&mut page, ActivityMark::Empty), "{:#?}", tree_with_items(&mut page));
     }
 }

@@ -1,4 +1,5 @@
-use std::collections::HashSet;
+use std::collections::{HashSet, hash_map::DefaultHasher};
+use std::hash::{Hash, Hasher};
 use std::rc::Rc;
 
 use app_contracts::features::activity::{ActivityRow, Came, Launcher, Series, Went};
@@ -8,7 +9,7 @@ use guinea::winui::MarkExt;
 use guinea::Mark;
 use windows_reactor::{
     keyed, Border, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment,
-    KeyedView, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View,
+    ItemsRepeater, KeyedView, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View, VirtualSource,
 };
 
 use super::super::marks::ActivityMark;
@@ -71,32 +72,34 @@ fn key(instance: ProcessInstance) -> String {
 }
 
 pub fn rows(list: Rows) -> View {
-    let mut children: Vec<KeyedView> = list
-        .rows
-        .iter()
-        .map(|row| {
-            let item = Item {
+    let count = list.rows.len() + usize::from(list.earlier > 0);
+    let mut revision = DefaultHasher::new();
+    for row in list.rows.iter() { row.key().hash(&mut revision); }
+    (list.earlier > 0).hash(&mut revision);
+    let list = Rc::new(list);
+    let keys = list.clone();
+    let margin = crate::widgets::table::Look::standard(list.palette).rows_margin();
+    let source = VirtualSource::new(
+        revision.finish(),
+        count,
+        move |index| keys.rows.get(index).map(|row| key(row.key())).unwrap_or_else(|| "earlier".into()),
+        move |index| {
+            let Some(row) = list.rows.get(index) else {
+                return caption(list.l10n.activity_earlier(list.earlier as i64))
+                    .foreground(list.palette.secondary_text)
+                    .margin(Thickness::uniform(space::Cell)).into();
+            };
+            item_view(&Item {
                 row: row.clone(),
                 open: list.expanded.contains(&row.key()),
                 selected: list.selected == Some(row.key()),
                 l10n: list.l10n.clone(),
                 palette: list.palette,
                 on_press: list.on_press.clone(),
-            };
-            keyed(key(row.key()), item_view(&item))
-        })
-        .collect();
-    if list.earlier > 0 {
-        children.push(keyed(
-            "earlier",
-            caption(list.l10n.activity_earlier(list.earlier as i64))
-                .foreground(list.palette.secondary_text)
-                .margin(Thickness::uniform(space::Cell)),
-        ));
-    }
-    StackPanel::new().mark(ActivityMark::Rows)
-        .margin(crate::widgets::table::Look::standard(list.palette).rows_margin())
-        .keyed_children(children).into()
+            })
+        },
+    );
+    ItemsRepeater::new().mark(ActivityMark::Rows).margin(margin).virtual_source(source).into()
 }
 
 fn centered(content: impl Into<String>) -> View {
