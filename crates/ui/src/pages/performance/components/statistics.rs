@@ -128,7 +128,7 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
         };
         let virtualization = match inventory {
             Some(value) if value.hypervisor_present == Some(true) => {
-                l10n.performance_hypervisor_present()
+                l10n.performance_virtualization_enabled()
             }
             Some(value) => match value.virtualization_firmware_enabled {
                 Some(true) => l10n.performance_virtualization_enabled(),

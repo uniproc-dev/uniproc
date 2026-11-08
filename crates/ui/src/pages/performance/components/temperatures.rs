@@ -42,25 +42,6 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
     let mut content = Vec::<View>::new();
     if props.selected == Resource::Cpu {
         let current = current_temperature(props, Resource::Cpu);
-        let readings = props
-            .state
-            .sample
-            .as_ref()
-            .into_iter()
-            .filter(|sample| sample.temperatures.status == TemperatureStatus::Available)
-            .flat_map(|sample| sample.cores.iter())
-            .filter_map(|core| core.celsius.filter(|value| value.is_finite()));
-        let (sum, count, maximum) = readings.fold(
-            (0.0, 0usize, None::<f64>),
-            |(sum, count, maximum), value| {
-                (
-                    sum + value,
-                    count + 1,
-                    Some(maximum.map_or(value, |maximum| maximum.max(value))),
-                )
-            },
-        );
-        let average = (count > 0).then(|| sum / count as f64);
         let reading = |value: Option<f64>| {
             value.map_or_else(
                 || props.l10n.performance_unavailable(),
@@ -71,10 +52,6 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                 },
             )
         };
-        let summary = [
-            (props.l10n.performance_temperature_average(), average),
-            (props.l10n.performance_temperature_maximum(), maximum),
-        ];
         content.push(
             StackPanel::new()
                 .spacing(space::Compact)
@@ -82,29 +59,6 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
                     caption(props.l10n.performance_temperature())
                         .foreground(props.palette.secondary_text),
                     display(reading(current)),
-                    Grid::new()
-                        .columns([GridLength::Auto; 2])
-                        .rows([GridLength::Auto; 2])
-                        .column_spacing(space::Control)
-                        .row_spacing(space::Compact)
-                        .children(
-                            summary
-                                .into_iter()
-                                .enumerate()
-                                .flat_map(|(index, (label, value))| {
-                                    [
-                                        caption(label)
-                                            .grid_row(index as i32)
-                                            .foreground(props.palette.secondary_text)
-                                            .into(),
-                                        caption(reading(value))
-                                            .grid_row(index as i32)
-                                            .grid_column(1)
-                                            .into(),
-                                    ]
-                                })
-                                .collect::<Vec<View>>(),
-                        ),
                 ))
                 .into(),
         );

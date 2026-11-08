@@ -150,9 +150,17 @@ mod tests {
         page.settle();
         assert!(says(&page.tree(), "0"));
         assert!(says(&page.tree(), "0:00:00:00"));
-        assert!(says(&page.tree(), "Hypervisor present"));
+        assert!(says(&page.tree(), "Enabled"));
         assert!(!says(&page.tree(), "Disabled"));
         assert!(!says(&page.tree(), "2.90 GHz"));
+        sample.machine.cpu_inventory = Some(Arc::new(WindowsCpuInventory {
+            hypervisor_present: Some(false), virtualization_firmware_enabled: Some(false),
+            ..Default::default()
+        }));
+        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone()))).settle();
+        page.settle();
+        assert!(says(&page.tree(), "Disabled"));
+        assert!(!says(&page.tree(), "Enabled"));
         sample.machine.system_stats = None;
         sample.machine.cpu_inventory = None;
         h.publish(WindowsReportMessage::Report(Arc::new(sample))).settle();
@@ -222,8 +230,8 @@ mod tests {
         assert!(page.find(PerformanceMark::CoreTemperatures).is_none());
         assert!(!says(&page.tree(), "Core 1"));
         assert!(!says(&page.tree(), "Core 2"));
-        assert!(says(&page.tree(), "t° avg"));
-        assert!(says(&page.tree(), "t° max"));
+        assert!(!says(&page.tree(), "t° avg"));
+        assert!(!says(&page.tree(), "t° max"));
         assert!(says(&page.tree(), "51.5 °C"));
         assert!(!says(&page.tree(), "30.0 °C"));
         assert!(!says(&page.tree(), "62.5 °C"));
@@ -232,7 +240,7 @@ mod tests {
             app_contracts::features::settings::ShowTemperatureValues(true),
         );
         page.settle();
-        assert!(says(&page.tree(), "48.0 °C"));
+        assert!(!says(&page.tree(), "48.0 °C"));
         assert!(says(&page.tree(), "3.20 GHz"));
         assert!(says(&page.tree(), "51.5 °C"));
         page.click(PerformanceMark::MemoryResource).settle();

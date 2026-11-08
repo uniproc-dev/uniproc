@@ -241,15 +241,14 @@ CPU identity comes from `WindowsMachineStats::cpu_name`, independently of temper
 backend availability. Per-core readings use the service's LHM `CPU Core #N` sensor names,
 not logical processor indices; package and aggregate sensors stay separate. Unknown
 sensor layouts remain ordinary named readings. The CPU temperature section shows a
-large package reading with two compact rows beneath it: current-core average and
-maximum, each with its label before the value. Missing core readings are excluded from the average and maximum.
+large package reading without core-average or maximum summary rows.
 There is no core grid or bottom status bar. CPU statistics and temperatures occupy
 separate unframed sections below the chart. The statistics use independent content-sized columns per row:
 Utilization/Speed, then Processes/Threads/Handles, then an independent Up time block.
 CPU inventory, system-wide process/thread/handle counts and uptime come from the
 service. Optional groups and individual inventory fields remain unavailable when absent;
 maximum frequency is never substituted for base frequency. A present hypervisor is
-shown explicitly rather than being interpreted as disabled firmware virtualization.
+shown as Enabled; otherwise firmware virtualization status is used.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.
 
