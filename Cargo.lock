@@ -5134,8 +5134,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-agent"
-version = "0.29.0"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.29.0#da122213cda6f5603009b202ad74a73bdd9aea29"
+version = "0.29.1"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.29.1#a3d16f59898eb8247d0e79e4a7106d60d147dfe5"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -5156,8 +5156,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-core"
-version = "0.29.0"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.29.0#da122213cda6f5603009b202ad74a73bdd9aea29"
+version = "0.29.1"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.29.1#a3d16f59898eb8247d0e79e4a7106d60d147dfe5"
 dependencies = [
  "amethystate",
  "anyhow",
