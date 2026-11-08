@@ -9,7 +9,7 @@ use guinea::winui::MarkExt;
 use guinea::Mark;
 use windows_reactor::{
     keyed, Border, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment,
-    ItemsRepeater, KeyedView, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View, VirtualSource,
+    ItemsRepeater, KeyedView, ThemeBrush, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View, VirtualSource,
 };
 
 use super::super::marks::ActivityMark;
@@ -25,6 +25,7 @@ struct Line;
 #[expect(non_upper_case_globals)]
 impl Line {
     const Icon: f64 = 20.0;
+    const Time: f64 = 64.0;
     const Indent: f64 = 80.0;
     const Stripe: f64 = 3.0;
 }
@@ -52,9 +53,11 @@ struct Item {
 fn item_view(item: &Item) -> View {
     let mut layers: Vec<View> = Vec::new();
     if item.selected {
-        layers.push(Border::new().height(size::ProcessRow)
-            .vertical_alignment(VerticalAlignment::Top)
-            .content(crate::widgets::selection::selection_indicator().mark(ActivityMark::SelectedIndicator)).into());
+        layers.push(Border::new().mark(ActivityMark::SelectedIndicator)
+            .width(Line::Stripe).corner_radius(2.0).background(ThemeBrush::Accent)
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .vertical_alignment(VerticalAlignment::Stretch)
+            .margin(Thickness::new(5.0, space::Control, 0.0, space::Control)).into());
     } else if let Some(hue) = item.row.hue() {
         layers.push(Border::new().mark(ActivityMark::Stripe).width(Line::Stripe)
             .horizontal_alignment(HorizontalAlignment::Left)
@@ -99,7 +102,7 @@ pub fn rows(list: Rows) -> View {
             })
         },
     );
-    ItemsRepeater::new().mark(ActivityMark::Rows).margin(margin).virtual_source(source).into()
+    ItemsRepeater::new().mark(ActivityMark::Rows).horizontal_alignment(HorizontalAlignment::Stretch).margin(margin).virtual_source(source).into()
 }
 
 fn centered(content: impl Into<String>) -> View {
@@ -126,7 +129,7 @@ fn spaced(parts: Vec<KeyedView>) -> View {
 
 fn line(at: String, glyph: View, main: View, trailing: View, palette: Palette) -> View {
     Grid::new()
-        .columns([GridLength::Auto, GridLength::Pixel(Line::Icon), GridLength::Star(1.0), GridLength::Auto])
+        .columns([GridLength::Pixel(Line::Time), GridLength::Pixel(Line::Icon), GridLength::Star(1.0), GridLength::Auto])
         .min_height(size::ProcessRow)
         .children((
             caption(at)
@@ -282,10 +285,7 @@ fn series_view(item: &Item, series: &Series) -> View {
             keyed("launcher", centered(series.launcher.to_string())),
             keyed("names", secondary(series_names(series, l10n), *palette)),
         ]),
-        secondary(
-            l10n.activity_series_summary(series.count as i64, series.went as i64),
-            *palette,
-        ),
+        super::counts::counts(series.count, series.went, l10n, *palette),
         *palette,
     );
     let body = if open {

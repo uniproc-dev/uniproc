@@ -354,6 +354,7 @@ impl ActivityPage {
             let anchored = forward;
             let scroller = ScrollViewer::new()
                 .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                .horizontal_alignment(HorizontalAlignment::Stretch)
                 .content(rows(Rows {
                     rows: Rc::from(placed),
                     earlier: view.earlier,
@@ -412,12 +413,16 @@ impl ActivityPage {
             .children(layers);
 
         let (from, to) = (format::clock(view.from), format::clock(view.to));
-        let status = if view.lost > 0 {
-            l10n.activity_range_lost(from, to, view.came as i64, view.went as i64, view.lost as i64)
-        } else {
-            l10n.activity_range(from, to, view.came as i64, view.went as i64)
-        };
-        page_frame(header, body, status_text(status, palette), palette)
+        let mut parts: Vec<View> = vec![
+            caption(l10n.activity_time_range(from, to)).width(164.0)
+                .foreground(palette.secondary_text).vertical_alignment(VerticalAlignment::Center).into(),
+            super::components::counts::counts(view.came, view.went, l10n, palette),
+        ];
+        if view.lost > 0 {
+            parts.push(caption(l10n.activity_missed(view.lost as i64)).foreground(palette.secondary_text).into());
+        }
+        let status = StackPanel::new().orientation(Orientation::Horizontal).spacing(space::Control).children(parts);
+        page_frame(header, body, status, palette)
     }
 }
 
