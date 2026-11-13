@@ -3,7 +3,8 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use guinea_widgets::chart::{
-    Chart, ChartFrameTiming, ChartGrid, Interpolation, LineChartOptions, LineStroke, Live, Series,
+    Chart, ChartFrameTiming, ChartGrid, Interpolation, LineChartOptions, LineStroke, Live, LiveFps,
+    Series,
 };
 use guinea_widgets::color::{hex, hex_alpha};
 use windows_reactor::{
@@ -166,6 +167,11 @@ impl Component for Probe {
         let dropped = Rc::new(RefCell::new(0));
         let charts: [Chart; 3] = std::array::from_fn(|index| {
             let chart = Chart::default();
+            chart.set_live_fps(match std::env::var("CHART_PROBE_FPS").as_deref() {
+                Ok("30") => LiveFps::Fps30,
+                Ok("60") | Err(_) => LiveFps::Fps60,
+                _ => panic!("CHART_PROBE_FPS must be 30 or 60"),
+            });
             let samples = samples.clone();
             let dropped = dropped.clone();
             chart.set_series_stroke(1, LineStroke::Dash);

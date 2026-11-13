@@ -1,0 +1,172 @@
+diff --git a/crates/ui/src/pages/performance/page.rs b/crates/ui/src/pages/performance/page.rs
+index 7e49ce2..b2cec21 100644
+--- a/crates/ui/src/pages/performance/page.rs
++++ b/crates/ui/src/pages/performance/page.rs
+@@ -16,7 +16,7 @@ use crate::format;
+ use crate::l10n::L10n;
+ use crate::theme::{Palette, radius, size, space};
+ use crate::widgets::card::card;
+-use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
++use crate::widgets::metric_chart::{MetricChart, Scale, cpu_percent_plot, cpu_plot_legend, metric_chart, percent_plot};
+ use crate::widgets::page::{PageMark, page_title};
+ use crate::widgets::text::{body_medium, caption, subtitle};
+ 
+@@ -91,19 +91,17 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
+             palette: props.palette,
+         });
+     }
++    let plot = if resource == Resource::Cpu {
++        cpu_percent_plot(&props.charts[index], history, &props.metrics.kernel_history, props.cadence_ms, props.palette)
++    } else {
++        percent_plot(&props.charts[index], kind, history, props.cadence_ms, props.palette, true)
++    };
+     Border::new()
+         .height(Layout::Chart)
+         .corner_radius(radius::Control)
+         .border_brush(props.palette.divider_stroke)
+         .border_thickness(Thickness::uniform(space::Hairline))
+-        .content(percent_plot(
+-            &props.charts[index],
+-            kind,
+-            history,
+-            props.cadence_ms,
+-            props.palette,
+-            !mini,
+-        ))
++        .content(plot)
+         .into()
+ }
+ 
+@@ -193,6 +191,11 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
+                     .foreground(props.palette.secondary_text),
+             )),
+     ));
++    let legend: View = if props.selected == Resource::Cpu {
++        cpu_plot_legend(props.l10n.performance_total_cpu(), props.l10n.performance_kernel_time(), props.palette)
++    } else {
++        Grid::new().into()
++    };
+     let information: View = if props.selected == Resource::Cpu {
+         Border::new()
+             .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
+@@ -211,7 +214,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
+         .children((
+             StackPanel::new()
+                 .spacing(space::Compact)
+-                .children((title, chart)),
++                .children((title, chart, legend)),
+             ScrollViewer::new()
+                 .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                 .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+diff --git a/crates/ui/src/widgets/metric_chart.rs b/crates/ui/src/widgets/metric_chart.rs
+index 5260abb..d7e4774 100644
+--- a/crates/ui/src/widgets/metric_chart.rs
++++ b/crates/ui/src/widgets/metric_chart.rs
+@@ -1,11 +1,11 @@
+ use app_contracts::features::metrics::History;
+ use app_contracts::features::settings::SidebarChart;
+ use guinea::prelude::Load;
+-use guinea_widgets::chart::{Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, Live, Series};
++use guinea_widgets::chart::{Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, LineStroke, Live, Series};
+ use guinea_widgets::color::{hex, hex_alpha};
+ use windows_canvas::ColorF;
+ use windows_reactor::{
+-    Border, Color, Grid, GridLength, HorizontalAlignment, StackPanel, ThemeBrush, Thickness, VerticalAlignment,
++    Border, Color, Grid, GridLength, HorizontalAlignment, Orientation, StackPanel, ThemeBrush, Thickness, VerticalAlignment,
+     View,
+ };
+ 
+@@ -196,31 +196,63 @@ pub struct MetricChart<'a> {
+     pub palette: Palette,
+ }
+ 
++fn plot_options(ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool) -> LineChartOptions {
++    LineChartOptions {
++        background: None,
++        border: None,
++        grid: grid.then(|| ChartGrid {
++            every_t: Some(Timeline::Tick),
++            at_v: Timeline::Levels.iter().map(|level| ceiling * level / 100.0).collect(),
++            color: color_f(palette.divider_stroke),
++        }),
++        x_window: Some(Timeline::Window),
++        live: Some(Live { per_second: Timeline::PerSecond, lag: cadence_ms }),
++        y_range: Some((0.0, ceiling.max(1.0))),
++        corner_radius: Some((radius::Control - 1.0) as f32),
++    }
++}
++
+ fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool) {
++    chart.set_smooth_live(true);
++    chart.set_series_stroke(1, LineStroke::Solid);
+     chart.publish(
+         vec![Series {
+             color: if muted_line { hex_alpha(rgb(kind), 160) } else { line_color(kind) },
+-            interpolation: Interpolation::Linear,
++            interpolation: Interpolation::Monotone,
+             fill: Some(fill_color(kind)),
+             points,
+         }],
+-        LineChartOptions {
+-            background: None,
+-            border: None,
+-            grid: grid.then(|| ChartGrid {
+-                every_t: Some(Timeline::Tick),
+-                at_v: Timeline::Levels.iter().map(|level| ceiling * level / 100.0).collect(),
+-                color: color_f(palette.divider_stroke),
+-            }),
+-            x_window: Some(Timeline::Window),
+-            live: Some(Live {
+-                per_second: Timeline::PerSecond,
+-                lag: cadence_ms,
+-            }),
+-            y_range: Some((0.0, ceiling.max(1.0))),
+-            corner_radius: Some((radius::Control - 1.0) as f32),
+-        },
++        plot_options(ceiling, cadence_ms, palette, grid),
++    );
++}
++
++pub fn cpu_percent_plot(chart: &Chart, total: &Load<History>, kernel: &Load<History>, cadence_ms: u64, palette: Palette) -> View {
++    chart.set_smooth_live(true);
++    chart.set_series_stroke(1, LineStroke::Dash);
++    chart.publish(
++        [total, kernel].into_iter().enumerate().map(|(index, history)| Series {
++            color: line_color(SidebarChart::Cpu),
++            interpolation: Interpolation::Monotone,
++            fill: (index == 0).then(|| fill_color(SidebarChart::Cpu)),
++            points: history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default(),
++        }).collect(),
++        plot_options(100.0, cadence_ms, palette, true),
+     );
++    chart.view(|_: Option<HoverInfo>| {})
++}
++
++pub fn cpu_plot_legend(total: String, kernel: String, palette: Palette) -> View {
++    StackPanel::new().orientation(Orientation::Horizontal).spacing(space::Header)
++        .children([total, kernel].into_iter().enumerate().map(|(index, label)| {
++            let stroke = StackPanel::new().orientation(Orientation::Horizontal).spacing(2.0)
++                .vertical_alignment(VerticalAlignment::Center)
++                .children((0..if index == 0 { 1 } else { 4 }).map(|_| {
++                    Border::new().width(if index == 0 { 22.0 } else { 4.0 }).height(1.0)
++                        .background(bar_color(SidebarChart::Cpu)).into()
++                }).collect::<Vec<View>>());
++            StackPanel::new().orientation(Orientation::Horizontal).spacing(space::Compact)
++                .children((stroke, caption(label).foreground(palette.secondary_text))).into()
++        }).collect::<Vec<View>>()).into()
+ }
+ 
+ pub fn percent_plot(chart: &Chart, kind: SidebarChart, history: &Load<History>, cadence_ms: u64, palette: Palette, grid: bool) -> View {
+diff --git a/locales/en/pages/performance.ftl b/locales/en/pages/performance.ftl
+index dc1a9da..f5a866c 100644
+--- a/locales/en/pages/performance.ftl
++++ b/locales/en/pages/performance.ftl
+@@ -19,6 +19,8 @@ performance-max-speed = Maximum reported speed
+ performance-logical-processors = Logical processors
+ performance-user = User
+ performance-kernel = Kernel
++performance-total-cpu = Total
++performance-kernel-time = Kernel time
+ performance-in-use = In use
+ performance-available = Available
+ performance-total = Total physical memory

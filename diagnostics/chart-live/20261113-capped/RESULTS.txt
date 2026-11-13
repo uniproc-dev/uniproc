@@ -1,0 +1,47 @@
+Native capped 30/60 comparison, 2026-11-13
+
+Same scene and phase lengths as ../20261113/RESULTS.txt, same binary for both
+targets; CHART_PROBE_FPS=30 or 60 selects LiveFps. The unpublished prototype now
+limits Rendering before surface/device/BeginDraw. Source hashes match before
+and after both runs. One sequential run per target, 30 first; this is a
+preliminary comparison, not a statistically controlled performance claim.
+The earlier methodology and coverage limitations still apply.
+
+                                 30 FPS       60 FPS
+smooth frames per chart / 12s       361          721
+CPU, one logical CPU %           14.942       18.099
+CPU, whole 12-LP machine %        1.245        1.508
+main surface stage sum mean us   85.070       78.999
+main surface stage sum p95 us   132.400      121.100
+main finish p95 us               24.300       20.000
+heartbeat p95 ms                 32.640       32.153
+heartbeat max ms                 54.775       35.787
+paused/unmounted surface paints      0            0
+sequence gaps / overflow          0 / 0        0 / 0
+
+Counts include the initial one-shot paint; continued smooth painting follows
+the requested 30/60 rates rather than approximately 144 native callbacks/s.
+No additional timers force a lower-refresh screen to 60. This scene does not
+measure physical presentation, GPU load, or actual perceived smoothness.
+
+The 30-FPS paused phase has an unattributed CPU outlier of 1.370% of the whole
+machine despite zero surface paints. The 60-FPS paused phase is 0.055%. Do not
+attribute all process CPU to the instrumented surface stages or infer a precise
+30-vs-60 saving from these two short observations. There was no compilation or
+side-by-side comparison window running during the measurements. External
+machine load was not controlled.
+
+After both runs, chart-compare.exe was opened without activation for manual
+evaluation. It shows 30 FPS on the left and 60 on the right with equal 60-second
+histories, two series, monotone curves, identical colors and dimensions.
+Source: ../compare.rs. That window is separate from Uniproc and remains open
+for the user; no manual visual conclusion has been asserted by this report.
+
+consumer-integration.patch contains the tested application integration of the
+prototype API (Monotone, dashed Kernel, shared kernel history and smooth live).
+555 workspace tests passed, 5 ignored, using a temporary local widget override
+with the exact original production lock restored afterward. The test build
+used the preceding cap60 prototype before the configurable LiveFps addition.
+Until a public widget release is available this consumer patch is not applied
+to the production source/dependencies. The shared kernel history and CPU
+temperature placement are already committed independently as 1415aa5.
