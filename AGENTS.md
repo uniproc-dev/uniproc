@@ -409,6 +409,12 @@ allocations are outside the Rust allocator's coverage.
 
 ## Dependencies
 
+Ignat authorizes publishing tested changes and release tags needed for the work
+he has requested. Do not ask for separate approval for each routine release of
+Uniproc or the coordinated stack. Complete the repository's checks and publishing
+workflow, coordinate with its owner, and report the actual published commit/tag.
+This standing instruction was explicitly clarified on 2026-11-13.
+
 - Our crates come from two organisations: `guinea-rs` (guinea, guinea-plugins, guicons,
   amethystate) and `uniproc-dev` (the agents, `uniproc-protocol`, `ogurpchik`). Each repo
   has its own owner; problems found there are reported to it, not patched here.
