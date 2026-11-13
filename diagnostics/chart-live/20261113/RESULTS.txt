@@ -1,0 +1,62 @@
+Native line-chart prototype, 2026-11-13
+
+Three sequential trials of diagnostics/chart-live/native.rs. Each trial has four
+12-second phases: pixel stepping, uncapped smooth live, active=false while still
+mounted, and unmounted. Data continues publishing once per second in every phase.
+One second after unmount the retained handles are reactivated to check that
+detachment itself stops drawing. No application process or service was restarted.
+
+The probe uses a separate optimized dev build (opt-level=2, no debug info) and
+the existing diagnostic Reactor 0.107.1 copy whose initial activation is replaced
+by SW_SHOWNOACTIVATE. Production Cargo.toml/Cargo.lock are unchanged. Canvas is
+0.107.0. Widgets are an unpublished local prototype, not a released dependency.
+The target/chart-native-probe manifest records the actual diagnostic paths.
+widget-source-before.csv and widget-source-after.csv match exactly.
+
+Scene: one 800x180 chart and two 220x52 charts. Each has two series of 61 samples,
+monotone interpolation, a dashed second series, a 60-second time window and a
+one-second lag. This is a synthetic chart scene, not the full Uniproc UI. Both
+pixel and smooth cases use the new prototype; it is not a before/after comparison
+against the published widget renderer. No compilation ran during measurements.
+External machine load and display conditions were not controlled.
+
+The synchronous per-frame observer copies into a preallocated bounded buffer.
+All trials have zero sequence gaps and zero overflow. Recorded frames mean native
+surface drawing attempts, not GPU completion or DWM presentation. SurfaceTiming
+fields are CPU wall durations of instrumented stages, not process CPU attribution.
+The stage_sum columns are sums of those fields, not total UI-thread frame work.
+The first pixel phase includes cold surface/device startup; do not compare its
+means or maximum UI gap directly with steady smooth frames.
+
+run.ps1 samples process CPU once per second. summarize.ps1 uses intervals ending
+3..10 seconds within each nominal phase, away from phase boundaries. Phase labels
+use process-start elapsed time and assume startup below the excluded boundary
+margin. The program's phase clock starts after initialization, so these are
+approximate central observation windows, not exact phase-integrated CPU totals.
+cpu_machine_percent divides process CPU by 12 logical processors on this machine;
+cpu_one_core_percent uses one logical CPU as 100%. Neither measures GPU load.
+
+Uncapped results:
+                        trial 1      trial 2      trial 3
+pixel CPU, machine %       0.569        0.165        0.734
+smooth CPU, machine %      4.004        2.503        4.663
+paused CPU, machine %      0.458        0.037        0.037
+unmounted CPU, machine %   0.018        0.073        0.055
+pixel main frames           146          149          149
+pixel frames per mini        50           50           50
+smooth frames per chart    1731         1732         1730
+paused/unmounted frames       0            0            0
+smooth heartbeat p95 ms   33.317       32.826       33.068
+
+The 16ms chained UI timer is itself quantized to approximately 32ms here. Its
+heartbeat gaps are not presentation frame intervals. The first paused CPU result
+is an unattributed outlier; zero painted frames alone cannot attribute other
+mounted-widget or UI-thread costs.
+
+Conclusion: uncapped smooth live follows approximately 144 native Rendering
+callbacks per second on this machine and materially increases process CPU.
+Caching geometry alone does not make that rate cheap. Pause and unmount stop
+surface drawing in this synthetic scene. This does not yet validate Guinea
+route keep/sleep or real window minimize behavior. The owner received raw data
+and the user's explicit requirement to cap smooth rendering at 60 FPS before
+BeginDraw/paint while computing displacement from elapsed time.

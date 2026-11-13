@@ -1,0 +1,19 @@
+[package]
+name = "chart-native-probe"
+version = "0.1.0"
+edition = "2024"
+[workspace]
+[[bin]]
+name = "chart-native-probe"
+path = "../../diagnostics/chart-live/native.rs"
+[dependencies]
+guinea-widgets = { path = "C:/Users/ignat/.codex/worktrees/progressive-scatter/guinea-plugins/widgets" }
+windows-reactor = { package = "windows-reactor-pre", version = "=0.107.1" }
+[patch.crates-io]
+windows-reactor-pre = { path = "D:/projects/guinea/target/reactor-noactivate-0.107.1" }
+[build-dependencies]
+windows-reactor-setup = "=0.100.0"
+[profile.dev]
+opt-level = 2
+debug = 0
+incremental = false

@@ -1,0 +1,5 @@
+phase,main_frames,mini1_frames,mini2_frames,sequence_gaps,overflow,heartbeat_p95_ms,heartbeat_max_ms
+pixel,146,50,50,0,0,32.864,368.192
+smooth,1731,1731,1731,0,0,33.317,34.901
+paused,0,0,0,0,0,32.790,41.750
+unmounted,0,0,0,0,0,32.780,35.540
