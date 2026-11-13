@@ -17,7 +17,7 @@ use crate::l10n::L10n;
 use crate::theme::{Palette, radius, size, space};
 use crate::widgets::card::card;
 use crate::widgets::metric_chart::{
-    MetricChart, Scale, cpu_percent_plot, cpu_plot_legend, metric_chart, percent_plot,
+    MetricChart, Scale, metric_chart, percent_plot,
 };
 use crate::widgets::page::{PageMark, page_title};
 use crate::widgets::text::{body_medium, caption, subtitle};
@@ -28,7 +28,8 @@ struct Layout;
 impl Layout {
     const Resources: f64 = 210.0;
     const ResourceHeight: f64 = 64.0;
-    const Chart: f64 = 280.0;
+    const ChartMinHeight: f64 = 180.0;
+    const ChartMinWidth: f64 = 320.0;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -54,11 +55,10 @@ impl PerformanceSection {
 pub enum PerformanceMsg {
     SelectResource(Resource),
     SelectSection(PerformanceSection),
-    SelectCpuCells(Vec<u64>),
     SelectCpuPeriod(Option<app_contracts::features::process_chart::CpuPeriod>),
+    FreezeCpuWindow(app_contracts::features::process_chart::CpuPeriod),
     SetCpuInterval(u64),
-    ShowCpuConsumers,
-    SelectCpuMetric(app_contracts::features::process_chart::CpuColorMetric),
+    HoverCpuLayer(Option<u64>),
 }
 
 pub struct PerformanceProps<'a> {
@@ -76,6 +76,7 @@ pub struct PerformanceProps<'a> {
     pub show_temperature_values: bool,
     pub select: Callback<Resource>,
     pub processes: Option<View>,
+    pub processes_selected: bool,
 }
 
 fn label(props: &PerformanceProps<'_>, resource: Resource) -> String {
@@ -127,26 +128,17 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
             palette: props.palette,
         });
     }
-    let plot = if resource == Resource::Cpu {
-        cpu_percent_plot(
-            &props.charts[index],
-            history,
-            &props.metrics.kernel_history,
-            props.cadence_ms,
-            props.palette,
-        )
-    } else {
-        percent_plot(
+    let plot = percent_plot(
             &props.charts[index],
             kind,
             history,
             props.cadence_ms,
             props.palette,
             true,
-        )
-    };
+        );
     Border::new()
-        .height(Layout::Chart)
+        .min_height(Layout::ChartMinHeight)
+        .min_width(Layout::ChartMinWidth)
         .corner_radius(radius::Control)
         .border_brush(props.palette.divider_stroke)
         .border_thickness(Thickness::uniform(space::Hairline))
@@ -198,7 +190,7 @@ fn overview(props: &PerformanceProps<'_>) -> View {
         Resource::Cpu => props.l10n.performance_cpu_history(),
         Resource::Memory => props.l10n.performance_memory_history(),
     };
-    let chart = StackPanel::new().spacing(space::Compact).children((
+    let chart = Grid::new().rows([GridLength::Auto,GridLength::Star(1.0).min(Layout::ChartMinHeight),GridLength::Auto]).row_spacing(space::Compact).children((
         Grid::new()
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .children((
@@ -207,8 +199,9 @@ fn overview(props: &PerformanceProps<'_>) -> View {
                     .grid_column(1)
                     .foreground(props.palette.secondary_text),
             )),
-        graph(props, props.selected, 2, false),
+        Border::new().grid_row(1).content(graph(props, props.selected, 2, false)),
         Grid::new()
+            .grid_row(2)
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .children((
                 caption(props.l10n.performance_history_start())
@@ -218,15 +211,6 @@ fn overview(props: &PerformanceProps<'_>) -> View {
                     .foreground(props.palette.secondary_text),
             )),
     ));
-    let legend: View = if props.selected == Resource::Cpu {
-        cpu_plot_legend(
-            props.l10n.performance_total_cpu(),
-            props.l10n.performance_kernel_time(),
-            props.palette,
-        )
-    } else {
-        Grid::new().into()
-    };
     let information: View = if props.selected == Resource::Cpu {
         Border::new()
             .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
@@ -238,13 +222,14 @@ fn overview(props: &PerformanceProps<'_>) -> View {
             .children((statistics(props), temperatures(props)))
             .into()
     };
-    StackPanel::new()
+    Grid::new()
         .mark(PerformanceMark::OverviewBody)
-        .spacing(space::Control)
+        .rows([GridLength::Star(1.0), GridLength::Auto])
+        .row_spacing(space::Control)
         .children((
             chart,
-            legend,
             ScrollViewer::new()
+                .grid_row(1)
                 .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
                 .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
                 .content(information),
@@ -288,13 +273,20 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     let content = match props.section {
         PerformanceSection::Overview => overview(&props),
         PerformanceSection::Details => details(&props),
-        PerformanceSection::Processes => props.processes.clone().unwrap_or_else(|| overview(&props)),
+        PerformanceSection::Processes => {
+            let mut children = vec![props.processes.clone().unwrap_or_else(|| overview(&props))];
+            if !props.processes_selected {
+                children.push(Border::new().grid_row(1).padding(Thickness::new(0.0,space::Header,0.0,0.0)).content(statistics(&props)).into());
+            }
+            Grid::new().rows([GridLength::Star(1.0), GridLength::Auto]).children(children).into()
+        },
     };
-    let detail = StackPanel::new()
+    let detail = Grid::new()
         .mark(PerformanceMark::Details)
         .margin(Thickness::new(0.0, 0.0, space::Card, 0.0))
-        .spacing(space::Control)
-        .children((title, content));
+        .rows([GridLength::Auto, GridLength::Star(1.0)])
+        .row_spacing(space::Control)
+        .children((title, Border::new().grid_row(1).content(content)));
     let read_section = props.read_section;
     let select_section = props.select_section.clone();
     let mut sections = vec![
@@ -372,15 +364,13 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                         ),
                 ),
             card().grid_row(1).grid_column(1).content(
-                ScrollViewer::new()
+                Border::new()
                     .margin(Thickness::new(
                         space::Card,
                         space::Header,
                         space::Compact,
                         space::Header,
                     ))
-                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-                    .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
                     .content(detail),
             ),
         ))

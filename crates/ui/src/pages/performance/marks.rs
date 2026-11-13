@@ -12,12 +12,8 @@ pub enum PerformanceMark {
     TemperatureChart,
     PowerChart,
     ProcessesTab,
-    ProcessMap,
-    ProcessCell,
     ProcessInspection,
     ProcessHistory,
     ProcessInterval,
-    ProcessMetric,
-    ProcessFullHistory,
-    ProcessShowAll,
+    ProcessClear,
 }

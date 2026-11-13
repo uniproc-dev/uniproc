@@ -8,7 +8,7 @@ fn transport(In(this, event, cx): In<ProcessChartActor, CpuTransport>) {
     };
     if this.transport.is_none() {
         this.book.disconnect();
-        this.cells(false);
+        this.connection(false);
     }
     cx.send(Restart);
 }
@@ -29,10 +29,14 @@ fn streamed(In(this, message, cx): In<ProcessChartActor, Streamed>) {
     match message {
         Streamed::Sample { epoch, batch } if epoch == this.epoch => {
             let to = batch.to;
+            this.book
+                .take_total(batch.from, to, batch.total, batch.capacity_ms);
             this.book.take(batch.from, to, batch.readings);
             this.remember(to);
-            this.cells(true);
-            if to.saturating_sub(this.inspection_at) >= 500 {
+            if this.period.is_none() {
+                this.connection(true);
+            }
+            if this.frozen.is_none() && to.saturating_sub(this.inspection_at) >= 500 {
                 this.inspection_at = to;
                 this.inspect();
                 if let Some(work) = this.work() {
@@ -44,7 +48,7 @@ fn streamed(In(this, message, cx): In<ProcessChartActor, Streamed>) {
             tracing::warn!(%error, "process chart CPU subscription ended");
             this.watching = None;
             this.book.disconnect();
-            this.cells(false);
+            this.connection(false);
             cx.task()
                 .latest()
                 .keyed("cpu-watch-retry")
@@ -58,25 +62,11 @@ fn streamed(In(this, message, cx): In<ProcessChartActor, Streamed>) {
 }
 
 #[handler]
-fn inspected(
-    In(
-        this,
-        Inspected {
-            epoch,
-            selected,
-            inspection,
-            history,
-        },
-        cx,
-    ): In<ProcessChartActor, Inspected>,
-) {
+fn inspected(In(this, Inspected { epoch, composition }, cx): In<ProcessChartActor, Inspected>) {
     this.inspecting = false;
-    this.push.send(ProcessChartMsg::History(Arc::new(history)));
     if epoch == this.inspection_epoch {
-        this.push.send(ProcessChartMsg::Inspection {
-            selected: selected.into(),
-            inspection: Arc::new(inspection),
-        });
+        this.push
+            .send(ProcessChartMsg::Composition(Arc::new(composition)));
     }
     if let Some(work) = this.work() {
         cx.task().spawn(work);
@@ -88,7 +78,7 @@ fn report(In(this, event, _): In<ProcessChartActor, WindowsReportMessage>) {
     let WindowsReportMessage::Report(report) = event else {
         this.report_at = None;
         this.book.disconnect();
-        this.cells(false);
+        this.connection(false);
         return;
     };
     if this
@@ -102,7 +92,10 @@ fn report(In(this, event, _): In<ProcessChartActor, WindowsReportMessage>) {
     if this.watching.is_some() || (this.active && this.presented) {
         return;
     }
-    let to = now_ms();
+    let to = this
+        .report_clock
+        .0
+        .saturating_add(this.report_clock.1.elapsed().as_millis() as u64);
     let from = this.report_at.replace(to).unwrap_or(to);
     let mut groups = std::collections::BTreeMap::<String, super::super::book::Reading>::new();
     for p in report.processes.iter().filter(|p| p.pid != 0) {
@@ -126,7 +119,22 @@ fn report(In(this, event, _): In<ProcessChartActor, WindowsReportMessage>) {
             .zip(p.cpu_percent.is_finite().then_some(p.cpu_percent))
             .map(|(a, b)| (a + b).clamp(0.0, 100.0));
     }
+    let capacity = report
+        .machine
+        .cpu_inventory
+        .as_ref()
+        .and_then(|c| c.logical_processor_count)
+        .or_else(|| {
+            (!report.machine.processors.is_empty())
+                .then_some(report.machine.processors.len() as u32)
+        });
+    this.book.take_total(
+        from,
+        to,
+        Some(report.machine.cpu_percent),
+        capacity.map(|n| (to - from) as f64 * n as f64),
+    );
     this.book.take(from, to, groups.into_values().collect());
     this.remember(to);
-    this.cells(true);
+    this.connection(true);
 }

@@ -1,15 +1,15 @@
 use super::*;
 
 #[handler]
-fn select(In(this, SelectCpuCells(mut selected), cx): In<ProcessChartActor, SelectCpuCells>) {
-    selected.sort_unstable();
-    selected.dedup();
-    this.selected = selected;
+fn period(In(this, SelectCpuPeriod(period), cx): In<ProcessChartActor, SelectCpuPeriod>) {
+    this.period = period.filter(|p| p.from < p.to);
+    if this.period.is_none() {
+        this.frozen = None;
+        this.frozen_window = None;
+    } else if this.frozen.is_none() {
+        this.frozen = Some(this.book.clone());
+    }
     this.inspection_epoch += 1;
-    this.push.send(ProcessChartMsg::Inspection {
-        selected: this.selected.clone().into(),
-        inspection: Arc::default(),
-    });
     this.inspect();
     if let Some(work) = this.work() {
         cx.task().spawn(work);
@@ -17,12 +17,15 @@ fn select(In(this, SelectCpuCells(mut selected), cx): In<ProcessChartActor, Sele
 }
 
 #[handler]
-fn period(In(this, SelectCpuPeriod(period), cx): In<ProcessChartActor, SelectCpuPeriod>) {
-    this.period = period.filter(|p| p.from < p.to);
-    this.inspection_epoch += 1;
-    this.inspect();
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
+fn freeze(In(this, FreezeCpuWindow(window), cx): In<ProcessChartActor, FreezeCpuWindow>) {
+    if this.frozen.is_none() && window.from < window.to {
+        this.frozen = Some(this.book.clone());
+        this.frozen_window = Some(window);
+        this.inspection_epoch += 1;
+        this.inspect();
+        if let Some(work) = this.work() {
+            cx.task().spawn(work);
+        }
     }
 }
 
@@ -42,6 +45,10 @@ fn present(In(this, PresentProcessChart(active), cx): In<ProcessChartActor, Pres
     if this.active != active {
         this.active = active;
         this.push.send(ProcessChartMsg::Active(active));
+        if !active && this.period.is_none() {
+            this.frozen = None;
+            this.frozen_window = None;
+        }
         if active {
             this.inspect();
             if let Some(work) = this.work() {

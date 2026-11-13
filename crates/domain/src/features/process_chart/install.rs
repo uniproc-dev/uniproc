@@ -16,7 +16,6 @@ fn process_chart(
     let interval = settings.interval_ms().get().clamp(100, 60_000);
     let book = Book::restore(settings.slots().get(), now_ms());
     let seed = ProcessChartState {
-        cells: book.cells(),
         interval_ms: interval,
         ..Default::default()
     };

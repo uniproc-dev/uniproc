@@ -67,8 +67,14 @@ fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, po
                 .horizontal_alignment(HorizontalAlignment::Center),))
             .into()
     };
-    StackPanel::new()
-        .spacing(space::Compact)
+    Grid::new()
+        .rows([
+            GridLength::Auto,
+            GridLength::Auto,
+            GridLength::Star(1.0).min(160.0),
+            GridLength::Auto,
+        ])
+        .row_spacing(space::Compact)
         .children((
             Grid::new()
                 .columns([GridLength::Star(1.0), GridLength::Auto])
@@ -80,17 +86,21 @@ fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, po
                     caption(reading).grid_column(1),
                 )),
             caption(limit)
+                .grid_row(1)
                 .opacity(if history.ready().is_some() { 1.0 } else { 0.0 })
                 .foreground(props.palette.secondary_text)
                 .horizontal_alignment(HorizontalAlignment::Right),
             Border::new()
                 .mark(mark)
-                .height(168.0)
+                .grid_row(2)
+                .min_height(160.0)
+                .min_width(260.0)
                 .corner_radius(radius::Control)
                 .border_brush(props.palette.divider_stroke)
                 .border_thickness(Thickness::uniform(space::Hairline))
                 .content(content),
             Grid::new()
+                .grid_row(3)
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .children((
                     caption(props.l10n.performance_history_start())

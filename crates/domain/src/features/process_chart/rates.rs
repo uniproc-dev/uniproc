@@ -18,6 +18,8 @@ pub(super) struct Batch {
     pub from: u64,
     pub to: u64,
     pub readings: Vec<Reading>,
+    pub total: Option<f32>,
+    pub capacity_ms: Option<f64>,
 }
 
 #[derive(Default)]
@@ -53,6 +55,14 @@ impl Rates {
                 )
             })
             .filter(|value| *value > 0);
+        let total = self.machine.zip(sample.machine.cpu).zip(elapsed).and_then(
+            |((before, now), elapsed)| {
+                let idle = now.idle_time.checked_sub(before.idle_time)? as u128;
+                let busy = elapsed.checked_sub(idle)?;
+                Some((busy as f64 / elapsed as f64 * 100.0) as f32)
+            },
+        );
+        let capacity_ms = elapsed.map(|elapsed| elapsed as f64 / 10_000.0);
         let passports: HashMap<_, _> = update
             .snapshot
             .processes
@@ -129,7 +139,13 @@ impl Rates {
         self.machine = sample.machine.cpu;
         let mut readings: Vec<_> = groups.into_values().collect();
         readings.sort_by(|a, b| a.key.cmp(&b.key));
-        Batch { from, to, readings }
+        Batch {
+            from,
+            to,
+            readings,
+            total,
+            capacity_ms,
+        }
     }
 }
 
@@ -189,6 +205,22 @@ mod tests {
         let second = rates.take(&update(12_000_000, 144_000_000, 1, 2_405_000), 3000);
         assert_eq!((second.from, second.to), (1000, 1200));
         assert_eq!(second.readings[0].percent, Some(10.0));
+        assert_eq!(first.total, None);
+        assert_eq!(second.capacity_ms, Some(2400.0));
+    }
+
+    #[test]
+    fn machine_total_excludes_idle_and_rejects_regressing_idle_counters() {
+        let mut rates = Rates::default();
+        let mut first = update(10_000_000, 120_000_000, 1, 5000);
+        first.sample.machine.cpu.as_mut().unwrap().idle_time = 60_000_000;
+        rates.take(&first, 1000);
+        let mut second = update(12_000_000, 144_000_000, 1, 2_405_000);
+        second.sample.machine.cpu.as_mut().unwrap().idle_time = 72_000_000;
+        assert_eq!(rates.take(&second, 1200).total, Some(50.0));
+        let mut regressed = update(14_000_000, 168_000_000, 1, 3_000_000);
+        regressed.sample.machine.cpu.as_mut().unwrap().idle_time = 1;
+        assert_eq!(rates.take(&regressed, 1400).total, None);
     }
 
     #[test]

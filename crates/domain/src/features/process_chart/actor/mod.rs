@@ -26,9 +26,7 @@ pub(super) enum Streamed {
 
 struct Inspected {
     epoch: u64,
-    selected: Vec<u64>,
-    inspection: CpuInspection,
-    history: std::collections::BTreeMap<u64, CpuStatistics>,
+    composition: CpuComposition,
 }
 
 pub(super) struct ProcessChartActor {
@@ -40,10 +38,12 @@ pub(super) struct ProcessChartActor {
     active: bool,
     presented: bool,
     interval: u64,
-    selected: Vec<u64>,
     period: Option<CpuPeriod>,
+    frozen: Option<Book>,
+    frozen_window: Option<CpuPeriod>,
     report: Option<Arc<WindowsReport>>,
     report_at: Option<u64>,
+    report_clock: (u64, tokio::time::Instant),
     inspection_at: u64,
     inspection_epoch: u64,
     inspecting: bool,
@@ -70,10 +70,12 @@ impl ProcessChartActor {
             active: false,
             presented: true,
             interval,
-            selected: Vec::new(),
             period: None,
+            frozen: None,
+            frozen_window: None,
             report: None,
             report_at: None,
+            report_clock: (now_ms(), tokio::time::Instant::now()),
             inspection_at: 0,
             inspection_epoch: 0,
             inspecting: false,
@@ -92,11 +94,8 @@ impl ProcessChartActor {
         self.report_at = None;
     }
 
-    fn cells(&self, connected: bool) {
-        self.push.send(ProcessChartMsg::Cells {
-            cells: self.book.cells(),
-            connected,
-        });
+    fn connection(&self, connected: bool) {
+        self.push.send(ProcessChartMsg::Connected(connected));
     }
 
     fn remember(&mut self, at: u64) {
@@ -109,9 +108,6 @@ impl ProcessChartActor {
     }
 
     fn inspect(&mut self) {
-        let cells = self.book.cells();
-        self.selected
-            .retain(|id| cells.iter().flatten().any(|cell| cell.id == *id));
         self.wanted = true;
     }
 
@@ -121,20 +117,13 @@ impl ProcessChartActor {
         }
         self.wanted = false;
         self.inspecting = true;
-        let mut book = self.book.clone();
-        let selected = self.selected.clone();
+        let book = self.frozen.as_ref().unwrap_or(&self.book).clone();
         let period = self.period;
+        let window = self.frozen_window;
         let epoch = self.inspection_epoch;
         Some(async move {
-            let history = book.history();
-            book.retain_snapshot(&selected);
-            let inspection = book.inspect(&selected, period);
-            Inspected {
-                epoch,
-                selected,
-                inspection,
-                history,
-            }
+            let composition = book.compose_at(period, window);
+            Inspected { epoch, composition }
         })
     }
 }
@@ -151,8 +140,8 @@ actor! {
             Restart => { task Streamed }
             SetCpuInterval => { send Restart }
             PresentProcessChart => { send Restart, task Inspected }
-            SelectCpuCells => { task Inspected }
             SelectCpuPeriod => { task Inspected }
+            FreezeCpuWindow => { task Inspected }
             Streamed => { task Retry, task Inspected }
             Inspected => { task Inspected loop }
             Retry => { send Restart loop }

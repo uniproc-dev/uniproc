@@ -255,8 +255,8 @@ resource and chart handles across navigation. Shared collection continues while 
 page sleeps; returning immediately shows the latest sample and existing history.
 Histories reset on service disconnection; charts show the last 60 seconds.
 Line charts use monotone interpolation without overshoot, with smooth live
-movement capped at 30 FPS. CPU Performance overlays total utilization and
-dashed kernel time from the shared metrics histories. Rendering stays in
+movement capped at 30 FPS. Main CPU charts show total utilization without a
+separate kernel overlay or legend. Rendering stays in
 guinea-widgets; consumers do not draw their own chart surfaces.
 Physical memory usage and commit are separate measurements. Temperatures come from
 the service's temperature sample; unavailable sensors do not become zero readings.
@@ -274,55 +274,44 @@ service. Optional groups and individual inventory fields remain unavailable when
 maximum frequency is never substituted for base frequency. A present hypervisor is
 shown as Enabled; otherwise firmware virtualization status is used.
 
-CPU has a third section, Processes chart. `ProcessChartFeature` is application-lived
-and installed before the connections. It groups CPU by case-insensitive executable
-path, falling back to the name when no path is available. Native blank cells keep
-their slots; new executables fill holes. A running executable with zero CPU stays.
-An executable absent for 24 hours releases its slot. Slots and the page's CPU interval
-use the existing settings store; CPU histories and distributions stay in memory.
-No additional database is used. A restart restores positions, never old CPU readings.
+CPU has a third section, Processes, for inspecting a time range. It has the same
+CPU heading and overview statistics until a range is committed. The native chart
+fills available space with a 320-DIP minimum width and 180-DIP minimum height.
+Overview and Details charts also use minimum sizes and star-sized layout rows;
+the whole right pane is not measured inside a vertical ScrollViewer. A committed
+range replaces overview statistics with a separately scrollable native process
+table and gives the chart and table shares of the available height.
 
-The visible CPU chart holds a separate SDK `Agent::watch(MetricSpec)` subscription.
-Its page control changes the interval immediately (100 ms minimum); only user/kernel
-process CPU counters and the machine CPU group are requested. Ordinary report cadence
-and other metric groups stay unchanged. Percentages use counter deltas divided by
-the machine CPU-time delta, matching the existing report normalization; PID and
-sequence identify the baseline. The sample's monotonic clock, rather than requested
-cadence or delivery time, determines measured durations. Initial samples, instance
-changes and counter regressions have no rate. Changing the interval drops the old
-watch and establishes a new baseline. Epochs reject late replies. Requested cadence
-is best effort and SDK backpressure can coalesce samples.
+ProcessChartFeature is application-lived and installed before connections. It
+records executable CPU by case-insensitive image path, falling back to the name.
+Its page holds a separate CPU-only SDK watch with an adjustable interval, minimum
+100 ms. Leaving the section, navigation and window minimization release fast demand.
+Ordinary reports supply background history. Histories stay in RAM, with no added
+database. Existing settings retain the sampling interval and executable registry.
+The registry expires absent executables after 24 hours; it does not restore history.
 
-The native chart subtree owns the fast-watch demand: mount requests it, dropping it
-releases it. Keep retains the page fields, not the removed native subtree. Changing
-CPU sections/resources, navigation, minimizing and teardown release demand; returning
-mounts it again. Window presentation also gates the application actor. Away from
-this section the feature records existing ordinary reports. Cell color uses native
-180 ms opacity transitions, without a separate UI polling timer or custom renderer.
-Selection statistics run on the background runtime with one running calculation and
-one latest pending request. An immutable `imbl` history snapshot shares unchanged
-chunks; new samples do not copy the whole history. Selection epochs reject stale
-answers without discarding valid completed work merely because another sample arrived.
+Process rates and the total use matching machine/process counter deltas and the
+sample's monotonic clock. CPU time in the table is calculated using measured machine
+CPU capacity, not the requested cadence or an assumed fixed processor count. First
+samples and regressing counters are unavailable. Unknown data and disconnects are
+gaps. Detailed process runs and machine intervals are bounded to 4096 entries.
 
-Ctrl adds/toggles cells; dragging across slots selects a rectangle.
-The grid's color selector switches Now/Average/Median/p99 without moving cells.
-Average is the initial mode. Historical colors use each executable's full recorded
-lifetime, including idle, independently of cell selection and the detail-chart brush.
-Their summaries are computed in the same bounded background work as inspections.
-Names and statistics appear below the map. The existing guinea-widgets line chart supplies
-native X brushing, without sliders. Only Ended/Cleared commits a period; live updates
-must not echo an old controlled range into an in-progress brush. A chart publication
-is reused until its inspection snapshot or palette changes.
+X brushing comes from guinea-widgets. Only Ended/Cleared commits the selected range;
+ordinary view updates never echo an old controlled selection into an active drag.
+The displayed range freezes while recording continues; clearing returns to live data.
+Composition runs in background work with one running and one latest pending request.
+Immutable imbl histories share chunks, and epochs reject obsolete period results.
 
-Detailed history keeps original CPU readings, run-length encoded and capped at 4096 changes
-per executable. The displayed available period states what can still be inspected;
-group statistics sum synchronized loads before calculating duration-weighted
-percentiles. Unknown readings and disconnected gaps are not idle samples, and chart
-segments do not connect across them. Separate duration histograms preserve each
-executable's whole-run median/p99 in 0.1% CPU bins and its exact weighted average after detail expires.
-Without a brushed period, executable rows show those lifetime statistics; with a
-period they show that period. Combined group statistics describe the displayed
-available period. History never includes time before an executable was observed.
+The fixed top four consumers are ranked for the entire period. Other consumers
+share one layer; unattributed load is the positive difference from the original
+machine total. Counter excess is reported, never normalized away. The native table
+lists participants with CPU time, average load and matching swatches. Missing process
+data produces explicit incomplete feedback and lower-bound time values. Hovering a
+row or band links the two by stable ID. Table rendering uses the existing native table
+helper; all area-between drawing, temporal clipping, hit testing and highlighting
+belong to guinea-widgets. Processes uses linear total/band geometry before and after
+selection, so changing presentation does not change the original contour. No custom
+chart renderer or executable heatmap remains in Uniproc.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.
 
