@@ -8,6 +8,7 @@ mod tests;
 use std::sync::Arc;
 
 use app_contracts::features::agents::{WindowsReport, WindowsReportMessage};
+use app_contracts::features::metrics::CpuHistorySample;
 use app_contracts::features::process_chart::*;
 use app_contracts::features::window::WindowPresentationChanged;
 use futures::stream::AbortHandle;
@@ -41,9 +42,7 @@ pub(super) struct ProcessChartActor {
     period: Option<CpuPeriod>,
     frozen: Option<Book>,
     frozen_window: Option<CpuPeriod>,
-    report: Option<Arc<WindowsReport>>,
     report_at: Option<u64>,
-    report_clock: (u64, tokio::time::Instant),
     inspection_at: u64,
     inspection_epoch: u64,
     inspecting: bool,
@@ -73,9 +72,7 @@ impl ProcessChartActor {
             period: None,
             frozen: None,
             frozen_window: None,
-            report: None,
             report_at: None,
-            report_clock: (now_ms(), tokio::time::Instant::now()),
             inspection_at: 0,
             inspection_epoch: 0,
             inspecting: false,
@@ -122,7 +119,8 @@ impl ProcessChartActor {
         let window = self.frozen_window;
         let epoch = self.inspection_epoch;
         Some(async move {
-            let composition = book.compose_at(period, window);
+            let mut composition = book.compose_at(period, window);
+            book.align_reference(&mut composition, window);
             Inspected { epoch, composition }
         })
     }
@@ -150,6 +148,7 @@ actor! {
             CpuTransport => { send Restart },
             WindowPresentationChanged => { send Restart },
             WindowsReportMessage,
+            CpuHistorySample => { task Inspected },
         }
     }
 }

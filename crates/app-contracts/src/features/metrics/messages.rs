@@ -1,6 +1,12 @@
 use crate::features::performance::PerformanceSample;
 use crate::machine::MachineSummary;
 
+#[derive(Clone, Debug, guinea::Event)]
+pub struct CpuHistorySample {
+    pub at: u64,
+    pub report: std::sync::Arc<crate::features::agents::WindowsReport>,
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum MetricsMsg {
     Unavailable,

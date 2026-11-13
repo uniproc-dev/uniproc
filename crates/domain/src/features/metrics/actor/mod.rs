@@ -2,7 +2,7 @@ mod events;
 
 use super::rates::{Totals, Trailing};
 use app_contracts::features::agents::{WindowsMachineSample, WindowsReport, WindowsReportMessage};
-use app_contracts::features::metrics::{MetricsMsg, MetricsState};
+use app_contracts::features::metrics::{CpuHistorySample, MetricsMsg, MetricsState};
 use app_contracts::machine::MachineSummary;
 use guinea::prelude::*;
 use std::sync::{Arc, Weak};
@@ -12,6 +12,7 @@ pub struct MetricsActor {
     push: Push<MetricsState>,
     totals: Trailing,
     last_report: Weak<WindowsReport>,
+    clock: (u64, tokio::time::Instant),
 }
 
 impl MetricsActor {
@@ -20,6 +21,7 @@ impl MetricsActor {
             push,
             totals: Trailing::default(),
             last_report: Weak::new(),
+            clock: (now_ms(), tokio::time::Instant::now()),
         }
     }
 
@@ -30,6 +32,7 @@ impl MetricsActor {
 
 actor! {
     MetricsActor {
+        publishes { CpuHistorySample }
         subscribes {
             WindowsReportMessage,
             WindowsMachineSample,

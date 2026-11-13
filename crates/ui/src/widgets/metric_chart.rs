@@ -212,7 +212,7 @@ fn plot_options(ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool) -> 
     }
 }
 
-fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool) {
+pub(crate) fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool) {
     chart.set_smooth_live(true);
     chart.set_live_fps(LiveFps::Fps30);
     chart.set_series_stroke(1, LineStroke::Solid);

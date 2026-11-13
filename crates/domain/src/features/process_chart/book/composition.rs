@@ -20,6 +20,91 @@ struct Contribution {
 }
 
 impl Book {
+    pub fn clear_reference(&mut self) {
+        self.reference.clear();
+    }
+
+    pub fn take_reference(&mut self, at: u64, total: f32, readings: Vec<Reading>) {
+        if !total.is_finite() {
+            return;
+        }
+        self.take(at, at, readings.clone());
+        let values = readings
+            .into_iter()
+            .filter_map(|r| {
+                let record = self.slots[self.keys[&r.key]].as_ref()?;
+                Some((record.cell.id, r.percent.filter(|v| v.is_finite())))
+            })
+            .collect();
+        if self.reference.len() == app_contracts::features::metrics::History::Points {
+            self.reference.pop_front();
+        }
+        self.reference.push_back(Reference {
+            at,
+            total: total.clamp(0.0, 100.0),
+            values,
+        });
+    }
+
+    pub fn align_reference(&self, result: &mut CpuComposition, frozen: Option<CpuPeriod>) {
+        let Some(last) = self.reference.back() else {
+            return;
+        };
+        let window = frozen.unwrap_or(CpuPeriod {
+            from: last.at.saturating_sub(60_000),
+            to: last.at,
+        });
+        result.window = Some(window);
+        result.total = Arc::from([self.reference.iter().map(|s| (s.at, s.total)).collect()]);
+        if result.period.is_none() {
+            return;
+        }
+        let ids: Vec<_> = result.layers.iter().map(|l| l.id).collect();
+        let mut points = vec![Vec::new(); ids.len()];
+        for sample in &self.reference {
+            let known: f32 = sample.values.iter().filter_map(|(_, v)| *v).sum();
+            result.exceeds_total |= result
+                .period
+                .is_some_and(|p| sample.at >= p.from && sample.at <= p.to)
+                && known > sample.total + 0.05;
+            let mut lower: f32 = 0.0;
+            for (i, &id) in ids.iter().enumerate() {
+                let value = if id == CPU_UNATTRIBUTED_LAYER {
+                    (sample.total - known).max(0.0)
+                } else if id == CPU_OTHER_LAYER {
+                    sample
+                        .values
+                        .iter()
+                        .filter(|(id, _)| !ids.contains(id))
+                        .filter_map(|(_, v)| *v)
+                        .sum()
+                } else {
+                    sample
+                        .values
+                        .iter()
+                        .find(|(key, _)| *key == id)
+                        .and_then(|(_, v)| *v)
+                        .unwrap_or(0.0)
+                };
+                let upper = if id == CPU_UNATTRIBUTED_LAYER {
+                    lower.max(sample.total)
+                } else {
+                    lower + value
+                };
+                points[i].push((sample.at, lower, upper));
+                lower = upper;
+            }
+        }
+        result.layers = ids
+            .into_iter()
+            .zip(points)
+            .map(|(id, points)| CpuLayer {
+                id,
+                points: points.into(),
+            })
+            .collect();
+    }
+
     pub fn take_total(
         &mut self,
         from: u64,
@@ -297,6 +382,28 @@ mod tests {
             processes: 1,
             percent: Some(value),
         }
+    }
+
+    #[test]
+    fn shared_report_points_define_the_contour_even_with_faster_counter_samples() {
+        let mut book = Book::default();
+        book.take(0, 1000, vec![reading("a", 10.0), reading("b", 5.0)]);
+        book.take_total(0, 1000, Some(90.0), Some(4000.0));
+        book.take_reference(0, 20.0, vec![reading("a", 10.0), reading("b", 5.0)]);
+        book.take_reference(1000, 30.0, vec![reading("a", 15.0), reading("b", 5.0)]);
+        let mut result = book.compose(Some(CpuPeriod { from: 200, to: 800 }));
+        book.align_reference(&mut result, None);
+        assert_eq!(&*result.total[0], &[(0, 20.0), (1000, 30.0)]);
+        let upper = &result.layers.last().unwrap().points;
+        assert_eq!(
+            upper.iter().map(|p| (p.0, p.2)).collect::<Vec<_>>(),
+            vec![(0, 20.0), (1000, 30.0)]
+        );
+        assert_eq!(result.rows[0].cpu_ms, Some(240.0));
+        let frozen = book.clone();
+        book.take_reference(2000, 60.0, vec![reading("a", 50.0)]);
+        frozen.align_reference(&mut result, Some(CpuPeriod { from: 0, to: 1000 }));
+        assert_eq!(result.total[0].last(), Some(&(1000, 30.0)));
     }
 
     #[test]

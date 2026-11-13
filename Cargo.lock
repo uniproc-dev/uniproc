@@ -2205,8 +2205,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-devtools-protocol"
-version = "0.37.2"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.2#777d46ca95a22040de78e4da42795e18719fd78a"
+version = "0.37.3"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.3#66f312757d1bea0a21038cbde59bef25757538dc"
 dependencies = [
  "capnp",
  "capnp-rpc",
@@ -2271,8 +2271,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-devtools"
-version = "0.37.2"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.2#777d46ca95a22040de78e4da42795e18719fd78a"
+version = "0.37.3"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.3#66f312757d1bea0a21038cbde59bef25757538dc"
 dependencies = [
  "anyhow",
  "capnp",
@@ -2289,8 +2289,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-l10n"
-version = "0.37.2"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.2#777d46ca95a22040de78e4da42795e18719fd78a"
+version = "0.37.3"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.3#66f312757d1bea0a21038cbde59bef25757538dc"
 dependencies = [
  "anyhow",
  "fluent-bundle",
@@ -2303,8 +2303,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-l10n-build"
-version = "0.37.2"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.2#777d46ca95a22040de78e4da42795e18719fd78a"
+version = "0.37.3"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.3#66f312757d1bea0a21038cbde59bef25757538dc"
 dependencies = [
  "fluent-syntax",
  "proc-macro2",
@@ -2315,8 +2315,8 @@ dependencies = [
 
 [[package]]
 name = "guinea-plugin-single-instance"
-version = "0.37.2"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.2#777d46ca95a22040de78e4da42795e18719fd78a"
+version = "0.37.3"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.3#66f312757d1bea0a21038cbde59bef25757538dc"
 dependencies = [
  "anyhow",
  "guinea",
@@ -2326,7 +2326,7 @@ dependencies = [
 [[package]]
 name = "guinea-plugin-store"
 version = "0.29.0"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.2#777d46ca95a22040de78e4da42795e18719fd78a"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.3#66f312757d1bea0a21038cbde59bef25757538dc"
 dependencies = [
  "amethystate",
  "anyhow",
@@ -2367,10 +2367,11 @@ dependencies = [
 
 [[package]]
 name = "guinea-widgets"
-version = "0.37.2"
-source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.2#777d46ca95a22040de78e4da42795e18719fd78a"
+version = "0.37.3"
+source = "git+https://github.com/guinea-rs/guinea-plugins?tag=v0.37.3#66f312757d1bea0a21038cbde59bef25757538dc"
 dependencies = [
  "guinea-mark",
+ "kurbo",
  "tracing",
  "windows-canvas-pre",
  "windows-core",

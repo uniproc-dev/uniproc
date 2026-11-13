@@ -39,6 +39,14 @@ pub(super) struct Book {
     next_id: u64,
     revision: u64,
     totals: Vector<composition::Total>,
+    reference: Vector<Reference>,
+}
+
+#[derive(Clone)]
+struct Reference {
+    at: u64,
+    total: f32,
+    values: Arc<[(u64, Option<f32>)]>,
 }
 
 struct Limit;

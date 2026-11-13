@@ -2,7 +2,7 @@ use super::*;
 use app_contracts::features::performance::PerformanceSample;
 
 #[handler]
-fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
+fn on_windows_report(In(this, msg, cx): In<MetricsActor, WindowsReportMessage>) {
     let report = match msg {
         WindowsReportMessage::Report(report) => report,
         WindowsReportMessage::Unavailable(_) => {
@@ -24,8 +24,12 @@ fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
         f32::NAN
     };
 
+    let at = this
+        .clock
+        .0
+        .saturating_add(this.clock.1.elapsed().as_millis() as u64);
     this.publish(MetricsMsg::Machine {
-        at: now_ms(),
+        at,
         cpu: machine.cpu_percent,
         memory: memory_percent,
         gpu: machine.gpu_percent(),
@@ -66,6 +70,7 @@ fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
             ..MachineSummary::default()
         },
     });
+    cx.publish(CpuHistorySample { at, report });
 }
 
 #[handler]

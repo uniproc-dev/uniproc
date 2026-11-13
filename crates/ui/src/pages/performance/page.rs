@@ -16,9 +16,7 @@ use crate::format;
 use crate::l10n::L10n;
 use crate::theme::{Palette, radius, size, space};
 use crate::widgets::card::card;
-use crate::widgets::metric_chart::{
-    MetricChart, Scale, metric_chart, percent_plot,
-};
+use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
 use crate::widgets::page::{PageMark, page_title};
 use crate::widgets::text::{body_medium, caption, subtitle};
 
@@ -37,7 +35,6 @@ pub enum PerformanceSection {
     #[default]
     Overview,
     Details,
-    Processes,
 }
 
 impl PerformanceSection {
@@ -45,7 +42,6 @@ impl PerformanceSection {
         match index {
             0 => Some(Self::Overview),
             1 => Some(Self::Details),
-            2 => Some(Self::Processes),
             _ => None,
         }
     }
@@ -57,7 +53,6 @@ pub enum PerformanceMsg {
     SelectSection(PerformanceSection),
     SelectCpuPeriod(Option<app_contracts::features::process_chart::CpuPeriod>),
     FreezeCpuWindow(app_contracts::features::process_chart::CpuPeriod),
-    SetCpuInterval(u64),
     HoverCpuLayer(Option<u64>),
 }
 
@@ -75,8 +70,7 @@ pub struct PerformanceProps<'a> {
     pub cadence_ms: u64,
     pub show_temperature_values: bool,
     pub select: Callback<Resource>,
-    pub processes: Option<View>,
-    pub processes_selected: bool,
+    pub processes: Option<super::ProcessChartView>,
 }
 
 fn label(props: &PerformanceProps<'_>, resource: Resource) -> String {
@@ -128,14 +122,18 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
             palette: props.palette,
         });
     }
-    let plot = percent_plot(
+    let plot = if let Some(processes) = &props.processes {
+        processes.plot.clone()
+    } else {
+        percent_plot(
             &props.charts[index],
             kind,
             history,
             props.cadence_ms,
             props.palette,
             true,
-        );
+        )
+    };
     Border::new()
         .min_height(Layout::ChartMinHeight)
         .min_width(Layout::ChartMinWidth)
@@ -190,28 +188,41 @@ fn overview(props: &PerformanceProps<'_>) -> View {
         Resource::Cpu => props.l10n.performance_cpu_history(),
         Resource::Memory => props.l10n.performance_memory_history(),
     };
-    let chart = Grid::new().rows([GridLength::Auto,GridLength::Star(1.0).min(Layout::ChartMinHeight),GridLength::Auto]).row_spacing(space::Compact).children((
-        Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
-            .children((
-                caption(chart_title).foreground(props.palette.secondary_text),
-                caption(props.l10n.performance_percent_ceiling())
-                    .grid_column(1)
-                    .foreground(props.palette.secondary_text),
-            )),
-        Border::new().grid_row(1).content(graph(props, props.selected, 2, false)),
-        Grid::new()
-            .grid_row(2)
-            .columns([GridLength::Star(1.0), GridLength::Auto])
-            .children((
-                caption(props.l10n.performance_history_start())
-                    .foreground(props.palette.secondary_text),
-                caption(props.l10n.performance_history_end())
-                    .grid_column(1)
-                    .foreground(props.palette.secondary_text),
-            )),
-    ));
-    let information: View = if props.selected == Resource::Cpu {
+    let chart = Grid::new()
+        .rows([
+            GridLength::Auto,
+            GridLength::Star(1.0).min(Layout::ChartMinHeight),
+            GridLength::Auto,
+        ])
+        .row_spacing(space::Compact)
+        .children((
+            Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .children((
+                    caption(chart_title).foreground(props.palette.secondary_text),
+                    caption(props.l10n.performance_percent_ceiling())
+                        .grid_column(1)
+                        .foreground(props.palette.secondary_text),
+                )),
+            Border::new()
+                .grid_row(1)
+                .content(graph(props, props.selected, 2, false)),
+            Grid::new()
+                .grid_row(2)
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .children((
+                    caption(props.l10n.performance_history_start())
+                        .foreground(props.palette.secondary_text),
+                    caption(props.l10n.performance_history_end())
+                        .grid_column(1)
+                        .foreground(props.palette.secondary_text),
+                )),
+        ));
+    let inspection = props.processes.as_ref().and_then(|p| p.information.clone());
+    let selected = inspection.is_some();
+    let information: View = if let Some(inspection) = inspection {
+        inspection
+    } else if props.selected == Resource::Cpu {
         Border::new()
             .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
             .content(statistics(props))
@@ -224,15 +235,26 @@ fn overview(props: &PerformanceProps<'_>) -> View {
     };
     Grid::new()
         .mark(PerformanceMark::OverviewBody)
-        .rows([GridLength::Star(1.0), GridLength::Auto])
+        .rows([
+            GridLength::Star(1.3),
+            if selected {
+                GridLength::Star(1.0).min(120.0)
+            } else {
+                GridLength::Auto
+            },
+        ])
         .row_spacing(space::Control)
         .children((
             chart,
-            ScrollViewer::new()
-                .grid_row(1)
-                .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
-                .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-                .content(information),
+            Border::new().grid_row(1).content(if selected {
+                information
+            } else {
+                ScrollViewer::new()
+                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                    .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                    .content(information)
+                    .into()
+            }),
         ))
         .into()
 }
@@ -273,13 +295,6 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     let content = match props.section {
         PerformanceSection::Overview => overview(&props),
         PerformanceSection::Details => details(&props),
-        PerformanceSection::Processes => {
-            let mut children = vec![props.processes.clone().unwrap_or_else(|| overview(&props))];
-            if !props.processes_selected {
-                children.push(Border::new().grid_row(1).padding(Thickness::new(0.0,space::Header,0.0,0.0)).content(statistics(&props)).into());
-            }
-            Grid::new().rows([GridLength::Star(1.0), GridLength::Auto]).children(children).into()
-        },
     };
     let detail = Grid::new()
         .mark(PerformanceMark::Details)
@@ -289,20 +304,18 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .children((title, Border::new().grid_row(1).content(content)));
     let read_section = props.read_section;
     let select_section = props.select_section.clone();
-    let mut sections = vec![
+    let sections = vec![
         SelectorBarItem::new()
             .mark(PerformanceMark::OverviewTab)
             .text(props.l10n.performance_overview())
-            .is_selected(props.section == PerformanceSection::Overview).into(),
+            .is_selected(props.section == PerformanceSection::Overview)
+            .into(),
         SelectorBarItem::new()
             .mark(PerformanceMark::DetailsTab)
             .text(props.l10n.performance_details())
-            .is_selected(props.section == PerformanceSection::Details).into(),
+            .is_selected(props.section == PerformanceSection::Details)
+            .into(),
     ];
-    if props.selected == Resource::Cpu {
-        sections.push(SelectorBarItem::new().mark(PerformanceMark::ProcessesTab)
-            .text(props.l10n.performance_process_chart()).is_selected(props.section == PerformanceSection::Processes).into());
-    }
     let selector = SelectorBar::new()
         .mark(PerformanceMark::Selector)
         .vertical_alignment(VerticalAlignment::Center)

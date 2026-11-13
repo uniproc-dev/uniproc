@@ -274,18 +274,19 @@ service. Optional groups and individual inventory fields remain unavailable when
 maximum frequency is never substituted for base frequency. A present hypervisor is
 shown as Enabled; otherwise firmware virtualization status is used.
 
-CPU has a third section, Processes, for inspecting a time range. It has the same
-CPU heading and overview statistics until a range is committed. The native chart
-fills available space with a 320-DIP minimum width and 180-DIP minimum height.
-Overview and Details charts also use minimum sizes and star-sized layout rows;
-the whole right pane is not measured inside a vertical ScrollViewer. A committed
-range replaces overview statistics with a separately scrollable native process
-table and gives the chart and table shares of the available height.
+CPU Overview is also the process-range inspector. It always uses the shared MetricsState
+CPU history and the same monotone chart publisher, native frame, fill, live movement
+and spacing. A committed brush replaces the overview information beneath it with a
+native process table; the graph and table share the available height. PressedAway
+clears the range and restores general information. The graph and participant table
+are selection keepers. There is no separate Processes section, sampling control,
+selection instruction or Clear button. Charts fill available space with a 320-DIP
+minimum width and 180-DIP minimum height; the right pane has no outer vertical scroller.
 
 ProcessChartFeature is application-lived and installed before connections. It
 records executable CPU by case-insensitive image path, falling back to the name.
-Its page holds a separate CPU-only SDK watch with an adjustable interval, minimum
-100 ms. Leaving the section, navigation and window minimization release fast demand.
+CPU Overview holds a separate CPU-only SDK watch at its stored interval, minimum
+100 ms. Details, other resources, navigation and minimization release fast demand.
 Ordinary reports supply background history. Histories stay in RAM, with no added
 database. Existing settings retain the sampling interval and executable registry.
 The registry expires absent executables after 24 hours; it does not restore history.
@@ -309,8 +310,10 @@ lists participants with CPU time, average load and matching swatches. Missing pr
 data produces explicit incomplete feedback and lower-bound time values. Hovering a
 row or band links the two by stable ID. Table rendering uses the existing native table
 helper; all area-between drawing, temporal clipping, hit testing and highlighting
-belong to guinea-widgets. Processes uses linear total/band geometry before and after
-selection, so changing presentation does not change the original contour. No custom
+belong to guinea-widgets. MetricsActor publishes the timestamp and source report used
+by the shared CPU history; composition bands use those same points and monotone
+interpolation. Fast CPU counters determine period statistics, not a second total curve.
+The painted X window and source points freeze during inspection. No custom
 chart renderer or executable heatmap remains in Uniproc.
 
 Product ideas not yet implemented are recorded in `BACKLOG.md`.

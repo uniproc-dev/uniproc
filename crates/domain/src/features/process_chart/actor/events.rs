@@ -75,28 +75,15 @@ fn inspected(In(this, Inspected { epoch, composition }, cx): In<ProcessChartActo
 
 #[handler]
 fn report(In(this, event, _): In<ProcessChartActor, WindowsReportMessage>) {
-    let WindowsReportMessage::Report(report) = event else {
+    if let WindowsReportMessage::Unavailable(_) = event {
         this.report_at = None;
+        this.book.clear_reference();
         this.book.disconnect();
         this.connection(false);
-        return;
-    };
-    if this
-        .report
-        .as_ref()
-        .is_some_and(|held| Arc::ptr_eq(held, &report))
-    {
-        return;
     }
-    this.report = Some(report.clone());
-    if this.watching.is_some() || (this.active && this.presented) {
-        return;
-    }
-    let to = this
-        .report_clock
-        .0
-        .saturating_add(this.report_clock.1.elapsed().as_millis() as u64);
-    let from = this.report_at.replace(to).unwrap_or(to);
+}
+
+fn readings(report: &WindowsReport) -> Vec<super::super::book::Reading> {
     let mut groups = std::collections::BTreeMap::<String, super::super::book::Reading>::new();
     for p in report.processes.iter().filter(|p| p.pid != 0) {
         let key = if p.image_path.is_empty() {
@@ -119,22 +106,39 @@ fn report(In(this, event, _): In<ProcessChartActor, WindowsReportMessage>) {
             .zip(p.cpu_percent.is_finite().then_some(p.cpu_percent))
             .map(|(a, b)| (a + b).clamp(0.0, 100.0));
     }
-    let capacity = report
-        .machine
-        .cpu_inventory
-        .as_ref()
-        .and_then(|c| c.logical_processor_count)
-        .or_else(|| {
-            (!report.machine.processors.is_empty())
-                .then_some(report.machine.processors.len() as u32)
-        });
-    this.book.take_total(
-        from,
-        to,
-        Some(report.machine.cpu_percent),
-        capacity.map(|n| (to - from) as f64 * n as f64),
-    );
-    this.book.take(from, to, groups.into_values().collect());
-    this.remember(to);
+    groups.into_values().collect()
+}
+
+#[handler]
+fn history(In(this, CpuHistorySample { at, report }, cx): In<ProcessChartActor, CpuHistorySample>) {
+    let readings = readings(&report);
+    if this.watching.is_none() {
+        let from = this.report_at.replace(at).unwrap_or(at);
+        let capacity = report
+            .machine
+            .cpu_inventory
+            .as_ref()
+            .and_then(|c| c.logical_processor_count)
+            .or_else(|| {
+                (!report.machine.processors.is_empty())
+                    .then_some(report.machine.processors.len() as u32)
+            });
+        this.book.take_total(
+            from,
+            at,
+            Some(report.machine.cpu_percent),
+            capacity.map(|n| at.saturating_sub(from) as f64 * n as f64),
+        );
+        this.book.take(from, at, readings.clone());
+    }
+    this.book
+        .take_reference(at, report.machine.cpu_percent, readings);
+    this.remember(at);
     this.connection(true);
+    if this.frozen.is_none() {
+        this.inspect();
+        if let Some(work) = this.work() {
+            cx.task().spawn(work);
+        }
+    }
 }

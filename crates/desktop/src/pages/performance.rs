@@ -1,9 +1,11 @@
 use app_contracts::features::performance::Resource;
 use app_contracts::features::settings::SettingsState;
+use guinea::Mark;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
 use guinea_widgets::chart::Chart;
-use ui::pages::performance::{PerformanceProps, PerformanceMsg, PerformanceSection, PerformanceMark, performance_view};
-use guinea::Mark;
+use ui::pages::performance::{
+    PerformanceMark, PerformanceMsg, PerformanceProps, PerformanceSection, performance_view,
+};
 use ui::theme::{Palette, scheme_context};
 use windows_reactor::View;
 
@@ -24,17 +26,39 @@ impl Page for Performance {
         match message {
             PerformanceMsg::SelectResource(resource) => {
                 self.selected = resource;
-                if resource != Resource::Cpu && self.section == PerformanceSection::Processes { self.section = PerformanceSection::Overview; }
             }
             PerformanceMsg::SelectSection(section) => self.section = section,
-            PerformanceMsg::SelectCpuPeriod(period) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::SelectCpuPeriod(period)); }
-            PerformanceMsg::FreezeCpuWindow(window) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::FreezeCpuWindow(window)); }
-            PerformanceMsg::SetCpuInterval(ms) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::SetCpuInterval(ms)); }
+            PerformanceMsg::SelectCpuPeriod(period) => {
+                let (state, dispatch) =
+                    cx.read::<app_contracts::features::process_chart::ProcessChartState>();
+                if period.is_none()
+                    && state.composition.period.is_none()
+                    && !self.process_chart.is_frozen()
+                {
+                    return;
+                }
+                if period.is_none() {
+                    self.process_chart.clear();
+                    self.cpu_hover = None;
+                }
+                dispatch.emit(app_contracts::features::process_chart::SelectCpuPeriod(
+                    period,
+                ));
+            }
+            PerformanceMsg::FreezeCpuWindow(window) => {
+                cx.read::<app_contracts::features::process_chart::ProcessChartState>()
+                    .1
+                    .emit(app_contracts::features::process_chart::FreezeCpuWindow(
+                        window,
+                    ));
+            }
             PerformanceMsg::HoverCpuLayer(id) => self.cpu_hover = id,
         }
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
+        let clear = cx.on(|()| PerformanceMsg::SelectCpuPeriod(None));
+        crate::table_events::watch(cx, None, Some(clear));
         if !cx
             .read::<app_contracts::features::window::WindowPresentationState>()
             .0
@@ -46,23 +70,33 @@ impl Page for Performance {
         let (settings, _) = cx.read::<SettingsState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
-        let mut processes_selected = false;
-        let processes = if self.selected == Resource::Cpu && self.section == PerformanceSection::Processes {
-            let (state, dispatch) = cx.read::<app_contracts::features::process_chart::ProcessChartState>();
-            processes_selected = state.composition.period.is_some();
-            Some(ui::pages::performance::process_chart(ui::pages::performance::ProcessChartProps {
-                state: &state,
-                chart: &self.process_chart,
-                l10n: &l10n,
-                palette,
-                period: cx.on(PerformanceMsg::SelectCpuPeriod),
-                freeze: cx.on(PerformanceMsg::FreezeCpuWindow),
-                interval: cx.on(PerformanceMsg::SetCpuInterval),
-                hovered: self.cpu_hover,
-                hover: cx.on(PerformanceMsg::HoverCpuLayer),
-                presented: windows_reactor::Callback::new(move |visible| dispatch.emit(app_contracts::features::process_chart::PresentProcessChart(visible))),
-            }))
-        } else { None };
+        let processes = if self.selected == Resource::Cpu
+            && self.section == PerformanceSection::Overview
+        {
+            let (state, dispatch) =
+                cx.read::<app_contracts::features::process_chart::ProcessChartState>();
+            Some(ui::pages::performance::process_chart(
+                ui::pages::performance::ProcessChartProps {
+                    state: &state,
+                    chart: &self.process_chart,
+                    l10n: &l10n,
+                    palette,
+                    period: cx.on(PerformanceMsg::SelectCpuPeriod),
+                    freeze: cx.on(PerformanceMsg::FreezeCpuWindow),
+                    metrics: &metrics,
+                    cadence_ms: settings.update_interval_ms,
+                    hovered: self.cpu_hover,
+                    hover: cx.on(PerformanceMsg::HoverCpuLayer),
+                    presented: windows_reactor::Callback::new(move |visible| {
+                        dispatch.emit(app_contracts::features::process_chart::PresentProcessChart(
+                            visible,
+                        ))
+                    }),
+                },
+            ))
+        } else {
+            None
+        };
         performance_view(PerformanceProps {
             state: &metrics.performance,
             metrics: &metrics,
@@ -78,7 +112,6 @@ impl Page for Performance {
             show_temperature_values: settings.show_temperature_values,
             select: cx.on(PerformanceMsg::SelectResource),
             processes,
-            processes_selected,
         })
     }
 }
@@ -86,7 +119,10 @@ impl Page for Performance {
 fn selected_section_index() -> Option<usize> {
     match crate::window_press::selector_index(PerformanceMark::Selector.name()) {
         Ok(index) => index,
-        Err(error) => { tracing::warn!(%error, "could not read Performance selector"); None }
+        Err(error) => {
+            tracing::warn!(%error, "could not read Performance selector");
+            None
+        }
     }
 }
 
@@ -111,51 +147,99 @@ mod tests {
         use app_contracts::features::process_chart::ProcessChartState;
         use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
         crate::test_support::install(h);
-        h.install::<domain::features::metrics::MetricsFeature>(&()).unwrap();
-        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        h.install::<domain::features::metrics::MetricsFeature>(&())
+            .unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&())
+            .unwrap();
         let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
         let mut sample = report(20.0);
-        sample.processes = (1..=500).map(|pid| WindowsProcessStats {
-            pid, name: format!("fixture-{pid}.exe").into(), image_path: format!("C:\\fixtures\\fixture-{pid}.exe").into(), cpu_percent: 1.0, ..Default::default()
-        }).collect();
+        sample.processes = (1..=500)
+            .map(|pid| WindowsProcessStats {
+                pid,
+                name: format!("fixture-{pid}.exe").into(),
+                image_path: format!("C:\\fixtures\\fixture-{pid}.exe").into(),
+                cpu_percent: 0.02,
+                ..Default::default()
+            })
+            .collect();
         let next = sample.clone();
-        h.publish(WindowsReportMessage::Report(Arc::new(sample))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(sample)))
+            .settle();
         h.advance(std::time::Duration::from_secs(1));
-        h.publish(WindowsReportMessage::Report(Arc::new(next))).settle();
-        page.send(PerformanceMsg::SelectSection(PerformanceSection::Processes));
+        h.publish(WindowsReportMessage::Report(Arc::new(next)))
+            .settle();
         page.settle();
         assert!(page.find(PerformanceMark::ProcessHistory).is_some());
         assert!(page.find(PerformanceMark::ProcessInspection).is_none());
         assert!(says(&page.tree(), "Utilization"));
         assert!(!says(&page.tree(), "Kernel time"));
+        assert!(!says(&page.tree(), "CPU sampling"));
+        assert!(!says(&page.tree(), "Clear selection"));
+        let history = h
+            .state::<app_contracts::features::metrics::MetricsState>()
+            .cpu_history
+            .ready()
+            .unwrap()
+            .iter()
+            .copied()
+            .collect::<Vec<_>>();
+        assert_eq!(
+            &*h.state::<ProcessChartState>().composition.total[0],
+            history.as_slice()
+        );
         assert!(h.state::<ProcessChartState>().active);
         assert!(!says(&page.tree(), "fixture-1.exe"));
-        page.send(PerformanceMsg::SetCpuInterval(500));
-        page.settle();
-        assert_eq!(h.state::<ProcessChartState>().interval_ms, 500);
         h.settled();
         use app_contracts::features::process_chart::CpuPeriod;
-        let end = h.state::<ProcessChartState>().composition.window.expect("recorded CPU window").to;
-        page.send(PerformanceMsg::SelectCpuPeriod(Some(CpuPeriod {from:end-500,to:end})));
+        let end = h
+            .state::<ProcessChartState>()
+            .composition
+            .window
+            .expect("recorded CPU window")
+            .to;
+        page.send(PerformanceMsg::SelectCpuPeriod(Some(CpuPeriod {
+            from: end - 500,
+            to: end,
+        })));
         page.settle();
         assert!(page.find(PerformanceMark::ProcessInspection).is_some());
         assert!(!says(&page.tree(), "Utilization"));
-        page.click(PerformanceMark::ProcessClear).settle();
+        assert!(
+            h.state::<ProcessChartState>()
+                .composition
+                .rows
+                .iter()
+                .any(|r| &*r.name == "fixture-1.exe")
+        );
+        assert!(!says(&page.tree(), "Clear selection"));
+        let frozen = h.state::<ProcessChartState>().composition.clone();
+        h.advance(std::time::Duration::from_secs(1));
+        h.publish(WindowsReportMessage::Report(Arc::new(report(70.0))))
+            .settle();
+        page.settle();
+        assert!(Arc::ptr_eq(
+            &frozen,
+            &h.state::<ProcessChartState>().composition
+        ));
+        h.publish(app_contracts::features::window::PressedAway)
+            .settle();
         h.settled();
         page.settle();
         assert!(h.state::<ProcessChartState>().composition.period.is_none());
         assert!(page.find(PerformanceMark::ProcessInspection).is_none());
         assert!(says(&page.tree(), "Utilization"));
-        h.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
         page.settle();
         assert!(!h.state::<ProcessChartState>().active);
-        h.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
+        h.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
         page.settle();
         assert!(h.state::<ProcessChartState>().active);
-        page.send(PerformanceMsg::SelectSection(PerformanceSection::Overview));
+        page.send(PerformanceMsg::SelectSection(PerformanceSection::Details));
         page.settle();
         assert!(!h.state::<ProcessChartState>().active);
-        page.send(PerformanceMsg::SelectSection(PerformanceSection::Processes));
+        page.send(PerformanceMsg::SelectSection(PerformanceSection::Overview));
         page.settle();
         assert!(h.state::<ProcessChartState>().active);
         page.click(PerformanceMark::MemoryResource).settle();
@@ -219,10 +303,13 @@ mod tests {
     #[guinea::test(iterations = 4)]
     fn details_switches_resources_and_clears_unavailable_sensor_values(h: &mut Harness) {
         crate::test_support::install(h);
-        h.install::<domain::features::metrics::MetricsFeature>(&()).unwrap();
-        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        h.install::<domain::features::metrics::MetricsFeature>(&())
+            .unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&())
+            .unwrap();
         let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
-        h.publish(WindowsReportMessage::Report(Arc::new(report(57.0)))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(report(57.0))))
+            .settle();
         page.settle();
         assert!(page.find(PerformanceMark::OverviewBody).is_some());
         assert!(page.find(PerformanceMark::Selector).is_some());
@@ -239,17 +326,20 @@ mod tests {
         assert!(says(&page.tree(), "No power readings available"));
         let mut powered = report(57.0);
         powered.machine.cpu_package_power_watts = Some(45.5);
-        h.publish(WindowsReportMessage::Report(Arc::new(powered.clone()))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(powered.clone())))
+            .settle();
         page.settle();
         assert!(says(&page.tree(), "45.5 W"));
         assert!(!says(&page.tree(), "No power readings available"));
         powered.machine.cpu_package_power_watts = Some(0.0);
-        h.publish(WindowsReportMessage::Report(Arc::new(powered))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(powered)))
+            .settle();
         page.settle();
         assert!(says(&page.tree(), "0.0 W"));
         let mut unavailable = report(58.0);
         unavailable.machine.temperatures.status = TemperatureStatus::Unavailable;
-        h.publish(WindowsReportMessage::Report(Arc::new(unavailable))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(unavailable)))
+            .settle();
         page.settle();
         assert!(!says(&page.tree(), "48.0 °C"));
         assert!(!says(&page.tree(), "51.5 °C"));
@@ -268,37 +358,61 @@ mod tests {
     }
 
     #[guinea::test(iterations = 4)]
-    fn cpu_inventory_and_system_counts_use_service_values_and_preserve_unavailable_fields(h: &mut Harness) {
+    fn cpu_inventory_and_system_counts_use_service_values_and_preserve_unavailable_fields(
+        h: &mut Harness,
+    ) {
         use app_contracts::features::agents::{WindowsCpuInventory, WindowsSystemStats};
         crate::test_support::install(h);
-        h.install::<domain::features::metrics::MetricsFeature>(&()).unwrap();
-        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        h.install::<domain::features::metrics::MetricsFeature>(&())
+            .unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&())
+            .unwrap();
         let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
         let mut sample = report(47.0);
         sample.machine.cpu_current_mhz = 4010;
         sample.machine.cpu_max_mhz = 4300;
         sample.machine.system_stats = Some(WindowsSystemStats {
-            process_count: 359, thread_count: 6519, handle_count: 162175,
+            process_count: 359,
+            thread_count: 6519,
+            handle_count: 162175,
             uptime_ms: (12 * 86400 + 3 * 3600 + 4 * 60 + 5) * 1000,
         });
         sample.machine.cpu_inventory = Some(Arc::new(WindowsCpuInventory {
-            active_package_count: Some(1), physical_core_count: Some(6),
-            logical_processor_count: Some(12), base_mhz: Some(2900),
-            l1_cache_bytes: Some(393216), l2_cache_bytes: Some(1572864),
-            l3_cache_bytes: Some(12582912), virtualization_firmware_enabled: Some(true),
+            active_package_count: Some(1),
+            physical_core_count: Some(6),
+            logical_processor_count: Some(12),
+            base_mhz: Some(2900),
+            l1_cache_bytes: Some(393216),
+            l2_cache_bytes: Some(1572864),
+            l3_cache_bytes: Some(12582912),
+            virtualization_firmware_enabled: Some(true),
             ..Default::default()
         }));
-        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone()))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone())))
+            .settle();
         page.settle();
-        for value in ["359", "6519", "162175", "12:03:04:05", "4.01 GHz", "2.90 GHz", "1", "6", "12", "Enabled"] {
+        for value in [
+            "359",
+            "6519",
+            "162175",
+            "12:03:04:05",
+            "4.01 GHz",
+            "2.90 GHz",
+            "1",
+            "6",
+            "12",
+            "Enabled",
+        ] {
             assert!(says(&page.tree(), value), "missing {value}");
         }
         assert!(!says(&page.tree(), "4.30 GHz"));
         sample.machine.system_stats = Some(WindowsSystemStats::default());
         sample.machine.cpu_inventory = Some(Arc::new(WindowsCpuInventory {
-            hypervisor_present: Some(true), ..Default::default()
+            hypervisor_present: Some(true),
+            ..Default::default()
         }));
-        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone()))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone())))
+            .settle();
         page.settle();
         assert!(says(&page.tree(), "0"));
         assert!(says(&page.tree(), "0:00:00:00"));
@@ -306,16 +420,19 @@ mod tests {
         assert!(!says(&page.tree(), "Disabled"));
         assert!(!says(&page.tree(), "2.90 GHz"));
         sample.machine.cpu_inventory = Some(Arc::new(WindowsCpuInventory {
-            hypervisor_present: Some(false), virtualization_firmware_enabled: Some(false),
+            hypervisor_present: Some(false),
+            virtualization_firmware_enabled: Some(false),
             ..Default::default()
         }));
-        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone()))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(sample.clone())))
+            .settle();
         page.settle();
         assert!(says(&page.tree(), "Disabled"));
         assert!(!says(&page.tree(), "Enabled"));
         sample.machine.system_stats = None;
         sample.machine.cpu_inventory = None;
-        h.publish(WindowsReportMessage::Report(Arc::new(sample))).settle();
+        h.publish(WindowsReportMessage::Report(Arc::new(sample)))
+            .settle();
         page.settle();
         assert!(!says(&page.tree(), "0:00:00:00"));
         assert!(!says(&page.tree(), "Hypervisor present"));
