@@ -212,19 +212,18 @@ fn plot_options(ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool) -> 
     }
 }
 
-pub(crate) fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool) {
+pub(crate) fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool, overlays: Vec<Series>) {
     chart.set_smooth_live(true);
     chart.set_live_fps(LiveFps::Fps30);
     chart.set_series_stroke(1, LineStroke::Solid);
-    chart.publish(
-        vec![Series {
-            color: if muted_line { hex_alpha(rgb(kind), 160) } else { line_color(kind) },
-            interpolation: Interpolation::Monotone,
-            fill: Some(fill_color(kind)),
-            points,
-        }],
-        plot_options(ceiling, cadence_ms, palette, grid),
-    );
+    let mut series = vec![Series {
+        color: if muted_line { hex_alpha(rgb(kind), 160) } else { line_color(kind) },
+        interpolation: Interpolation::Monotone,
+        fill: Some(fill_color(kind)),
+        points,
+    }];
+    series.extend(overlays);
+    chart.publish(series, plot_options(ceiling, cadence_ms, palette, grid));
 }
 
 pub fn cpu_percent_plot(chart: &Chart, total: &Load<History>, kernel: &Load<History>, cadence_ms: u64, palette: Palette) -> View {
@@ -250,7 +249,7 @@ pub fn scalar_plot(chart: &Chart, history: &Load<History>, cadence_ms: u64, pale
         .map(|&(_, value)| value).fold(minimum, f32::max);
     let rounded = (peak / 10.0).ceil() * 10.0;
     let ceiling = if rounded.is_finite() { rounded } else { peak };
-    publish_chart(chart, SidebarChart::Cpu, points, ceiling, cadence_ms, palette, true, false);
+    publish_chart(chart, SidebarChart::Cpu, points, ceiling, cadence_ms, palette, true, false, Vec::new());
     (chart.view(|_: Option<HoverInfo>| {}), ceiling)
 }
 
@@ -270,7 +269,7 @@ pub fn cpu_plot_legend(total: String, kernel: String, palette: Palette) -> View 
 
 pub fn percent_plot(chart: &Chart, kind: SidebarChart, history: &Load<History>, cadence_ms: u64, palette: Palette, grid: bool) -> View {
     let points = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
-    publish_chart(chart, kind, points, 100.0, cadence_ms, palette, grid, false);
+    publish_chart(chart, kind, points, 100.0, cadence_ms, palette, grid, false, Vec::new());
     chart.view(|_: Option<HoverInfo>| {})
 }
 
@@ -304,7 +303,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         }
     };
 
-    publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true, stacked_detail);
+    publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true, stacked_detail, Vec::new());
 
     let (reading, mut detail) = match detail {
         Some(detail) if stacked_detail => (reading, Some(detail)),

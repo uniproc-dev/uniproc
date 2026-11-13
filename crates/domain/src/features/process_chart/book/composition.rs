@@ -15,8 +15,15 @@ pub(super) struct Total {
 struct Contribution {
     area: f64,
     cpu_ms: f64,
+    active_ms: u64,
     missing: bool,
     missing_capacity: bool,
+}
+
+#[derive(Clone, Copy)]
+enum Presence {
+    Absent,
+    Live(Option<f32>),
 }
 
 impl Book {
@@ -186,12 +193,15 @@ impl Book {
         };
         result.period = Some(period);
         let records: Vec<_> = self.slots.iter().flatten().collect();
-        let mut events = BTreeMap::<u64, Vec<(usize, Option<f32>)>>::new();
+        let mut events = BTreeMap::<u64, Vec<(usize, Presence)>>::new();
         events.entry(period.from).or_default();
         events.entry(period.to).or_default();
         for (index, record) in records.iter().enumerate() {
             if record.trimmed && record.runs.front().is_some_and(|r| r.from > period.from) {
-                events.entry(period.from).or_default().push((index, None));
+                events
+                    .entry(period.from)
+                    .or_default()
+                    .push((index, Presence::Live(None)));
             }
             for run in record
                 .runs
@@ -201,11 +211,11 @@ impl Book {
                 events
                     .entry(run.from.max(period.from))
                     .or_default()
-                    .push((index, run.value));
+                    .push((index, Presence::Live(run.value)));
                 events
                     .entry(run.to.min(period.to))
                     .or_default()
-                    .push((index, Some(0.0)));
+                    .push((index, Presence::Absent));
             }
         }
         for t in &totals {
@@ -216,7 +226,7 @@ impl Book {
             }
         }
         let times: Vec<_> = events.keys().copied().collect();
-        let mut values = vec![Some(0.0); records.len()];
+        let mut presence = vec![Presence::Absent; records.len()];
         let mut contributions: Vec<Contribution> = (0..records.len())
             .map(|_| Contribution::default())
             .collect();
@@ -228,7 +238,7 @@ impl Book {
         for pair in times.windows(2) {
             let (from, to) = (pair[0], pair[1]);
             for &(index, value) in &events[&from] {
-                values[index] = value;
+                presence[index] = value;
             }
             while total_index < totals.len() && totals[total_index].to <= from {
                 total_index += 1;
@@ -249,7 +259,11 @@ impl Book {
             } else {
                 total_cpu = None;
             }
-            for (value, contribution) in values.iter().zip(&mut contributions) {
+            for (presence, contribution) in presence.iter().zip(&mut contributions) {
+                let Presence::Live(value) = presence else {
+                    continue;
+                };
+                contribution.active_ms += to - from;
                 if let Some(value) = value {
                     contribution.area += *value as f64 * dt;
                     if let Some(capacity) = capacity {
@@ -261,7 +275,14 @@ impl Book {
                     contribution.missing = true;
                 }
             }
-            intervals.push((from, to, percent, values.clone()));
+            let values = presence
+                .iter()
+                .map(|p| match p {
+                    Presence::Absent => Some(0.0),
+                    Presence::Live(value) => *value,
+                })
+                .collect::<Vec<_>>();
+            intervals.push((from, to, percent, values));
         }
         let duration = (period.to - period.from) as f64;
         result.incomplete =
@@ -349,7 +370,7 @@ impl Book {
                 } else {
                     CPU_OTHER_LAYER
                 },
-                average: Some((contributions[i].area / duration) as f32),
+                average: Some((contributions[i].area / contributions[i].active_ms as f64) as f32),
                 cpu_ms: (!contributions[i].missing_capacity).then_some(contributions[i].cpu_ms),
                 complete: !contributions[i].missing,
             })
@@ -431,6 +452,38 @@ mod tests {
         assert_eq!(result.rows[0].cpu_ms, Some(800.0));
         assert!(!result.rows[0].complete);
         assert!(result.incomplete);
+    }
+
+    #[test]
+    fn expanding_the_period_before_start_and_after_exit_does_not_dilute_average() {
+        let mut book = Book::default();
+        book.take(1000, 2000, vec![reading("a", 20.0)]);
+        book.take(2000, 3000, vec![reading("a", 0.0)]);
+        book.take(3000, 6000, Vec::new());
+        book.take_total(0, 6000, Some(30.0), Some(72000.0));
+        let narrow = book.compose(Some(CpuPeriod {
+            from: 1000,
+            to: 3000,
+        }));
+        let wide = book.compose(Some(CpuPeriod { from: 0, to: 6000 }));
+        assert_eq!(narrow.rows[0].average, Some(10.0));
+        assert_eq!(wide.rows[0].average, narrow.rows[0].average);
+        assert_eq!(wide.rows[0].cpu_ms, narrow.rows[0].cpu_ms);
+        assert!(wide.rows[0].complete);
+    }
+
+    #[test]
+    fn restarts_exclude_dead_time_but_include_idle_time_while_alive() {
+        let mut book = Book::default();
+        book.take(0, 1000, vec![reading("a", 20.0)]);
+        book.take(1000, 3000, Vec::new());
+        book.take(3000, 4000, vec![reading("a", 40.0)]);
+        book.take(4000, 5000, vec![reading("a", 0.0)]);
+        book.take_total(0, 5000, Some(40.0), Some(60000.0));
+        let result = book.compose(Some(CpuPeriod { from: 0, to: 5000 }));
+        assert_eq!(result.rows[0].average, Some(20.0));
+        assert_eq!(result.rows[0].cpu_ms, Some(7200.0));
+        assert!(result.rows[0].complete);
     }
 
     #[test]

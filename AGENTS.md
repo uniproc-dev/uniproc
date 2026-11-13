@@ -304,6 +304,15 @@ CPU capacity, not the requested cadence or an assumed fixed processor count. Fir
 samples and regressing counters are unavailable. Unknown data and disconnects are
 gaps. Detailed process runs and machine intervals are bounded to 4096 entries.
 
+CPU brush starts may also use 20-DIP horizontal gutters beside the plot, with the
+same height as the plot. The widget owns coordinate conversion, capture and
+clamping. Its host is a selection keeper and extends beside a decorative frame;
+the actual plot rectangle stays unchanged. Table and information areas are not
+selection hosts. Every layer, including Other and Unattributed, has a curve along
+its cumulative upper boundary on the shared reference grid. All points are retained for Monotone
+tangents, while per-series clipping limits those lines to the selected period.
+The total curve remains unclipped.
+
 X brushing comes from guinea-widgets. Only Ended/Cleared commits the selected range;
 ordinary view updates never echo an old controlled selection into an active drag.
 The displayed range freezes while recording continues; clearing returns to live data.
@@ -315,8 +324,9 @@ share one layer; unattributed load is the positive difference from the original
 machine total. Counter excess is reported, never normalized away. The native table
 lists participants with CPU time, average load and matching swatches. Missing process
 data produces explicit incomplete feedback and lower-bound CPU-time and average
-values, displayed with >=. Known zero readings remain part of the full-period
-average denominator. Hovering a
+values, displayed with >=. Average uses only the sampled intervals in which an executable is alive; known
+idle readings remain in that denominator. Time before start, after exit and
+between restarts is excluded. Hovering a
 row or band links the two by stable ID. Table rendering uses the existing native table
 helper; all area-between drawing, temporal clipping, hit testing and highlighting
 belong to guinea-widgets. MetricsActor publishes the timestamp and source report used

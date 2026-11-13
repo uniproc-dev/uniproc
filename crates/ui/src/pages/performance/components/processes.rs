@@ -7,7 +7,9 @@ use app_contracts::features::process_chart::{
     ProcessChartState,
 };
 use guinea::winui::MarkExt;
-use guinea_widgets::chart::{BandInterpolation, Chart, ChartBand, HoverInfo, XSelectionEvent};
+use guinea_widgets::chart::{
+    BandInterpolation, Chart, ChartBand, HoverInfo, Interpolation, Series, XSelectionEvent,
+};
 use windows_reactor::{
     Border, Callback, Component, ComponentContext, Grid, GridLength, HorizontalAlignment,
     TextTrimming, Thickness, TooltipExt, VerticalAlignment, View, ViewContext,
@@ -91,6 +93,7 @@ impl ProcessCpuChart {
     }
 
     fn prepare(&self, props: &ProcessChartProps<'_>) {
+        self.chart.set_x_selection_gutter(space::SelectionGutter);
         let composition = &props.state.composition;
         let palette = props.palette;
         if composition.period.is_none() {
@@ -121,6 +124,40 @@ impl ProcessCpuChart {
             self.chart.set_x_range(None);
         }
         let points = self.frozen.borrow().clone().unwrap_or(points);
+        self.chart.set_series_x_clip(0, None);
+        for index in 1..=composition.layers.len() {
+            self.chart.set_series_x_clip(
+                index,
+                composition
+                    .period
+                    .filter(|_| !self.dismissed.get())
+                    .map(|p| (p.from, p.to)),
+            );
+        }
+        let overlays = if self.dismissed.get() {
+            Vec::new()
+        } else {
+            composition
+                .layers
+                .iter()
+                .map(|layer| {
+                    let mut color = color_f(layer_color(composition, layer.id, palette));
+                    if props.hovered.is_some_and(|id| id != layer.id) {
+                        color.a *= 0.25;
+                    }
+                    Series {
+                        color,
+                        fill: None,
+                        interpolation: Interpolation::Monotone,
+                        points: layer
+                            .points
+                            .iter()
+                            .map(|&(at, _, upper)| (at, upper))
+                            .collect(),
+                    }
+                })
+                .collect()
+        };
         publish_chart(
             &self.chart,
             SidebarChart::Cpu,
@@ -130,6 +167,7 @@ impl ProcessCpuChart {
             palette,
             true,
             false,
+            overlays,
         );
         let changed = self
             .published
@@ -303,6 +341,7 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
         },
     );
     let label = props.l10n.performance_process_chart_average();
+    let average_tip = props.l10n.performance_process_chart_average_tip();
     let cell_label = label.clone();
     let maximum = props
         .l10n
@@ -314,7 +353,8 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
         Column::Average,
         move || {
             average_cell(
-                heading(label.clone(), palette, HorizontalAlignment::Right),
+                heading(label.clone(), palette, HorizontalAlignment::Right)
+                    .tooltip(average_tip.clone()),
                 &label,
                 &maximum,
             )

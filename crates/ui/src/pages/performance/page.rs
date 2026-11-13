@@ -135,13 +135,29 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
             true,
         )
     };
-    Border::new()
-        .min_height(Layout::ChartMinHeight)
-        .min_width(Layout::ChartMinWidth)
+    let frame = Border::new()
         .corner_radius(radius::Control)
         .border_brush(props.palette.divider_stroke)
-        .border_thickness(Thickness::uniform(space::Hairline))
-        .content(plot)
+        .border_thickness(Thickness::uniform(space::Hairline));
+    let gutter = if props.processes.is_some() {
+        space::SelectionGutter
+    } else {
+        0.0
+    };
+    Grid::new()
+        .min_height(Layout::ChartMinHeight)
+        .min_width(Layout::ChartMinWidth)
+        .children((
+            frame,
+            Border::new()
+                .margin(Thickness::new(
+                    space::Hairline - gutter,
+                    space::Hairline,
+                    space::Hairline - gutter,
+                    space::Hairline,
+                ))
+                .content(plot),
+        ))
         .into()
 }
 
