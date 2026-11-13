@@ -6,8 +6,8 @@ use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
 use windows_reactor::{
     Border, Button, ButtonStyle, Callback, Color, Grid, GridLength, HorizontalAlignment,
-    ResourceOverrides, ScrollBarVisibility, ScrollViewer, SelectorBar, SelectorBarItem, StackPanel,
-    TextTrimming, Thickness, TooltipExt, VerticalAlignment, View,
+    Orientation, ResourceOverrides, ScrollBarVisibility, ScrollViewer, SelectorBar,
+    SelectorBarItem, StackPanel, TextTrimming, Thickness, TooltipExt, VerticalAlignment, View,
 };
 
 use super::PerformanceMark;
@@ -28,6 +28,7 @@ impl Layout {
     const ResourceHeight: f64 = 64.0;
     const ChartMinHeight: f64 = 180.0;
     const ChartMinWidth: f64 = 320.0;
+    const InformationMinHeight: f64 = 200.0;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -211,8 +212,28 @@ fn overview(props: &PerformanceProps<'_>) -> View {
                 .grid_row(2)
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .children((
-                    caption(props.l10n.performance_history_start())
-                        .foreground(props.palette.secondary_text),
+                    StackPanel::new()
+                        .orientation(Orientation::Horizontal)
+                        .spacing(space::Header)
+                        .children(
+                            std::iter::once(
+                                caption(props.l10n.performance_history_start())
+                                    .foreground(props.palette.secondary_text)
+                                    .into(),
+                            )
+                            .chain(
+                                props
+                                    .processes
+                                    .as_ref()
+                                    .and_then(|p| p.period_label.clone())
+                                    .map(|label| {
+                                        caption(label)
+                                            .foreground(props.palette.secondary_text)
+                                            .into()
+                                    }),
+                            )
+                            .collect::<Vec<View>>(),
+                        ),
                     caption(props.l10n.performance_history_end())
                         .grid_column(1)
                         .foreground(props.palette.secondary_text),
@@ -237,8 +258,8 @@ fn overview(props: &PerformanceProps<'_>) -> View {
         .mark(PerformanceMark::OverviewBody)
         .rows([
             GridLength::Star(1.3),
-            if selected {
-                GridLength::Star(1.0).min(120.0)
+            if props.selected == Resource::Cpu {
+                GridLength::Star(1.0).min(Layout::InformationMinHeight)
             } else {
                 GridLength::Auto
             },

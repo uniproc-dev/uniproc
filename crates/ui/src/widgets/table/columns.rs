@@ -113,6 +113,7 @@ pub struct ColumnSpec<T, C> {
     pub sortable: bool,
     pub flush: bool,
     pub fill: bool,
+    pub auto: bool,
     pub cell: CellFn<T>,
 }
 
@@ -138,6 +139,7 @@ impl<T, C: Mark> ColumnSpec<T, C> {
             sortable: false,
             flush: false,
             fill: false,
+            auto: false,
             cell: Rc::new(cell),
         }
     }
@@ -159,6 +161,11 @@ impl<T, C: Mark> ColumnSpec<T, C> {
 
     pub fn fill(mut self) -> Self {
         self.fill = true;
+        self
+    }
+
+    pub fn auto(mut self) -> Self {
+        self.auto = true;
         self
     }
 
@@ -186,7 +193,9 @@ impl Laid {
             .iter()
             .map(|&at| &columns[at])
             .map(|column| {
-                if column.fill {
+                if column.auto {
+                    GridLength::Auto.min(column.min_width)
+                } else if column.fill {
                     GridLength::Star(1.0)
                 } else {
                     GridLength::Pixel(width_of(widths, column))
@@ -195,7 +204,7 @@ impl Laid {
             .collect();
         let least = columns
             .iter()
-            .map(|column| if column.fill { column.min_width } else { width_of(widths, column) })
+            .map(|column| if column.fill || column.auto { column.min_width } else { width_of(widths, column) })
             .sum();
         Self {
             slots: slots(placed),

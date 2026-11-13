@@ -349,8 +349,7 @@ impl Book {
                 } else {
                     CPU_OTHER_LAYER
                 },
-                average: (!contributions[i].missing)
-                    .then_some((contributions[i].area / duration) as f32),
+                average: Some((contributions[i].area / duration) as f32),
                 cpu_ms: (!contributions[i].missing_capacity).then_some(contributions[i].cpu_ms),
                 complete: !contributions[i].missing,
             })
@@ -404,6 +403,34 @@ mod tests {
         book.take_reference(2000, 60.0, vec![reading("a", 50.0)]);
         frozen.align_reference(&mut result, Some(CpuPeriod { from: 0, to: 1000 }));
         assert_eq!(result.total[0].last(), Some(&(1000, 30.0)));
+    }
+
+    #[test]
+    fn zero_cpu_is_included_in_the_average_for_the_whole_selected_period() {
+        let mut book = Book::default();
+        book.take(0, 1000, vec![reading("a", 20.0)]);
+        book.take(1000, 2000, vec![reading("a", 0.0)]);
+        book.take(2000, 4000, vec![reading("a", 10.0)]);
+        book.take_total(0, 4000, Some(30.0), Some(16000.0));
+        let result = book.compose(Some(CpuPeriod { from: 0, to: 4000 }));
+        assert_eq!(result.rows[0].average, Some(10.0));
+        assert_eq!(result.rows[0].cpu_ms, Some(1600.0));
+        assert!(result.rows[0].complete);
+    }
+
+    #[test]
+    fn a_missing_sample_keeps_a_lower_bound_average_without_claiming_complete_data() {
+        let mut book = Book::default();
+        book.take(0, 1000, vec![reading("a", 20.0)]);
+        let mut missing = reading("a", 0.0);
+        missing.percent = None;
+        book.take(1000, 2000, vec![missing]);
+        book.take_total(0, 2000, Some(30.0), Some(8000.0));
+        let result = book.compose(Some(CpuPeriod { from: 0, to: 2000 }));
+        assert_eq!(result.rows[0].average, Some(10.0));
+        assert_eq!(result.rows[0].cpu_ms, Some(800.0));
+        assert!(!result.rows[0].complete);
+        assert!(result.incomplete);
     }
 
     #[test]

@@ -33,6 +33,7 @@ pub struct Table<T, C> {
     sort: Option<(SortState<C>, Callback<C>)>,
     selection: Option<(Option<usize>, Callback<Option<usize>>)>,
     spans: Vec<Range<usize>>,
+    on_hover: Option<Callback<Option<usize>>>,
     sort_indicator: Option<Rc<dyn Fn(bool) -> Option<View>>>,
     look: Look,
     corner_radius: f64,
@@ -52,6 +53,7 @@ pub fn table<T: 'static, C: Mark + Clone + PartialEq>(
         sort: None,
         selection: None,
         spans: Vec::new(),
+        on_hover: None,
         sort_indicator: None,
         look: Look::default(),
         corner_radius: 0.0,
@@ -113,6 +115,11 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         self
     }
 
+    pub fn on_hover(mut self, on_hover: impl IntoPayloadCallback<Option<usize>>) -> Self {
+        self.on_hover = Some(on_hover.into_payload_callback());
+        self
+    }
+
     pub fn sort_indicator(mut self, render: impl Fn(bool) -> Option<View> + 'static) -> Self {
         self.sort_indicator = Some(Rc::new(render));
         self
@@ -130,6 +137,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             sort,
             selection,
             spans,
+            on_hover,
             sort_indicator,
             look,
             corner_radius,
@@ -157,11 +165,11 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
                     0.0
                 },
             );
-            let railed = on_resize.is_some() && !column.fill;
+            let railed = on_resize.is_some() && !column.fill && !column.auto;
 
             let moving = on_reorder
                 .as_ref()
-                .filter(|_| slot != 0 && !column.fill)
+                .filter(|_| slot != 0 && !column.fill && !column.auto)
                 .map(|on_reorder| {
                     let beside = |slot: usize| {
                         let neighbour = &columns[placed[slot]];
@@ -234,7 +242,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let lines = ItemsRepeater::new()
             .margin(look.rows_margin())
             .horizontal_alignment(HorizontalAlignment::Stretch)
-            .virtual_source(rows_source(rows, columns, laid, selection, spans, look));
+            .virtual_source(rows_source(rows, columns, laid, selection, spans, look, on_hover));
 
         let content: View = match on_deselect {
             Some(on_deselect) => Grid::new()

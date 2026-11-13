@@ -10,17 +10,18 @@ use guinea::winui::MarkExt;
 use guinea_widgets::chart::{BandInterpolation, Chart, ChartBand, HoverInfo, XSelectionEvent};
 use windows_reactor::{
     Border, Callback, Component, ComponentContext, Grid, GridLength, HorizontalAlignment,
-    PointerEventInfo, TextTrimming, TextWrapping, TooltipExt, VerticalAlignment, View, ViewContext,
+    TextTrimming, Thickness, TooltipExt, VerticalAlignment, View, ViewContext,
 };
 
 use super::super::PerformanceMark;
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{Palette, color_f, space};
+use crate::theme::{Palette, color_f, size, space};
 use crate::widgets::metric_chart::publish_chart;
 use crate::widgets::selection::SelectionMark;
-use crate::widgets::table::{ColumnSpec, Look, column_heading, table};
-use crate::widgets::text::{body_strong, caption};
+use crate::widgets::table::{ColumnSpec, Look, heading_frame, heading_label, table};
+use crate::widgets::table_cell::cell_text;
+use crate::widgets::text::caption;
 use app_contracts::features::metrics::MetricsState;
 use app_contracts::features::settings::SidebarChart;
 
@@ -41,6 +42,7 @@ pub struct ProcessChartProps<'a> {
 pub struct ProcessChartView {
     pub plot: View,
     pub information: Option<View>,
+    pub period_label: Option<String>,
 }
 
 type CpuPoints = Vec<(u64, f32)>;
@@ -142,7 +144,11 @@ impl ProcessCpuChart {
                     .map(|l| ChartBand {
                         id: l.id,
                         points: l.points.to_vec(),
-                        color: color_f(layer_color(composition, l.id, palette)),
+                        color: {
+                            let mut color = color_f(layer_color(composition, l.id, palette));
+                            color.a *= 0.45;
+                            color
+                        },
                     })
                     .collect(),
                 composition.period.map(|p| (p.from, p.to)),
@@ -199,6 +205,25 @@ enum Column {
     Average,
 }
 
+fn heading(label: String, palette: Palette, alignment: HorizontalAlignment) -> View {
+    heading_frame()
+        .height(size::TableHeader - space::Control)
+        .children((heading_label(label, palette)
+            .horizontal_alignment(alignment)
+            .vertical_alignment(VerticalAlignment::Bottom),))
+        .into()
+}
+
+fn average_cell(content: View, label: &str, maximum: &str) -> View {
+    Grid::new()
+        .children((
+            caption(label).opacity(0.0),
+            caption(maximum).opacity(0.0),
+            content,
+        ))
+        .into()
+}
+
 fn participants(props: &ProcessChartProps<'_>) -> View {
     let composition = props.state.composition.clone();
     let palette = props.palette;
@@ -207,14 +232,18 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
     let hover = props.hover.clone();
     let gap_label = props.l10n.performance_process_unattributed();
     let rows = composition.rows.to_vec();
+    let highlighted_rows = rows
+        .iter()
+        .enumerate()
+        .filter(|(_, row)| highlighted == Some(row.layer))
+        .map(|(index, _)| index..index + 1)
+        .collect();
     let name_composition = composition.clone();
     let process = ColumnSpec::new_with_header(
         Column::Process,
-        move || column_heading(label.clone(), palette, 0.0),
+        move || heading(label.clone(), palette, HorizontalAlignment::Left),
         220.0,
         move |row: &CpuParticipant| {
-            let enter = hover.clone();
-            let leave = hover.clone();
             let id = row.layer;
             let name = if row.id == CPU_UNATTRIBUTED_LAYER {
                 gap_label.clone()
@@ -222,13 +251,6 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
                 row.name.to_string()
             };
             Border::new()
-                .background(if highlighted == Some(id) {
-                    palette.row_hovered
-                } else {
-                    windows_reactor::Color::transparent()
-                })
-                .on_pointer_entered(move |_: PointerEventInfo| enter.call(Some(id)))
-                .on_pointer_exited(move |_: PointerEventInfo| leave.call(None))
                 .content(
                     Grid::new()
                         .columns([GridLength::Pixel(10.0), GridLength::Star(1.0)])
@@ -240,7 +262,8 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
                                 .corner_radius(2.0)
                                 .vertical_alignment(VerticalAlignment::Center)
                                 .background(layer_color(&name_composition, id, palette)),
-                            caption(name.clone())
+                            cell_text(name.clone())
+                                .foreground(palette.primary_text)
                                 .grid_column(1)
                                 .text_trimming(TextTrimming::CharacterEllipsis)
                                 .tooltip(if row.image.is_empty() {
@@ -257,10 +280,9 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
     let label = props.l10n.performance_process_cpu_time();
     let missing = props.l10n.performance_unavailable();
     let seconds = props.l10n.clone();
-    let cpu_hover = props.hover.clone();
     let cpu = ColumnSpec::new_with_header(
         Column::CpuTime,
-        move || column_heading(label.clone(), palette, 0.0),
+        move || heading(label.clone(), palette, HorizontalAlignment::Right),
         115.0,
         move |row: &CpuParticipant| {
             let value = row
@@ -274,64 +296,61 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
                     }
                 })
                 .unwrap_or_else(|| missing.clone());
-            linked_cell(
-                caption(value)
-                    .horizontal_alignment(HorizontalAlignment::Right)
-                    .into(),
-                row.layer,
-                cpu_hover.clone(),
-                highlighted,
-                palette,
-            )
+            cell_text(value)
+                .foreground(palette.primary_text)
+                .horizontal_alignment(HorizontalAlignment::Right)
+                .into()
         },
     );
     let label = props.l10n.performance_process_chart_average();
+    let cell_label = label.clone();
+    let maximum = props
+        .l10n
+        .performance_process_at_least(format::percent(100.0));
+    let cell_maximum = maximum.clone();
     let missing = props.l10n.performance_unavailable();
-    let average_hover = props.hover.clone();
+    let average_l10n = props.l10n.clone();
     let average = ColumnSpec::new_with_header(
         Column::Average,
-        move || column_heading(label.clone(), palette, 0.0),
-        105.0,
-        move |row: &CpuParticipant| {
-            let value = caption(
-                row.average
-                    .map(format::percent)
-                    .unwrap_or_else(|| missing.clone()),
-            )
-            .horizontal_alignment(HorizontalAlignment::Right)
-            .into();
-            linked_cell(
-                value,
-                row.layer,
-                average_hover.clone(),
-                highlighted,
-                palette,
+        move || {
+            average_cell(
+                heading(label.clone(), palette, HorizontalAlignment::Right),
+                &label,
+                &maximum,
             )
         },
-    );
+        0.0,
+        move |row: &CpuParticipant| {
+            let value = cell_text(
+                row.average
+                    .map(format::percent)
+                    .map(|value| {
+                        if row.complete {
+                            value
+                        } else {
+                            average_l10n.performance_process_at_least(value)
+                        }
+                    })
+                    .unwrap_or_else(|| missing.clone()),
+            )
+            .foreground(palette.primary_text)
+            .horizontal_alignment(HorizontalAlignment::Right)
+            .into();
+            average_cell(value, &cell_label, &cell_maximum)
+        },
+    )
+    .auto();
+    let layers: Vec<_> = rows.iter().map(|row| row.layer).collect();
     table(rows, vec![process, cpu, average])
-        .look(Look::standard(palette))
-        .build()
-}
-
-fn linked_cell(
-    content: View,
-    id: u64,
-    hover: Callback<Option<u64>>,
-    highlighted: Option<u64>,
-    palette: Palette,
-) -> View {
-    let leave = hover.clone();
-    Border::new()
-        .background(if highlighted == Some(id) {
-            palette.row_hovered
-        } else {
-            windows_reactor::Color::transparent()
+        .look(Look {
+            selected: palette.row_hovered,
+            ..Look::standard(palette)
         })
-        .on_pointer_entered(move |_: PointerEventInfo| hover.call(Some(id)))
-        .on_pointer_exited(move |_: PointerEventInfo| leave.call(None))
-        .content(content)
-        .into()
+        .selected_spans(highlighted_rows)
+        .on_hover(move |index: Option<usize>| {
+            hover.call(index.and_then(|index| layers.get(index).copied()))
+        })
+        .build()
 }
 
 pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
@@ -382,39 +401,22 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
                 },
                 move |id: Option<u64>| hover.call(id),
             ));
-    let information = composition.period.map(|period| {
+    let period_label = composition.period.map(|period| {
         let end = composition.window.map_or(period.to, |w| w.to);
-        let title = props.l10n.performance_process_period(
+        props.l10n.performance_process_period(
             format!("{:.1}", end.saturating_sub(period.from) as f64 / 1000.0),
             format!("{:.1}", end.saturating_sub(period.to) as f64 / 1000.0),
-        );
-        let mut children = vec![
-            body_strong(title).into(),
-            Border::new()
-                .mark(SelectionMark::Keeper)
-                .grid_row(1)
-                .content(participants(&props))
-                .into(),
-        ];
-        if composition.exceeds_total || composition.incomplete {
-            children.push(
-                caption(if composition.exceeds_total {
-                    props.l10n.performance_process_mismatch()
-                } else {
-                    props.l10n.performance_process_incomplete()
-                })
-                .foreground(props.palette.secondary_text)
-                .text_wrapping(TextWrapping::Wrap)
-                .grid_row(2)
-                .into(),
-            );
-        }
-        Grid::new()
+        )
+    });
+    let information = composition.period.map(|_| {
+        Border::new()
             .mark(PerformanceMark::ProcessInspection)
-            .min_height(120.0)
-            .rows([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
-            .row_spacing(space::Control)
-            .children(children)
+            .margin(Thickness::new(0.0, -space::Compact, 0.0, 0.0))
+            .content(
+                Border::new()
+                    .mark(SelectionMark::Keeper)
+                    .content(participants(&props)),
+            )
             .into()
     });
     ProcessChartView {
@@ -426,6 +428,7 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
             presented: props.presented,
         }),
         information,
+        period_label,
     }
 }
 

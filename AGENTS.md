@@ -277,7 +277,14 @@ shown as Enabled; otherwise firmware virtualization status is used.
 CPU Overview is also the process-range inspector. It always uses the shared MetricsState
 CPU history and the same monotone chart publisher, native frame, fill, live movement
 and spacing. A committed brush replaces the overview information beneath it with a
-native process table; the graph and table share the available height. PressedAway
+native process table; the graph and table share the available height. CPU Overview
+uses the same star-sized plot and information rows with and without a selection,
+so replacing statistics cannot move or resize the graph. The participant table
+uses standard row surfaces and text, a compact header, non-resizable numeric columns,
+and whole-row linked highlighting. Average is measured natively from its localized heading and the maximum formatted
+percentage, so CPU time stays beside it without a fixed Average width. The selected period sits beside the graph's history-start
+label. No inspection footer consumes table space; incomplete row metrics carry
+a lower-bound marker. PressedAway
 clears the range and restores general information. The graph and participant table
 are selection keepers. There is no separate Processes section, sampling control,
 selection instruction or Clear button. Charts fill available space with a 320-DIP
@@ -307,7 +314,9 @@ The fixed top four consumers are ranked for the entire period. Other consumers
 share one layer; unattributed load is the positive difference from the original
 machine total. Counter excess is reported, never normalized away. The native table
 lists participants with CPU time, average load and matching swatches. Missing process
-data produces explicit incomplete feedback and lower-bound time values. Hovering a
+data produces explicit incomplete feedback and lower-bound CPU-time and average
+values, displayed with >=. Known zero readings remain part of the full-period
+average denominator. Hovering a
 row or band links the two by stable ID. Table rendering uses the existing native table
 helper; all area-between drawing, temporal clipping, hit testing and highlighting
 belong to guinea-widgets. MetricsActor publishes the timestamp and source report used

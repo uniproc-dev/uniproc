@@ -3,7 +3,7 @@ use std::rc::Rc;
 
 use guinea::Mark;
 use windows_reactor::{
-    Border, Callback, Grid, Thickness, VerticalAlignment, View, VirtualSource, keyed,
+    Border, Callback, Color, Grid, PointerEventInfo, Thickness, VerticalAlignment, View, VirtualSource, keyed,
 };
 
 use super::columns::{ColumnSpec, Laid, Look};
@@ -15,6 +15,7 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
     selection: Option<(Option<usize>, Callback<Option<usize>>)>,
     spans: Vec<Range<usize>>,
     look: Look,
+    on_hover: Option<Callback<Option<usize>>>,
 ) -> VirtualSource {
     let count = rows.len();
     let rows = Rc::new(rows);
@@ -47,7 +48,18 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
                         bottom: index + 1 == run.end,
                     }
                 });
-                super::row_surface(cells, look, selected, None, on_press)
+                let row = super::row_surface(cells, look, selected, None, on_press);
+                match &on_hover {
+                    Some(on_hover) => {
+                        let enter = on_hover.clone();
+                        let leave = on_hover.clone();
+                        Border::new().background(Color::transparent())
+                            .on_pointer_entered(move |_: PointerEventInfo| enter.call(Some(index)))
+                            .on_pointer_exited(move |_: PointerEventInfo| leave.call(None))
+                            .content(row).into()
+                    }
+                    None => row,
+                }
             }
             None => Border::new().into(),
         },
