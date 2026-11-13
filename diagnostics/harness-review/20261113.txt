@@ -50,6 +50,15 @@ no real sleep was substituted. A virtual ComponentServices bridge and determinis
 deadline/cancellation/reopen/teardown regressions were requested from Guinea's
 owner. The post-animation absence gap remains open until that support lands.
 
+The owner's follow-up compile probe also found that Reactor 0.107.1 exposes
+mount_with_services but not the required ComponentServices and
+ComponentTimerRegistration types (E0603). A raw manual-scheduler workaround is
+therefore not currently usable through the published API either. The owner
+retracted that workaround, reverted unbuildable Guinea changes and retained
+the draft only under target/harness-timers-prototype. The fix needs an upstream
+Reactor test API export before the Mounted adapter can be connected. No vendor
+source was changed and no timer-support release has been claimed.
+
 Final verification after removing the unsupported assertion and experimental
 popup guard: cargo test -p desktop --locked -j1 -- pages:: passed 174 tests,
 zero failures, one ignored. Log: target/harness-strengthening-final.log.
