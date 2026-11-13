@@ -1,0 +1,50 @@
+Upstream process-monitor sample, 2026-11-13
+
+Source
+- microsoft/windows-rs PR #5368, merged 2026-11-11.
+- Exact merge commit: 8ca69fdaa9d69c78b9bcfbee96c6916f2282e7f0.
+- Isolated upstream checkout: target/upstream-process-monitor.
+- The existing D:/projects/windows-rs checkout was not changed.
+- No upstream tracked source changes; git diff --exit-code passed after build.
+
+Build and launch
+- cargo build -p reactor-process-monitor --release, separate target directory.
+- Cargo confirmed release [optimized]; upstream release profile uses thin LTO.
+- target/upstream-process-monitor-build/release/reactor-process-monitor.exe
+- EXE size: 3840000 bytes. Live Processes window launched, PID 32676.
+- MainWindowTitle was Process monitor, main-window handle nonzero, Responding true.
+- No mouse, keyboard or focus automation was used.
+
+Verified implementation choices
+- ItemsRepeater + VirtualSource; stable PID/creation identity and ordered-key revision.
+- ProcessRow input has PartialEq. Unchanged process data reuse their Rc<Process>.
+- Sampling runs in a background task with at most one request in flight; the next
+  timeout is scheduled after completion. Default refresh is one second.
+- Executable paths are fetched on demand for selected-process details.
+- CPU and memory share one bounded 60-second history. Logical CPU histories have
+  the same bound. Missing data are gaps, not fabricated zeros.
+- Performance uses one Canvas/device/swap chain for all logical CPU plots.
+  Canvas::invalidated redraws for data/surface changes, without a continuous
+  30/60-FPS animation loop. A stable Chart component retains the surface.
+- The same PR changes Reactor declaration expansion to copy-on-write and avoids
+  redundant virtual-key validation. Linear traversals still remain.
+
+What remains ordinary full work
+- Model::apply reconstructs the process map and calls rebuild on every snapshot.
+- rebuild sorts the process list and reconstructs parent/filter/visible-row data.
+  It is not a fully incremental process model.
+
+Small live measurement, no scripted input
+- 10.0518049 s elapsed; process CPU time increased by 578.125 ms.
+- This is 57.51 ms CPU/s, 5.751% of one core, 0.479% of this 12-logical-CPU machine.
+- Working set: 124.7 MiB; private commit: 100.9 MiB.
+- Source counters: target/process-monitor-live-measurement.json.
+- This is one short live-Processes interval, not a controlled navigation, scrolling
+  or UI Automation comparison. It is not proof of an advantage over Uniproc:
+  Uniproc's investigated recording used a debug build, has different features,
+  and had expensive incoming UI Automation traversal. The sample also does not
+  run a continuous smooth graph animation.
+
+References
+https://github.com/microsoft/windows-rs/pull/5368
+https://github.com/microsoft/windows-rs/tree/8ca69fdaa9d69c78b9bcfbee96c6916f2282e7f0/crates/samples/reactor/process-monitor
