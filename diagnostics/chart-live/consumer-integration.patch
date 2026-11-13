@@ -59,7 +59,7 @@ index 7e49ce2..b2cec21 100644
                  .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
                  .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
 diff --git a/crates/ui/src/widgets/metric_chart.rs b/crates/ui/src/widgets/metric_chart.rs
-index 5260abb..d7e4774 100644
+index 5260abb..ee6e6eb 100644
 --- a/crates/ui/src/widgets/metric_chart.rs
 +++ b/crates/ui/src/widgets/metric_chart.rs
 @@ -1,11 +1,11 @@
@@ -67,7 +67,7 @@ index 5260abb..d7e4774 100644
  use app_contracts::features::settings::SidebarChart;
  use guinea::prelude::Load;
 -use guinea_widgets::chart::{Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, Live, Series};
-+use guinea_widgets::chart::{Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, LineStroke, Live, Series};
++use guinea_widgets::chart::{Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, LineStroke, Live, LiveFps, Series};
  use guinea_widgets::color::{hex, hex_alpha};
  use windows_canvas::ColorF;
  use windows_reactor::{
@@ -76,7 +76,7 @@ index 5260abb..d7e4774 100644
      View,
  };
  
-@@ -196,31 +196,63 @@ pub struct MetricChart<'a> {
+@@ -196,31 +196,65 @@ pub struct MetricChart<'a> {
      pub palette: Palette,
  }
  
@@ -98,6 +98,7 @@ index 5260abb..d7e4774 100644
 +
  fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool) {
 +    chart.set_smooth_live(true);
++    chart.set_live_fps(LiveFps::Fps30);
 +    chart.set_series_stroke(1, LineStroke::Solid);
      chart.publish(
          vec![Series {
@@ -129,6 +130,7 @@ index 5260abb..d7e4774 100644
 +
 +pub fn cpu_percent_plot(chart: &Chart, total: &Load<History>, kernel: &Load<History>, cadence_ms: u64, palette: Palette) -> View {
 +    chart.set_smooth_live(true);
++    chart.set_live_fps(LiveFps::Fps30);
 +    chart.set_series_stroke(1, LineStroke::Dash);
 +    chart.publish(
 +        [total, kernel].into_iter().enumerate().map(|(index, history)| Series {
