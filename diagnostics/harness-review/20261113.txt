@@ -1,0 +1,34 @@
+Harness review, 2026-11-13
+
+Read-only independent review, with findings checked against the local tests.
+The harness approach is sound; no grounds for replacing the test suite.
+It exercises actual feature/page/reducer/action wiring with external dependencies
+faked, includes whole-application declarations and navigation tests, virtualized
+items, hidden-window collection/render separation, and appropriate fake isolation.
+
+P2: processes.rs::shift_uses_visible_order_and_ctrl_shift_adds_a_range
+Ctrl+Shift only asserts that CMD is present, with no preselected PID outside the
+range. An implementation that ignores Ctrl and replaces selection can pass.
+Add an outside selection and compare the complete resulting PID set.
+
+P2: processes.rs::selected_processes_run_every_menu_action_and_skip_protected_targets
+Suspend verifies exact PIDs. Priority and EndTask mostly verify request counts;
+repeating one PID four times could pass. Check exact action/PID multisets.
+processes.rs::bulk_file_actions_open_each_process_and_bulk_pins_have_one_direction
+Likewise checks total requests and Properties count without all paths/actions;
+compare complete request multisets, preserving intentional duplicate executable paths.
+
+P3: services.rs column-menu closing scenarios allow either no menu or Closing,
+but never advance time to verify complete removal. A stuck transparent menu
+layer could survive while the test passes. Add post-animation absence checks.
+
+New Apps/List/Tree coverage was strengthened during implementation: List and Tree
+are now remounted from saved settings, not just checked via a Store getter.
+Grouping unit tests cover orphan/self/cycle/reused parent IDs and category/pin
+boundaries. A harness scenario preserves selected-child visibility on regrouping.
+These are additions for the active feature, not a rewrite of the old suite.
+
+Limits: harness tests do not prove native geometry, hit testing, physical window
+event order, real IPC/single-instance/file-store startup or frame/CPU performance.
+No concrete fake-isolation race was found. Existing findings above are recorded
+for targeted strengthening, not silently treated as fixed by this review.
