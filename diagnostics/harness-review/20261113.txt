@@ -30,5 +30,26 @@ These are additions for the active feature, not a rewrite of the old suite.
 
 Limits: harness tests do not prove native geometry, hit testing, physical window
 event order, real IPC/single-instance/file-store startup or frame/CPU performance.
-No concrete fake-isolation race was found. Existing findings above are recorded
-for targeted strengthening, not silently treated as fixed by this review.
+No concrete fake-isolation race was found.
+
+Follow-up, 2026-11-13
+Ctrl+Shift now preselects CMD outside the Notepad-to-Chrome range and compares
+the complete resulting PID set. Priority and Kill now compare exact PID lists
+and reject unexpected actions; file actions compare complete request multisets,
+including the three intentionally repeated Chrome paths. These strengthened
+process scenarios passed in the initial page run (173 passed, one unrelated
+experimental menu assertion failed, one ignored).
+
+The proposed post-animation menu assertion exposed a harness coverage limit,
+not a confirmed popup defect. Guinea's owner checked v0.35.4: h.advance moves
+the Guinea/Tokio clock but not raw Reactor ComponentContext::set_timeout timers.
+Mounted uses DefaultComponentServices with real-time timers; page.settle already
+drains h.settled. Waiting virtually for 250 ms cannot prove the raw 100 ms popup
+timer expired. The experimental assertion and unproved popup guard were removed;
+no real sleep was substituted. A virtual ComponentServices bridge and deterministic
+deadline/cancellation/reopen/teardown regressions were requested from Guinea's
+owner. The post-animation absence gap remains open until that support lands.
+
+Final verification after removing the unsupported assertion and experimental
+popup guard: cargo test -p desktop --locked -j1 -- pages:: passed 174 tests,
+zero failures, one ignored. Log: target/harness-strengthening-final.log.

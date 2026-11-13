@@ -2540,10 +2540,13 @@ mod tests {
             windows_reactor::InputModifiers::SHIFT,
         );
         assert_eq!(selected_pids(h), [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
+        select(&mut page, "cmd.exe");
+        modified_select(&mut page, "notepad.exe", windows_reactor::InputModifiers::CONTROL);
+        assert_eq!(selected_pids(h), [NOTEPAD, CMD]);
         let mut modifiers = windows_reactor::InputModifiers::CONTROL;
         modifiers |= windows_reactor::InputModifiers::SHIFT;
-        modified_select(&mut page, "cmd.exe", modifiers);
-        assert!(selected_pids(h).contains(&CMD));
+        modified_select(&mut page, "chrome.exe (3)", modifiers);
+        assert_eq!(selected_pids(h), [NOTEPAD, CHROME[0], CHROME[1], CHROME[2], CMD]);
         page.send(ProcessesMsg::Pointer(Default::default()));
         select(&mut page, "cmd.exe");
         assert_eq!(selected_pids(h), [CMD]);
@@ -2596,18 +2599,21 @@ mod tests {
         page.settle();
         page.click(ProcessesMark::MenuPriorityHigh).settle();
         page.settle();
-        assert_eq!(asked.borrow().len(), 4);
-        assert!(asked.borrow().iter().all(|action| matches!(
-            action,
-            WindowsAction::SetPriority {
-                priority: ProcessPriority::High,
-                ..
-            }
-        )));
+        let mut pids = asked.borrow().iter().map(|action| match action {
+            WindowsAction::SetPriority { pid, priority: ProcessPriority::High } => *pid,
+            other => panic!("{other:?}"),
+        }).collect::<Vec<_>>();
+        pids.sort_unstable();
+        assert_eq!(pids, [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
         asked.borrow_mut().clear();
         page.click(ProcessesMark::EndTask).settle();
         page.settle();
-        assert_eq!(asked.borrow().len(), 4);
+        let mut pids = asked.borrow().iter().map(|action| match action {
+            WindowsAction::Kill { pid } => *pid,
+            other => panic!("{other:?}"),
+        }).collect::<Vec<_>>();
+        pids.sort_unstable();
+        assert_eq!(pids, [NOTEPAD, CHROME[0], CHROME[1], CHROME[2]]);
         let mut protected = with_kernel();
         protected.push(process(std::process::id(), "uniproc.exe", 0.1));
         report(h, protected);
@@ -2654,14 +2660,17 @@ mod tests {
             page.click(mark).settle();
             page.settle();
         }
-        assert_eq!(shell_requests().len(), 12);
-        assert_eq!(
-            shell_requests()
-                .iter()
-                .filter(|request| matches!(request, ShellRequest::FileProperties(_)))
-                .count(),
-            4
-        );
+        let mut remaining = shell_requests();
+        for (path, name) in [(NOTEPAD_PATH, "notepad.exe"), (r"C:\Apps\chrome.exe", "chrome.exe"),
+            (r"C:\Apps\chrome.exe", "chrome.exe"), (r"C:\Apps\chrome.exe", "chrome.exe")] {
+            for expected in [ShellRequest::RevealFile(path.into()), ShellRequest::SearchOnline(name.into()),
+                ShellRequest::FileProperties(path.into())] {
+                let index = remaining.iter().position(|request| *request == expected)
+                    .unwrap_or_else(|| panic!("missing {expected:?}; remaining {remaining:?}"));
+                remaining.remove(index);
+            }
+        }
+        assert!(remaining.is_empty(), "unexpected requests: {remaining:?}");
         right_click(&mut page, "notepad.exe");
         page.click(ProcessesMark::MenuPin).settle();
         page.settle();
