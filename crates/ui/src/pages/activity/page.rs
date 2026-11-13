@@ -414,7 +414,7 @@ impl ActivityPage {
 
         let (from, to) = (format::clock(view.from), format::clock(view.to));
         let mut parts: Vec<View> = vec![
-            caption(l10n.activity_time_range(from, to)).width(164.0)
+            caption(l10n.activity_time_range(from, to)).width(128.0)
                 .foreground(palette.secondary_text).vertical_alignment(VerticalAlignment::Center).into(),
             super::components::counts::counts(view.came, view.went, l10n, palette),
         ];
