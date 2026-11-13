@@ -58,6 +58,10 @@ retracted that workaround, reverted unbuildable Guinea changes and retained
 the draft only under target/harness-timers-prototype. The fix needs an upstream
 Reactor test API export before the Mounted adapter can be connected. No vendor
 source was changed and no timer-support release has been claimed.
+The owner's unapplied upstream patch and request are preserved beside this
+report as reactor-test-services.patch and reactor-test-services-request.txt.
+The patch passed apply --check for the exact 0.107.1 slice only; it is not a
+validated patch for current upstream master or a published fix.
 
 Final verification after removing the unsupported assertion and experimental
 popup guard: cargo test -p desktop --locked -j1 -- pages:: passed 174 tests,

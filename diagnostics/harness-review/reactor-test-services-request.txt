@@ -1,0 +1,24 @@
+Expose test component services for external deterministic schedulers
+
+ComponentHost::mount_with_services is public, but its ComponentServices and
+ComponentTimerRegistration traits cannot be named by downstream crates because
+the component module is private and the traits are not re-exported.
+Importing windows_reactor::{ComponentServices, ComponentTimerRegistration}
+produces E0603. As a result, an external test harness cannot implement a virtual
+timer service without modifying Reactor.
+
+Request: re-export ComponentServices, ComponentTimerRegistration and
+DefaultComponentServices from the existing feature-gated test module.
+DefaultComponentServices permits delegating blocking background work while
+replacing only timers. No changes to production exports or native scheduling.
+
+Attached patch targets the exact windows-reactor-pre 0.107.1 source currently
+used by Guinea. Upstream master layout must be checked before applying there.
+A downstream regression should compile a ComponentServices implementation
+using ONLY public imports, mount a raw Component with it, trigger a timeout,
+advance the controlled clock and assert delivery/cancellation.
+Guinea integration regressions: 99ms/no delivery; +1ms/delivery; repeated close;
+reopen/cancel; component teardown/cancel; timer registered after prior advance.
+
+The prepared Guinea prototype files have NOT passed compilation/execution yet.
+No source in repo vendor or registry was changed.

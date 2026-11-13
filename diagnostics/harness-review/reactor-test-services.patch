@@ -1,0 +1,14 @@
+--- a/src/lib.rs
++++ b/src/lib.rs
+@@ -83,7 +83,10 @@
+     pub use crate::declaration::{Property, SelectionChange};
+     pub use crate::reconcile::{Observation, RetainedGraph};
+     pub use crate::adapter::RecordingAdapter;
+-    pub use crate::component::{ComponentDrain, ComponentHost};
++    pub use crate::component::{
++        ComponentDrain, ComponentHost, ComponentServices, ComponentTimerRegistration,
++        DefaultComponentServices,
++    };
+     pub use crate::declaration::{EventPayload, EventValue, PropertyValue};
+     pub use crate::generated::{EventId, ObjectType, PropertyId, RelationId};
+     #[cfg(feature = "test")]
