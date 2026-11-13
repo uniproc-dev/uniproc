@@ -61,6 +61,13 @@ Windows bulk actions deduplicate PIDs, skip protected or exited processes and ap
 file actions to every eligible process, including repeated executable paths.
 Bulk pinning pins all images unless all are already pinned, in which case it unpins
 all. WSL retains its existing lack of process actions.
+Processes persists its view mode separately from category grouping: Apps aggregates
+same-name processes, List keeps individual Windows processes, and Tree uses parent
+PIDs and creation times from service reports. Category grouping, pins, section order
+and collapse apply to all modes. Parent edges stay within their current section;
+missing/reused parents and cycles become roots rather than dropping processes.
+Tree rows retain their own metrics and process actions. WSL keeps its existing
+environment hierarchy because the current Linux report exposes no parent PID.
 Both pages use `widgets::service_menu` and the Services actor for Start, Stop and Restart;
 process termination is never substituted for an action on a hosted service.
 

@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use app_contracts::features::agents::{Architecture, EnvironmentKind, Isolation};
 use app_contracts::features::processes::{
-    HostedService, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus, ProcessWindow,
+    ProcessView, HostedService, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus, ProcessWindow,
 };
 use app_contracts::features::settings::Units;
 use guicons::icon;
@@ -153,6 +153,8 @@ fn name_line(line: NameLine) -> View {
 
 #[derive(Clone)]
 pub(crate) struct GroupByType {
+    pub(crate) mode: ProcessView,
+    pub(crate) choose: Callback<ProcessView>,
     pub(crate) on: bool,
     pub(crate) toggle: Callback<()>,
 }
@@ -227,6 +229,10 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
 
     let chevron = if matches!(d.wsl, Some(WslRow::Environment { .. })) {
         chevron_slot(Some(expand_chevron(d.is_expanded)), None, d.height())
+    } else if d.has_children && d.tree {
+        let toggle = cell.actions.toggle_process.clone();
+        let pid = d.row.pid;
+        chevron_slot(Some(expand_chevron(d.is_expanded)), Some(Callback::new(move |()| toggle.call(pid))), d.height())
     } else if d.has_children {
         let toggle = cell.actions.toggle_group.clone();
         let group = d.row.name.to_string();
@@ -259,7 +265,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
         Some(note(ProcessesMark::NotRunning, cell.l10n.processes_not_running()))
     } else if d.exited {
         Some(note(ProcessesMark::Exited, cell.l10n.processes_exited()))
-    } else if d.has_children {
+    } else if d.has_children && !d.tree {
         Some(group_count(d.group_size, cell.l10n, cell.palette))
     } else {
         None
@@ -478,7 +484,15 @@ fn group_by_type_toggle(group_by_type: &GroupByType) -> View {
         .into()
 }
 
-fn name_header(label: String, flat_label: String, place: &Place, group_by_type: &GroupByType) -> View {
+fn mode_button(mode: ProcessView, mark: ProcessesMark, label: String, artwork: View, group: &GroupByType, palette: Palette) -> View {
+    let choose = group.choose.clone();
+    Button::new().mark(mark).style(ButtonStyle::Subtle)
+        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)))
+        .background(if group.mode == mode { palette.row_selected } else { Color::transparent() })
+        .on_click(move || choose.call(mode)).content(artwork).tooltip(label)
+}
+
+fn name_header(label: String, l10n: &L10n, place: &Place, group_by_type: &GroupByType) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
     with_column_menu(&place.menu, header(sorted, [
         heading_label(label, palette)
@@ -496,12 +510,12 @@ fn name_header(label: String, flat_label: String, place: &Place, group_by_type: 
             .vertical_alignment(VerticalAlignment::Bottom)
             .margin(Thickness::new(0.0, 0.0, space::Cell, 0.0))
             .children((
-                Button::new()
-                    .mark(ProcessesMark::FlatView)
-                    .style(ButtonStyle::Subtle)
-                    .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)))
-                    .content(icon!(flat_list).size(size::Icon).build_element())
-                    .tooltip(flat_label),
+                mode_button(ProcessView::Apps, ProcessesMark::AppsView, l10n.processes_apps_view(),
+                    icon!(proc_regular).size(size::Icon).build_element(), group_by_type, palette),
+                mode_button(ProcessView::Tree, ProcessesMark::TreeView, l10n.processes_tree_view(),
+                    icon!(process_tree).size(size::Icon).build_element(), group_by_type, palette),
+                mode_button(ProcessView::List, ProcessesMark::FlatView, l10n.processes_flat_view(),
+                    icon!(flat_list).size(size::Icon).build_element(), group_by_type, palette),
                 group_by_type_toggle(group_by_type),
             )).into(),
     ]))
@@ -695,7 +709,7 @@ fn gpu_engine_label(l10n: &L10n, row: &ProcessRow) -> String {
 fn name_column(place: Place, actions: NameCellActions, group_by_type: GroupByType, l10n: L10n) -> Column {
     let header_l10n = l10n.clone();
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
-    let header = move || name_header(header_l10n.processes_col_name(), header_l10n.processes_flat_view(), &place, &group_by_type);
+    let header = move || name_header(header_l10n.processes_col_name(), &header_l10n, &place, &group_by_type);
     ColumnSpec::new_with_header(ProcessColumn::Name, header, width, move |d: &DisplayRow| {
         let cell = NameCell {
             actions: &actions,

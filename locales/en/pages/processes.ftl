@@ -90,3 +90,6 @@ processes-flat-view = Flat view
 
 processes-selected-many = Selected: { $count } processes
 processes-end-selected-tasks = End tasks
+
+processes-apps-view = Group by app
+processes-tree-view = Process tree

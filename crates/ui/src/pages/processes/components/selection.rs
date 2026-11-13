@@ -18,6 +18,22 @@ impl SelectionSet {
         }
     }
 
+    pub(crate) fn individuals(&self) -> Self {
+        let mut entries = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        for (key, pids) in &self.entries {
+            if let Selection::Linux(pid) = key {
+                if seen.insert(Selection::Linux(*pid)) { entries.push((Selection::Linux(*pid), Vec::new())); }
+            } else {
+                for pid in pids {
+                    if seen.insert(Selection::Process(*pid)) { entries.push((Selection::Process(*pid), vec![*pid])); }
+                }
+            }
+        }
+        let individual = |key| match key { Selection::Group(pid) => Selection::Process(pid), key => key };
+        Self { entries, anchor: self.anchor.map(individual), focus: self.focus.map(individual) }
+    }
+
     pub(crate) fn primary(&self) -> Option<Selection> {
         self.focus
             .filter(|key| self.entries.iter().any(|(entry, _)| entry == key))

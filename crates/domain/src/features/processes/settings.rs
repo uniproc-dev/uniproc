@@ -1,5 +1,5 @@
 use amethystate::{ReactiveMap, amethystate};
-use app_contracts::features::processes::{ColumnConfig, PinnedProcess};
+use app_contracts::features::processes::{ColumnConfig, PinnedProcess, ProcessView};
 
 #[amethystate(prefix = "processes")]
 pub struct ProcessesSettings {
@@ -15,6 +15,9 @@ pub struct ProcessesSettings {
 
 #[amethystate]
 pub struct ProcessesGroupingSettings {
+    #[amestate(default = ProcessView::Apps)]
+    view_mode: ProcessView,
+
     #[amestate(default = {})]
     collapsed_sections: ReactiveMap<String, bool>,
 

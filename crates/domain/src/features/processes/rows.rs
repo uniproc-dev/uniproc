@@ -194,6 +194,8 @@ fn gpu_engine(engine: GpuEngineId, gpus: &[WindowsGpu]) -> Option<GpuEngineLabel
 
 fn details(p: &WindowsProcessStats, gpus: &[WindowsGpu]) -> ProcessDetails {
     ProcessDetails {
+        parent_pid: (p.parent_pid != 0 && p.parent_pid != p.pid).then_some(p.parent_pid),
+        started_at: p.start_time,
         status: status(&p.state),
         priority: p.state.base_priority,
         publisher: p.publisher.clone(),
@@ -529,4 +531,14 @@ mod tests {
         assert_eq!(category(2), ProcessCategory::BackgroundMicrosoft);
         assert_eq!(category(3), ProcessCategory::BackgroundThirdParty);
     }
+    #[test]
+    fn process_rows_carry_service_parent_identity_and_start_time() {
+        let mut parent = stats(10,0,"launcher.exe",""); parent.start_time = 100;
+        let mut child = stats(11,10,"worker.exe",""); child.start_time = 200;
+        let rows = rows_from_report(&WindowsReport { processes: vec![parent,child], ..Default::default() }, &AppWindows::default());
+        assert_eq!(rows[0].details.parent_pid,None);
+        assert_eq!(rows[1].details.parent_pid,Some(10));
+        assert_eq!(rows[1].details.started_at,200);
+    }
+
 }

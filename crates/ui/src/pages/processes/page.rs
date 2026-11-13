@@ -7,7 +7,7 @@ use std::sync::Arc;
 use amethystate::{Field, ReactiveMap};
 use app_contracts::features::agents::AgentConnectionState;
 use app_contracts::features::processes::{
-    ColumnConfig, Deselect, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessesState, RunNewTask,
+    ColumnConfig, Deselect, ProcessView, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessesState, RunNewTask,
     RunProcessCommand,
     RunImageCommand, RunWindowCommand, SelectMany, RunProcessesCommand, Sort, Terminate, GroupCommand, RunGroupCommand,
 };
@@ -27,7 +27,7 @@ use super::components::column_layout::ColumnLayout;
 use super::components::columns::{build_columns, ColumnInputs, GroupByType, NameCellActions};
 use super::components::context_menu::{context_menu, MenuCommand, MenuInputs, MenuTarget, OpenMenu};
 use super::components::grouping::{
-    environment_key, flatten_for_display, group_members, group_member_ids, resolve_selections, keep_many_places, highlight, highlight_many, keep_group_place, keep_member_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
+    ancestor_pids, environment_key, flatten_for_mode, group_members, group_member_ids, resolve_selections, keep_many_places, highlight, highlight_many, keep_group_place, keep_member_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
     Held, Order, SectionId, SectionOrder, Selection, ViewState, WslRow,
 };
 use super::components::overlay::disconnected_overlay;
@@ -46,6 +46,7 @@ pub struct ProcessesSettingsMaps {
     pub column_order: ReactiveMap<String, u32>,
     pub collapsed_sections: ReactiveMap<String, bool>,
     pub group_by_type: Field<bool>,
+    pub view_mode: Field<ProcessView>,
     pub memory_as_percent: Field<bool>,
     pub pins: ReactiveMap<String, PinnedProcess>,
     pub section_order: ReactiveMap<String, u32>,
@@ -61,6 +62,7 @@ pub enum ProcessesMsg {
     Section(SectionGesture),
     TogglePin(Arc<str>, PinnedProcess),
     ToggleGroupByType,
+    ViewMode(ProcessView),
     SelectGroup(Option<u32>),
     Selection(SelectionSet),
     ClearSelection,
@@ -88,7 +90,7 @@ impl Press {
             (None, Some(WslRow::Environment { pid_ns, .. })) => Self::Expand(environment_key(*pid_ns)),
             (None, Some(WslRow::Process { global_pid })) => Self::Select(Selection::Linux(*global_pid)),
             (None, None) if d.absent => Self::Nothing,
-            (None, None) if d.has_children && d.depth == 1 => Self::Select(Selection::Group(d.row.pid)),
+            (None, None) if d.has_children && !d.tree && d.depth == 1 => Self::Select(Selection::Group(d.row.pid)),
             (None, None) => Self::Select(Selection::Process(d.row.pid)),
         }
     }
@@ -106,7 +108,7 @@ fn menu_target(d: &DisplayRow) -> Option<MenuTarget> {
             window: window.clone(),
         }),
         Some(Child::Service(service)) => Some(MenuTarget::Service { name: service.name.clone() }),
-        Some(Child::Console) | None if d.has_children => Some(MenuTarget::Group {
+        Some(Child::Console) | None if d.has_children && !d.tree => Some(MenuTarget::Group {
             leader: d.row.clone(),
         }),
         Some(Child::Console) | None => Some(MenuTarget::Process(d.row.clone())),
@@ -132,6 +134,8 @@ pub struct ProcessesPage {
     pins: Option<ReactiveMap<String, PinnedProcess>>,
     memory_as_percent: bool,
     by_type: bool,
+    mode: ProcessView,
+    mode_setting: Option<Field<ProcessView>>,
     by_type_setting: Option<Field<bool>>,
     layout: ColumnLayout,
     groups: RefCell<GroupsCache>,
@@ -210,6 +214,7 @@ impl ProcessesPage {
     }
 
     pub fn new(settings: Option<ProcessesSettingsMaps>) -> Self {
+        let mode_setting = settings.as_ref().map(|maps| maps.view_mode.clone());
         let memory_as_percent = settings.as_ref().is_some_and(|maps| maps.memory_as_percent.get());
         let (columns, column_order, collapsed_sections, pins, by_type_setting, section_ranks) = match settings {
             Some(maps) => (
@@ -231,6 +236,8 @@ impl ProcessesPage {
             memory_as_percent,
             by_type: by_type_setting.as_ref().is_none_or(Field::get),
             by_type_setting,
+            mode: mode_setting.as_ref().map_or(ProcessView::Apps, Field::get),
+            mode_setting,
             layout: ColumnLayout::new(columns, column_order),
             groups: RefCell::new(GroupsCache::empty()),
             kept_place: Cell::new(None),
@@ -295,6 +302,12 @@ impl ProcessesPage {
         }
     }
 
+    fn reveal_selection(&mut self) {
+        if self.mode == ProcessView::Tree {
+            self.expanded_processes.extend(self.groups.borrow().ancestors(&self.selection.pids()));
+        }
+    }
+
     pub fn update(&mut self, message: ProcessesMsg) {
         match message {
             ProcessesMsg::Resized(drag) => self.layout.resize(drag),
@@ -316,12 +329,33 @@ impl ProcessesPage {
                 }
             }
             ProcessesMsg::Section(gesture) => self.section_gesture(gesture),
-            ProcessesMsg::TogglePin(name, pin) => toggle_pin(self.pins.as_ref(), name.to_string(), pin),
+            ProcessesMsg::TogglePin(name, pin) => {
+                toggle_pin(self.pins.as_ref(), name.to_string(), pin);
+                self.reveal_selection();
+            }
             ProcessesMsg::ToggleGroupByType => {
                 self.by_type = !self.by_type;
+                self.reveal_selection();
                 if let Some(setting) = &self.by_type_setting {
                     setting.set(self.by_type);
                 }
+            }
+            ProcessesMsg::ViewMode(mode) => {
+                self.mode = mode;
+                if let Some(setting) = &self.mode_setting { setting.set(mode); }
+                self.menu = None;
+                self.selected_group = None;
+                self.selection = self.selection.individuals();
+                if mode == ProcessView::Tree {
+                    self.expanded_processes.extend(self.groups.borrow().ancestors(&self.selection.pids()));
+                } else if mode == ProcessView::Apps {
+                    self.expanded_groups.extend(self.selected_rows.borrow().iter().map(|row| row.name.to_string()));
+                }
+                *self.held.borrow_mut() = Held::default();
+                self.kept_place.set(None);
+                self.kept_member.set(None);
+                self.places.borrow_mut().clear();
+                self.held_many.borrow_mut().clear();
             }
             ProcessesMsg::Selection(selection) => self.selection = selection,
             ProcessesMsg::Pointer(pointer) => {
@@ -341,6 +375,7 @@ impl ProcessesPage {
                         if let Err(err) = result { tracing::warn!(?err, %name, "could not update the process pin"); }
                     }
                 }
+                self.reveal_selection();
             }
             ProcessesMsg::SelectGroup(pid) => self.selected_group = pid,
             ProcessesMsg::MenuAnchor { x, y } => {
@@ -572,7 +607,7 @@ impl ProcessesPage {
         let exited: HashSet<u32> = exited_rows.iter().map(|row| row.pid).collect();
         let (display_rows, members, choices, active) = {
             let mut groups = self.groups.borrow_mut();
-            let sections = groups.get(
+            let sections = groups.get_mode(
                 rows,
                 &exited_rows,
                 Grouping {
@@ -584,19 +619,22 @@ impl ProcessesPage {
                     wsl: &state.wsl,
                     section_order: &self.section_order,
                 },
+                self.mode,
             );
-            if active.entries.len() > 1 {
-                keep_many_places(sections, &active.pids(), &mut self.places.borrow_mut());
+            if self.mode == ProcessView::Tree || active.entries.len() > 1 {
+                let mut stationary = active.pids();
+                if self.mode == ProcessView::Tree { stationary.extend(ancestor_pids(rows, &stationary)); }
+                keep_many_places(sections, &stationary, &mut self.places.borrow_mut());
             } else { self.places.borrow_mut().clear(); }
-            if active.entries.len() <= 1 {
+            if self.mode != ProcessView::Tree && active.entries.len() <= 1 {
                 self.kept_place.set(keep_group_place(sections, state.selected, self.kept_place.get()));
             }
-            if active.entries.len() <= 1 {
+            if self.mode != ProcessView::Tree && active.entries.len() <= 1 {
                 self.kept_member.set(keep_member_place(sections,
                     state.selected.filter(|pid| self.selected_group != Some(*pid)), self.kept_member.get()));
             }
             self.held.borrow_mut().hold(sections, selection);
-            let mut display_rows = flatten_for_display(
+            let mut display_rows = flatten_for_mode(
                 sections,
                 &ViewState {
                     groups: &self.expanded_groups,
@@ -604,6 +642,7 @@ impl ProcessesPage {
                     collapsed_sections: &collapsed_sections,
                     exited: &exited,
                 },
+                self.mode,
             );
             let mut active = active;
             let mut held_many = self.held_many.borrow_mut();
@@ -661,7 +700,10 @@ impl ProcessesPage {
         let process_forward = forward.clone();
         let by_type_forward = forward.clone();
         let gesture_forward = forward.clone();
+        let mode_forward = forward.clone();
         let group_by_type = GroupByType {
+            mode: self.mode,
+            choose: Callback::new(move |mode| mode_forward.call(ProcessesMsg::ViewMode(mode))),
             on: self.by_type,
             toggle: Callback::new(move |()| {
                 by_type_forward.call(ProcessesMsg::ToggleGroupByType);

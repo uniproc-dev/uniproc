@@ -21,6 +21,7 @@ pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<Proces
         collapsed_sections: settings.grouping().collapsed_sections().clone(),
         pins: settings.grouping().pins().clone(),
         group_by_type: settings.grouping().by_type().clone(),
+        view_mode: settings.grouping().view_mode().clone(),
         memory_as_percent: settings.columns().memory_as_percent().clone(),
         section_order: settings.grouping().section_order().clone(),
     })
@@ -385,6 +386,10 @@ mod tests {
             shell: fake_shell,
         })
         .unwrap();
+        remount(h)
+    }
+
+    fn remount(h: &Harness) -> Mounted<'_, Processes> {
         let params = ();
         let mut page = Mounted::mount_at(h.child(), params, Route::Processes(ProcessesRoute::Overview),
         ).unwrap();
@@ -2807,6 +2812,60 @@ mod tests {
         assert_eq!(selected_pids(h), [IDLE]);
         assert_eq!(marked_selected(&mut page), ["idle.exe"]);
         assert!(page.find(ProcessesMark::MenuEndTask).is_some());
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn process_views_are_persisted_and_the_category_modifier_applies_to_every_mode(h: &mut Harness) {
+        use app_contracts::features::processes::ProcessView;
+        let store = start(h); let h = &*h; let mut page = mount(h);
+        page.click(ProcessesMark::FlatView).settle(); page.settle();
+        assert_eq!(stored(&store).grouping().view_mode().get(),ProcessView::List);
+        assert_eq!(labels(&mut page).iter().filter(|label| label.as_str() == "chrome.exe").count(),3);
+        drop(page);
+        let mut page = remount(h);
+        assert_eq!(labels(&mut page).iter().filter(|label| label.as_str() == "chrome.exe").count(),3);
+        assert!(!headings(&mut page).is_empty());
+        toggle_group_by_type(&mut page); assert!(headings(&mut page).is_empty());
+        page.click(ProcessesMark::TreeView).settle(); page.settle();
+        assert_eq!(stored(&store).grouping().view_mode().get(),ProcessView::Tree);
+        assert!(headings(&mut page).is_empty());
+        toggle_group_by_type(&mut page); assert!(!headings(&mut page).is_empty());
+        page.click(ProcessesMark::AppsView).settle(); page.settle();
+        assert!(labels(&mut page).contains(&"chrome.exe (3)".to_string()));
+        assert_eq!(stored(&store).grouping().view_mode().get(),ProcessView::Apps);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn tree_expansion_follows_parent_pid_instead_of_executable_name(h: &mut Harness) {
+        start(h); let h = &*h; let mut page = mount(h);
+        let mut child = process(1001,"worker.exe",20.0); child.parent_pid=1000; child.start_time=2;
+        let mut parent = process(1000,"launcher.exe",1.0); parent.start_time=1;
+        report(h,vec![parent.clone(),child.clone()]); page.settle();
+        page.click(ProcessesMark::TreeView).settle(); page.settle();
+        assert!(labels(&mut page).contains(&"launcher.exe".to_string()));
+        assert!(!labels(&mut page).contains(&"worker.exe".to_string()));
+        page.item_where(|item| label(item) == "launcher.exe").click(ProcessesMark::Chevron).settle();
+        page.settle();
+        assert!(labels(&mut page).contains(&"worker.exe".to_string()));
+        drop(page);
+        let mut page = remount(h);
+        report(h,vec![parent,child]); page.settle();
+        assert!(!labels(&mut page).contains(&"worker.exe".to_string()));
+        page.click(ProcessesMark::FlatView).settle(); page.settle();
+        assert!(labels(&mut page).contains(&"worker.exe".to_string()));
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn changing_tree_sections_keeps_the_selected_child_visible(h: &mut Harness) {
+        start(h); let h = &*h; let mut page = mount(h);
+        let mut child = process(1001,"worker.exe",20.0); child.parent_pid=NOTEPAD; child.start_time=2;
+        let mut parent = process(NOTEPAD,"launcher.exe",1.0); parent.start_time=1;
+        report(h,vec![parent,child]); page.settle();
+        page.click(ProcessesMark::TreeView).settle(); page.settle();
+        select(&mut page,"worker.exe");
+        toggle_group_by_type(&mut page);
+        assert!(labels(&mut page).contains(&"worker.exe".to_string()));
+        assert_eq!(selected_pids(h),[1001]);
     }
 
 }

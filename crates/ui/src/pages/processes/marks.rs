@@ -18,6 +18,8 @@ pub enum ProcessesMark {
     OpenSettings,
     GroupByType,
     FlatView,
+    AppsView,
+    TreeView,
     Chevron,
     WindowKind,
     Exited,

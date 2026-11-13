@@ -3,7 +3,7 @@ use std::rc::Rc;
 use amethystate::ReactiveMap;
 use app_contracts::features::agents::EnvironmentKind;
 use app_contracts::features::processes::{
-    HostedService, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessWindow,
+    ProcessView, HostedService, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessWindow,
     WslEnvironment, WslProcess,
 };
 
@@ -480,8 +480,8 @@ impl SectionTotals {
         for console in section.consoles.values().flatten() {
             totals.add(console);
         }
-        for environment in &section.environments {
-            totals.add(&environment.leader);
+        if !section.groups.iter().any(is_wsl_host) {
+            for environment in &section.environments { totals.add(&environment.leader); }
         }
         totals.group_count += section.absent.len() + section.environments.len();
         if let Some(host) = &section.host {
@@ -526,6 +526,7 @@ fn plain_row(row: &ProcessRow, depth: u8) -> DisplayRow {
     DisplayRow {
         row: row.clone(),
         depth,
+        tree: false,
         has_children: false,
         is_expanded: false,
         group_size: 1,
@@ -582,14 +583,14 @@ fn push_environment(out: &mut Vec<DisplayRow>, environment: &Environment, expand
             wsl: Some(WslRow::Process {
                 global_pid: process.global_pid,
             }),
-            ..plain_row(&process.row, depth + 1)
+            ..plain_row(&process.row, depth.saturating_add(1))
         });
     }
 }
 
 fn push_with_details(out: &mut Vec<DisplayRow>, host: DisplayRow, section: &Section, expanded: &ViewState<'_>) {
     let open = host.details_expanded;
-    let depth = host.depth + 1;
+    let depth = host.depth.saturating_add(1);
     let row = host.row.clone();
     out.push(host);
     if !open {
@@ -662,6 +663,120 @@ pub(crate) fn flatten_for_display(sections: &[Section], expanded: &ViewState<'_>
         {
             last.rule_below = true;
         }
+    }
+    out
+}
+
+fn individual_sections(groups: Vec<ProcessGroup>, pins: &Pins, wsl: &[WslEnvironment],
+    by_type: bool, order: &SectionOrder) -> Vec<Section> {
+    let absent = absent_pins(&groups, pins);
+    let mut sections: Vec<Section> = Vec::new();
+    for group in groups {
+        let id = if is_pinned(&group, pins) { SectionId::Pinned }
+            else if by_type { SectionId::Category(group.leader.category) }
+            else { SectionId::Category(ProcessCategory::ORDER[0]) };
+        let at = sections.iter().position(|section| section.id == id).unwrap_or_else(|| {
+            sections.push(Section::empty(id, by_type)); sections.len() - 1
+        });
+        sections[at].groups.push(group);
+    }
+    if !absent.is_empty() {
+        let at = sections.iter().position(|section| section.id == SectionId::Pinned).unwrap_or_else(|| {
+            sections.push(Section::empty(SectionId::Pinned, by_type)); sections.len() - 1
+        });
+        sections[at].absent = absent;
+    }
+    if !wsl.is_empty() {
+        let host = sections.iter().enumerate().find_map(|(at, section)| {
+            section.groups.iter().find(|group| is_wsl_host(group)).map(|group| (at, group.leader.pid))
+        });
+        let at = match host {
+            Some((at, pid)) => { sections[at].environments_under = Some(pid); at }
+            None => sections.iter().position(|section| section.id == SectionId::Category(ProcessCategory::Wsl)).unwrap_or_else(|| {
+                sections.push(Section::empty(SectionId::Category(ProcessCategory::Wsl), by_type)); sections.len() - 1
+            }),
+        };
+        sections[at].environments = environments_of(wsl);
+    }
+    sections.sort_by_key(|section| order.ids().iter().position(|id| *id == section.id).unwrap_or(usize::MAX));
+    if !by_type && sections.len() > 1 && sections[0].id == SectionId::Pinned { sections[0].ruled = true; }
+    sections
+}
+
+pub(crate) fn ancestor_pids(rows: &[ProcessRow], wanted: &[u32]) -> Vec<u32> {
+    let index: HashMap<_, _> = rows.iter().map(|row| (row.pid, row)).collect();
+    let mut seen: HashSet<_> = wanted.iter().copied().collect();
+    let mut out = Vec::new();
+    for pid in wanted {
+        let mut current = index.get(pid).copied();
+        while let Some(row) = current {
+            let parent = row.details.parent_pid.and_then(|pid| index.get(&pid).copied());
+            let Some(parent) = parent else { break; };
+            if row.details.started_at != 0 && parent.details.started_at > row.details.started_at { break; }
+            if !seen.insert(parent.pid) { break; }
+            out.push(parent.pid); current = Some(parent);
+        }
+    }
+    out
+}
+
+fn forest(rows: &[&ProcessRow]) -> (Vec<usize>, Vec<Vec<usize>>) {
+    let index: HashMap<u32, usize> = rows.iter().enumerate().map(|(at, row)| (row.pid, at)).collect();
+    let mut parents: Vec<Option<usize>> = rows.iter().enumerate().map(|(at, row)| {
+        row.details.parent_pid.and_then(|pid| index.get(&pid).copied()).filter(|parent| {
+            *parent != at && (rows[*parent].details.started_at == 0 || row.details.started_at == 0
+                || rows[*parent].details.started_at <= row.details.started_at)
+        })
+    }).collect();
+    let mut state = vec![0u8; rows.len()];
+    for start in 0..rows.len() {
+        let mut path = Vec::new();
+        let mut next = Some(start);
+        while let Some(at) = next {
+            if state[at] == 2 { break; }
+            if state[at] == 1 { parents[at] = None; break; }
+            state[at] = 1; path.push(at); next = parents[at];
+        }
+        for at in path { state[at] = 2; }
+    }
+    let mut roots = Vec::new();
+    let mut children = vec![Vec::new(); rows.len()];
+    for (at, parent) in parents.into_iter().enumerate() {
+        match parent { Some(parent) => children[parent].push(at), None => roots.push(at) }
+    }
+    (roots, children)
+}
+
+pub(crate) fn flatten_for_mode(sections: &[Section], expanded: &ViewState<'_>, mode: ProcessView) -> Vec<DisplayRow> {
+    if mode == ProcessView::Apps { return flatten_for_display(sections, expanded); }
+    let mut out = Vec::new();
+    for section in sections {
+        if section.headed {
+            let open = !expanded.collapsed_sections.contains(&section.id);
+            out.push(DisplayRow::section(section.id, SectionTotals::of(section), open));
+            if !open { continue; }
+        }
+        let rows: Vec<_> = section.groups.iter().map(|group| &group.leader).collect();
+        let (roots, children) = if mode == ProcessView::Tree { forest(&rows) }
+            else { ((0..rows.len()).collect(), vec![Vec::new(); rows.len()]) };
+        let mut pending: Vec<_> = roots.into_iter().rev().map(|at| (at, 1u8)).collect();
+        while let Some((at, depth)) = pending.pop() {
+            let row = rows[at];
+            let mut displayed = process_row(row, depth, expanded, section);
+            displayed.tree = mode == ProcessView::Tree;
+            displayed.has_children = !children[at].is_empty();
+            displayed.is_expanded = expanded.processes.contains(&row.pid);
+            let open = displayed.is_expanded;
+            push_with_details(&mut out, displayed, section, expanded);
+            if open {
+                pending.extend(children[at].iter().rev().map(|child| (*child, depth.saturating_add(1))));
+            }
+        }
+        if section.environments_under.is_none() {
+            for environment in &section.environments { push_environment(&mut out, environment, expanded, 1); }
+        }
+        out.extend(section.absent.iter().map(|(name, pin)| DisplayRow::absent(name, pin)));
+        if section.ruled && let Some(last) = out.last_mut() { last.rule_below = true; }
     }
     out
 }
@@ -874,6 +989,7 @@ pub(crate) struct GroupsCache {
     section_order: SectionOrder,
     sections: Vec<Section>,
     cpu: CpuSort,
+    mode: ProcessView,
 }
 
 pub(crate) struct Grouping<'a> {
@@ -897,6 +1013,8 @@ fn same_topology(before: &[ProcessRow], after: &[ProcessRow]) -> bool {
                 && before.name == after.name
                 && before.category == after.category
                 && before.owner_pid == after.owner_pid
+                && before.details.parent_pid == after.details.parent_pid
+                && before.details.started_at == after.details.started_at
         })
 }
 
@@ -925,6 +1043,10 @@ fn refresh_groups(sections: &mut [Section], latest: &HashMap<u32, &ProcessRow>) 
 }
 
 impl GroupsCache {
+    pub(crate) fn ancestors(&self, wanted: &[u32]) -> Vec<u32> {
+        self.rows.as_ref().map_or_else(Vec::new, |rows| ancestor_pids(rows, wanted))
+    }
+
     pub(crate) fn empty() -> Self {
         Self {
             rows: None,
@@ -938,15 +1060,24 @@ impl GroupsCache {
             section_order: SectionOrder::default(),
             sections: Vec::new(),
             cpu: CpuSort::default(),
+            mode: ProcessView::Apps,
         }
     }
 
     #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.groups_cache")]
+    #[cfg(test)]
     pub(crate) fn get(
         &mut self,
         rows: &Rc<[ProcessRow]>,
         exited: &[ProcessRow],
         grouping: Grouping<'_>,
+    ) -> &mut [Section] {
+        self.get_mode(rows, exited, grouping, ProcessView::Apps)
+    }
+
+    pub(crate) fn get_mode(
+        &mut self, rows: &Rc<[ProcessRow]>, exited: &[ProcessRow],
+        grouping: Grouping<'_>, mode: ProcessView,
     ) -> &mut [Section] {
         let Grouping {
             selected,
@@ -963,7 +1094,7 @@ impl GroupsCache {
                 .iter()
                 .zip(exited)
                 .all(|(pid, row)| *pid == row.pid);
-        let layout_changed = !same_exited
+        let layout_changed = self.mode != mode || !same_exited
             || self.selected != selected
             || self.kept != kept
             || self.order != *order
@@ -1010,10 +1141,13 @@ impl GroupsCache {
                     }
                 }
             } else {
-                let (mut rest, consoles) = detach_consoles(rows);
+                let (mut rest, consoles) = if mode == ProcessView::Apps { detach_consoles(rows) } else { (rows.to_vec(), HashMap::new()) };
                 rest.extend(exited.iter().cloned());
-                let groups = group_by_name(&rest, selected);
-                self.sections = if by_type {
+                let groups = if mode == ProcessView::Apps { group_by_name(&rest, selected) }
+                    else { rest.into_iter().map(|row| ProcessGroup { leader: row.clone(), members: vec![row] }).collect() };
+                self.sections = if mode != ProcessView::Apps {
+                    individual_sections(groups, pins, wsl, by_type, section_order)
+                } else if by_type {
                     split_keeping(groups, pins, wsl, selected.zip(kept), section_order)
                 } else {
                     one_section(groups, pins, wsl)
@@ -1030,6 +1164,7 @@ impl GroupsCache {
             self.kept = kept;
             self.order = *order;
             self.by_type = by_type;
+            self.mode = mode;
         }
         &mut self.sections
     }
@@ -1044,6 +1179,7 @@ pub(crate) struct SectionRow {
 pub(crate) struct DisplayRow {
     pub(crate) row: ProcessRow,
     pub(crate) depth: u8,
+    pub(crate) tree: bool,
     pub(crate) has_children: bool,
     pub(crate) is_expanded: bool,
     pub(crate) group_size: usize,
@@ -1359,6 +1495,7 @@ impl DisplayRow {
                 is_monitor: false,
             },
             depth: 0,
+            tree: false,
             has_children: totals.group_count > 0,
             is_expanded,
             group_size: totals.group_count,
@@ -1403,6 +1540,7 @@ impl DisplayRow {
                 is_monitor: false,
             },
             depth: 1,
+            tree: false,
             has_children: false,
             is_expanded: false,
             group_size: 1,
@@ -3094,4 +3232,81 @@ pub(crate) mod tests {
             Some(SectionId::Category(ProcessCategory::Wsl))
         );
     }
+    fn mode_output(input: Vec<ProcessRow>, mode: ProcessView, by_type: bool, pins: Pins, opened: &[u32]) -> Vec<DisplayRow> {
+        let mut cache = GroupsCache::empty();
+        let rows = Rc::from(input);
+        let order = cpu_order();
+        let sections = cache.get_mode(&rows, &[], grouped(by_type, &order, &pins), mode);
+        flatten_for_mode(sections, &ViewState {
+            groups: &HashSet::new(), processes: &opened.iter().copied().collect(),
+            collapsed_sections: &HashSet::new(), exited: &HashSet::new(),
+        }, mode)
+    }
+
+    fn parented(pid: u32, parent: u32, started: u64) -> ProcessRow {
+        let mut row = row(pid, "same.exe");
+        row.details = Arc::new(app_contracts::features::processes::ProcessDetails {
+            parent_pid: Some(parent), started_at: started, ..Default::default()
+        });
+        row
+    }
+
+    #[test]
+    fn list_preserves_individual_metrics_and_does_not_hide_console_processes() {
+        let a = parented(10, 0, 1);
+        let mut b = parented(11, 10, 2);
+        b.owner_pid = Some(10);
+        let out = mode_output(vec![a.clone(), b.clone()], ProcessView::List, false, Pins::new(), &[]);
+        assert_eq!(out.len(), 2);
+        assert!(out.iter().all(|row| row.depth == 1 && !row.has_children));
+        assert_eq!(out.iter().map(|row| row.row.cpu_percent).sum::<f32>(), a.cpu_percent + b.cpu_percent);
+    }
+
+    #[test]
+    fn tree_keeps_siblings_separate_and_collapses_only_descendants() {
+        let input = vec![parented(10, 0, 1), parented(11, 10, 2), parented(12, 10, 3), parented(13, 11, 4)];
+        let closed = mode_output(input.clone(), ProcessView::Tree, false, Pins::new(), &[]);
+        assert_eq!(closed.iter().map(|row| row.row.pid).collect::<Vec<_>>(), vec![10]);
+        let open = mode_output(input, ProcessView::Tree, false, Pins::new(), &[10, 11]);
+        assert_eq!(open.iter().map(|row| (row.row.pid, row.depth)).collect::<Vec<_>>(), vec![(10,1),(12,2),(11,2),(13,3)]);
+        assert_eq!(open[0].row.cpu_percent, 10.0);
+    }
+
+    #[test]
+    fn orphan_self_parent_cycles_and_reused_parent_ids_never_lose_processes() {
+        let input = vec![parented(10, 99, 1), parented(11, 11, 2), parented(12, 13, 3), parented(13, 12, 3), parented(14, 15, 2), parented(15, 0, 9)];
+        let out = mode_output(input, ProcessView::Tree, false, Pins::new(), &[10,11,12,13,14,15]);
+        let pids: HashSet<_> = out.iter().map(|row| row.row.pid).collect();
+        assert_eq!(pids, HashSet::from([10,11,12,13,14,15]));
+        assert_eq!(out.len(), pids.len());
+        assert_eq!(out.iter().find(|row| row.row.pid == 14).unwrap().depth, 1);
+    }
+
+    #[test]
+    fn categories_and_pins_are_independent_of_process_view() {
+        let a = parented(10, 0, 1);
+        let mut b = parented(11, 10, 2);
+        b.name = "child.exe".into(); b.category = ProcessCategory::BackgroundThirdParty;
+        for mode in [ProcessView::List, ProcessView::Tree] {
+            let pins = HashMap::from([(Arc::from("child.exe"), PinnedProcess::default())]);
+            let grouped = mode_output(vec![a.clone(),b.clone()], mode, true, pins, &[10]);
+            assert!(grouped.iter().any(|row| row.section.as_ref().is_some_and(|section| section.id == SectionId::Pinned)));
+            assert_eq!(grouped.iter().filter(|row| row.section.is_none()).count(), 2);
+            let flat = mode_output(vec![a.clone(),b.clone()], mode, false, Pins::new(), &[10]);
+            assert!(flat.iter().all(|row| row.section.is_none()));
+            assert_eq!(flat.iter().find(|row| row.row.pid == 11).unwrap().depth, if mode == ProcessView::Tree {2} else {1});
+        }
+    }
+
+    #[test]
+    fn switching_modes_on_the_same_snapshot_invalidates_app_aggregation() {
+        let mut cache = GroupsCache::empty();
+        let rows = Rc::from(vec![parented(10,0,1),parented(11,10,2)]);
+        let pins = Pins::new(); let order = cpu_order();
+        for (mode, expected) in [(ProcessView::Apps,1),(ProcessView::List,2),(ProcessView::Tree,2),(ProcessView::Apps,1)] {
+            let sections = cache.get_mode(&rows,&[],grouped(false,&order,&pins),mode);
+            assert_eq!(sections.iter().map(|section| section.groups.len()).sum::<usize>(),expected);
+        }
+    }
+
 }

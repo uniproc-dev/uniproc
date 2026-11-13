@@ -167,6 +167,8 @@ pub struct GpuEngineLabel {
 
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct ProcessDetails {
+    pub parent_pid: Option<u32>,
+    pub started_at: u64,
     pub status: ProcessStatus,
     pub priority: Option<ProcessPriority>,
     pub publisher: Arc<str>,
@@ -224,4 +226,13 @@ pub struct WslEnvironment {
     pub name: Arc<str>,
     pub kind: EnvironmentKind,
     pub processes: Arc<[WslProcess]>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProcessView {
+    #[default]
+    Apps,
+    Tree,
+    List,
 }

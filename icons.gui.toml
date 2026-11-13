@@ -382,3 +382,6 @@ paint = "none"
 [nav-system-color]
 file = "nav-system-accent.svg"
 paint = "none"
+
+[process-tree]
+file = "process-tree.svg"
