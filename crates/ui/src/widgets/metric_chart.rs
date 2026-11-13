@@ -11,7 +11,7 @@ use windows_reactor::{
 
 use crate::format::{self, Rate};
 use crate::l10n::L10n;
-use crate::theme::{color_f, radius, space, Palette};
+use crate::theme::{color_f, opacity, radius, space, Palette};
 use crate::widgets::text::caption;
 
 pub fn chart_title(l10n: &L10n, chart: SidebarChart) -> String {
@@ -39,8 +39,7 @@ fn line_color(chart: SidebarChart) -> ColorF {
 }
 
 fn fill_color(chart: SidebarChart) -> ColorF {
-    const FILL_ALPHA: u8 = 36;
-    hex_alpha(rgb(chart), FILL_ALPHA)
+    hex_alpha(rgb(chart), opacity::ChartFill)
 }
 
 fn bar_color(chart: SidebarChart) -> Color {

@@ -18,7 +18,7 @@ use windows_reactor::{
 use super::super::PerformanceMark;
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{Palette, color_f, size, space};
+use crate::theme::{Palette, color_f, opacity, size, space};
 use crate::widgets::metric_chart::publish_chart;
 use crate::widgets::selection::SelectionMark;
 use crate::widgets::table::{ColumnSpec, Look, heading_frame, heading_label, table};
@@ -184,7 +184,7 @@ impl ProcessCpuChart {
                         points: l.points.to_vec(),
                         color: {
                             let mut color = color_f(layer_color(composition, l.id, palette));
-                            color.a *= 0.45;
+                            color.a = f32::from(opacity::ChartFill) / 255.0;
                             color
                         },
                     })
