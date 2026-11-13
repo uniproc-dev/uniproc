@@ -17,6 +17,7 @@ pub enum PerformanceMark {
     ProcessInspection,
     ProcessHistory,
     ProcessInterval,
+    ProcessMetric,
     ProcessFullHistory,
     ProcessShowAll,
 }

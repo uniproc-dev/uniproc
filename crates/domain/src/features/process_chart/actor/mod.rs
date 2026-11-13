@@ -28,6 +28,7 @@ struct Inspected {
     epoch: u64,
     selected: Vec<u64>,
     inspection: CpuInspection,
+    history: std::collections::BTreeMap<u64, CpuStatistics>,
 }
 
 pub(super) struct ProcessChartActor {
@@ -121,16 +122,18 @@ impl ProcessChartActor {
         self.wanted = false;
         self.inspecting = true;
         let mut book = self.book.clone();
-        book.retain_snapshot(&self.selected);
         let selected = self.selected.clone();
         let period = self.period;
         let epoch = self.inspection_epoch;
         Some(async move {
+            let history = book.history();
+            book.retain_snapshot(&selected);
             let inspection = book.inspect(&selected, period);
             Inspected {
                 epoch,
                 selected,
                 inspection,
+                history,
             }
         })
     }

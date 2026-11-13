@@ -4,7 +4,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use app_contracts::features::process_chart::{
-    CpuCell, CpuInspection, CpuPeriod, CpuStatistics, ProcessChartState,
+    CpuCell, CpuColorMetric, CpuInspection, CpuPeriod, CpuStatistics, ProcessChartState,
 };
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::{
@@ -40,6 +40,8 @@ pub struct ProcessChartProps<'a> {
     pub select: Callback<Vec<u64>>,
     pub period: Callback<Option<CpuPeriod>>,
     pub interval: Callback<u64>,
+    pub metric: CpuColorMetric,
+    pub select_metric: Callback<CpuColorMetric>,
     pub show_all: bool,
     pub toggle_all: Callback<()>,
     pub presented: Callback<bool>,
@@ -136,6 +138,8 @@ struct MapInput {
     selected: Arc<[u64]>,
     palette: Palette,
     select: Callback<Vec<u64>>,
+    metric: CpuColorMetric,
+    history: Arc<std::collections::BTreeMap<u64, CpuStatistics>>,
 }
 
 struct CellMap {
@@ -238,8 +242,7 @@ impl Component for CellMap {
                         .into();
                 };
                 let selected = self.selected.contains(&cell.id);
-                let opacity = cell
-                    .percent
+                let opacity = color_value(cell, input.metric, &input.history)
                     .map_or(0.0, |value| (value.max(0.0) as f64 / 20.0).sqrt().min(1.0));
                 let plate = Border::new()
                     .corner_radius(2.0)
@@ -296,6 +299,22 @@ impl Component for CellMap {
     }
 }
 
+fn color_value(
+    cell: &CpuCell,
+    metric: CpuColorMetric,
+    history: &std::collections::BTreeMap<u64, CpuStatistics>,
+) -> Option<f32> {
+    if metric == CpuColorMetric::Now {
+        return cell.percent;
+    }
+    history.get(&cell.id).map(|s| match metric {
+        CpuColorMetric::Average => s.average,
+        CpuColorMetric::Median => s.median,
+        CpuColorMetric::P99 => s.p99,
+        CpuColorMetric::Now => unreachable!(),
+    })
+}
+
 fn time(l10n: &L10n, at: u64, origin: u64) -> String {
     let seconds = at.saturating_sub(origin) / 1000;
     l10n.performance_process_chart_time(
@@ -345,10 +364,34 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> View {
         select,
         period,
         interval,
+        metric,
+        select_metric,
         show_all,
         toggle_all,
         presented,
     } = props;
+    let metrics = [
+        CpuColorMetric::Now,
+        CpuColorMetric::Average,
+        CpuColorMetric::Median,
+        CpuColorMetric::P99,
+    ];
+    let metric_labels = vec![
+        l10n.performance_process_chart_now(),
+        l10n.performance_process_chart_average(),
+        l10n.performance_process_chart_median(),
+        l10n.performance_process_chart_p99(),
+    ];
+    let metric_picker = ComboBox::new()
+        .mark(PerformanceMark::ProcessMetric)
+        .automation_name(l10n.performance_process_chart_color())
+        .items_source(metric_labels)
+        .selected_index(metrics.iter().position(|m| *m == metric))
+        .on_selection_changed(move |index: Option<usize>| {
+            if let Some(metric) = index.and_then(|i| metrics.get(i)) {
+                select_metric.call(*metric);
+            }
+        });
     let interval_changed = interval;
     let mut intervals = Layout::Intervals.to_vec();
     if !intervals.contains(&state.interval_ms) {
@@ -370,14 +413,16 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> View {
         });
     let heading =
         Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .columns([GridLength::Star(1.0), GridLength::Auto, GridLength::Auto])
+            .column_spacing(space::Control)
             .children((
                 caption(l10n.performance_process_chart_count(
                     state.cells.iter().flatten().count().to_string(),
                 ))
                 .foreground(palette.secondary_text),
+                Border::new().grid_column(1).content(metric_picker),
                 StackPanel::new()
-                    .grid_column(1)
+                    .grid_column(2)
                     .orientation(Orientation::Horizontal)
                     .spacing(space::Control)
                     .children((caption(l10n.performance_process_chart_interval()), picker)),
@@ -389,10 +434,16 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> View {
             selected: state.selected.clone(),
             palette,
             select,
+            metric,
+            history: state.history.clone(),
         }),
-        caption(l10n.performance_process_chart_legend())
-            .foreground(palette.secondary_text)
-            .into(),
+        caption(if metric == CpuColorMetric::Now {
+            l10n.performance_process_chart_legend()
+        } else {
+            l10n.performance_process_chart_history_legend()
+        })
+        .foreground(palette.secondary_text)
+        .into(),
     ];
     if state.cells.is_empty() || !state.connected {
         parts.push(
@@ -556,6 +607,43 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> View {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grid_color_switches_between_live_average_median_and_p99() {
+        let cell = CpuCell {
+            id: 1,
+            name: "fixture.exe".into(),
+            image: "".into(),
+            processes: 1,
+            percent: Some(0.0),
+        };
+        let history = std::collections::BTreeMap::from([(
+            1,
+            CpuStatistics {
+                average: 1.0,
+                median: 0.0,
+                p99: 50.0,
+                ..Default::default()
+            },
+        )]);
+        assert_eq!(color_value(&cell, CpuColorMetric::Now, &history), Some(0.0));
+        assert_eq!(
+            color_value(&cell, CpuColorMetric::Average, &history),
+            Some(1.0)
+        );
+        assert_eq!(
+            color_value(&cell, CpuColorMetric::Median, &history),
+            Some(0.0)
+        );
+        assert_eq!(
+            color_value(&cell, CpuColorMetric::P99, &history),
+            Some(50.0)
+        );
+        assert_eq!(
+            color_value(&cell, CpuColorMetric::P99, &Default::default()),
+            None
+        );
+    }
 
     #[test]
     fn rectangle_selection_uses_slots_skips_holes_and_keeps_ctrl_members() {

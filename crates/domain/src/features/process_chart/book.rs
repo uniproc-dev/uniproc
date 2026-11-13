@@ -229,6 +229,14 @@ impl Book {
             .collect()
     }
 
+    pub fn history(&self) -> BTreeMap<u64, CpuStatistics> {
+        self.slots
+            .iter()
+            .flatten()
+            .filter_map(|r| lifetime(r).map(|s| (r.cell.id, s)))
+            .collect()
+    }
+
     pub fn inspect(&self, ids: &[u64], requested: Option<CpuPeriod>) -> CpuInspection {
         let records: Vec<_> = self
             .slots
@@ -288,20 +296,7 @@ impl Book {
                     }
                 }
             }
-            let lifetime = distribution(
-                record
-                    .lifetime
-                    .iter()
-                    .enumerate()
-                    .filter(|(_, ms)| **ms > 0)
-                    .map(|(v, &ms)| (v as f32 / 10.0, ms)),
-                record.peak_at,
-            )
-            .map(|mut stats| {
-                stats.average = (record.total / record.measured as f64) as f32;
-                stats.peak = record.peak;
-                stats
-            });
+            let lifetime = lifetime(record);
             consumers.push(CpuConsumer {
                 id: record.cell.id,
                 name: record.cell.name.clone(),
@@ -371,6 +366,23 @@ impl Book {
             full_history: requested.is_none(),
         }
     }
+}
+
+fn lifetime(record: &Record) -> Option<CpuStatistics> {
+    distribution(
+        record
+            .lifetime
+            .iter()
+            .enumerate()
+            .filter(|(_, ms)| **ms > 0)
+            .map(|(v, &ms)| (v as f32 / 10.0, ms)),
+        record.peak_at,
+    )
+    .map(|mut stats| {
+        stats.average = (record.total / record.measured as f64) as f32;
+        stats.peak = record.peak;
+        stats
+    })
 }
 
 fn statistics(runs: &[(u64, u64, f32)]) -> Option<CpuStatistics> {

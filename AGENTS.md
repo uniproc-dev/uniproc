@@ -304,8 +304,12 @@ one latest pending request. An immutable `imbl` history snapshot shares unchange
 chunks; new samples do not copy the whole history. Selection epochs reject stale
 answers without discarding valid completed work merely because another sample arrived.
 
-Ctrl adds/toggles cells; dragging across slots selects a rectangle. Names and
-statistics appear below the map. The existing guinea-widgets line chart supplies
+Ctrl adds/toggles cells; dragging across slots selects a rectangle.
+The grid's color selector switches Now/Average/Median/p99 without moving cells.
+Average is the initial mode. Historical colors use each executable's full recorded
+lifetime, including idle, independently of cell selection and the detail-chart brush.
+Their summaries are computed in the same bounded background work as inspections.
+Names and statistics appear below the map. The existing guinea-widgets line chart supplies
 native X brushing, without sliders. Only Ended/Cleared commits a period; live updates
 must not echo an old controlled range into an in-progress brush. A chart publication
 is reused until its inspection snapshot or palette changes.

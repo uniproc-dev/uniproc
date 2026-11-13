@@ -65,11 +65,13 @@ fn inspected(
             epoch,
             selected,
             inspection,
+            history,
         },
         cx,
     ): In<ProcessChartActor, Inspected>,
 ) {
     this.inspecting = false;
+    this.push.send(ProcessChartMsg::History(Arc::new(history)));
     if epoch == this.inspection_epoch {
         this.push.send(ProcessChartMsg::Inspection {
             selected: selected.into(),

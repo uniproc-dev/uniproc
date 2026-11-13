@@ -4,6 +4,15 @@ use serde::Deserialize;
 
 pub type CpuSegment = Arc<[(u64, f32)]>;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CpuColorMetric {
+    Now,
+    #[default]
+    Average,
+    Median,
+    P99,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct CpuPeriod {
     pub from: u64,

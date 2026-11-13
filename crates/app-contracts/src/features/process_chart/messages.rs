@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use serde::Deserialize;
 
-use super::{CpuCell, CpuInspection, CpuPeriod};
+use super::{CpuCell, CpuInspection, CpuPeriod, CpuStatistics};
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum ProcessChartMsg {
@@ -16,6 +16,7 @@ pub enum ProcessChartMsg {
     },
     Interval(u64),
     Active(bool),
+    History(Arc<std::collections::BTreeMap<u64, CpuStatistics>>),
 }
 
 #[derive(Clone, Debug, Deserialize, guinea::Remote)]

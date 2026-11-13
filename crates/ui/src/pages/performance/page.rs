@@ -58,6 +58,7 @@ pub enum PerformanceMsg {
     SelectCpuPeriod(Option<app_contracts::features::process_chart::CpuPeriod>),
     SetCpuInterval(u64),
     ShowCpuConsumers,
+    SelectCpuMetric(app_contracts::features::process_chart::CpuColorMetric),
 }
 
 pub struct PerformanceProps<'a> {

@@ -14,6 +14,7 @@ pub struct Performance {
     section: PerformanceSection,
     process_chart: ui::pages::performance::ProcessCpuChart,
     show_cpu_consumers: bool,
+    cpu_metric: app_contracts::features::process_chart::CpuColorMetric,
 }
 
 #[page]
@@ -31,6 +32,7 @@ impl Page for Performance {
             PerformanceMsg::SelectCpuPeriod(period) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::SelectCpuPeriod(period)); }
             PerformanceMsg::SetCpuInterval(ms) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::SetCpuInterval(ms)); }
             PerformanceMsg::ShowCpuConsumers => self.show_cpu_consumers = !self.show_cpu_consumers,
+            PerformanceMsg::SelectCpuMetric(metric) => self.cpu_metric = metric,
         }
     }
 
@@ -56,6 +58,8 @@ impl Page for Performance {
                 select: cx.on(PerformanceMsg::SelectCpuCells),
                 period: cx.on(PerformanceMsg::SelectCpuPeriod),
                 interval: cx.on(PerformanceMsg::SetCpuInterval),
+                metric: self.cpu_metric,
+                select_metric: cx.on(PerformanceMsg::SelectCpuMetric),
                 show_all: self.show_cpu_consumers,
                 toggle_all: cx.on(|()| PerformanceMsg::ShowCpuConsumers),
                 presented: windows_reactor::Callback::new(move |visible| dispatch.emit(app_contracts::features::process_chart::PresentProcessChart(visible))),
@@ -119,6 +123,14 @@ mod tests {
         page.send(PerformanceMsg::SelectSection(PerformanceSection::Processes));
         page.settle();
         assert!(page.find(PerformanceMark::ProcessMap).is_some());
+        assert!(page.find(PerformanceMark::ProcessMetric).is_some());
+        assert!(says(&page.tree(), "Entire recorded lifetime, including idle · 0–20%+"));
+        page.send(PerformanceMsg::SelectCpuMetric(app_contracts::features::process_chart::CpuColorMetric::Now));
+        page.settle();
+        assert!(says(&page.tree(), "CPU now · 0–20%+"));
+        page.send(PerformanceMsg::SelectCpuMetric(app_contracts::features::process_chart::CpuColorMetric::P99));
+        page.settle();
+        assert!(says(&page.tree(), "Entire recorded lifetime, including idle · 0–20%+"));
         assert!(h.state::<ProcessChartState>().active);
         assert_eq!(h.state::<ProcessChartState>().cells.len(), 500);
         assert!(!says(&page.tree(), "fixture-1.exe"));

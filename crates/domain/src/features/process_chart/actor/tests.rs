@@ -99,6 +99,7 @@ fn a_completed_calculation_for_an_old_selection_cannot_replace_the_current_one(h
         epoch: 1,
         selected: vec![1],
         inspection: CpuInspection::default(),
+        history: Default::default(),
     });
     h.settled();
     assert!(h.state::<ProcessChartState>().selected.is_empty());
@@ -108,4 +109,18 @@ fn a_completed_calculation_for_an_old_selection_cannot_replace_the_current_one(h
             .consumers
             .is_empty()
     );
+}
+
+#[guinea::test(iterations = 4)]
+fn grid_history_is_published_without_selecting_cells_and_keeps_idle_samples(h: &mut Harness) {
+    install(h);
+    let dispatch = h.dispatch::<ProcessChartState>();
+    dispatch.emit(sample(0, 0, 9500, 0.0));
+    h.settled();
+    dispatch.emit(sample(0, 9500, 10000, 50.0));
+    h.settled();
+    let state = h.state::<ProcessChartState>();
+    assert!(state.selected.is_empty());
+    let stats = state.history.get(&1).unwrap();
+    assert_eq!((stats.average, stats.median, stats.p99), (2.5, 0.0, 50.0));
 }
