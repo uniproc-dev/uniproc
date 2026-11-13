@@ -30,6 +30,7 @@ fn on_windows_report(In(this, msg, _): In<MetricsActor, WindowsReportMessage>) {
         memory: memory_percent,
         gpu: machine.gpu_percent(),
         performance: PerformanceSample {
+            cpu_package_power_watts: machine.cpu_package_power_watts,
             system_stats: machine.system_stats,
             cpu_inventory: machine.cpu_inventory.clone(),
             cpu_name: machine.cpu_name.clone(),

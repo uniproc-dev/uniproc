@@ -234,6 +234,18 @@ the soft budget does not bound all native or layout work. Measurements are in
 UI text says **service**, never "agent".
 
 Performance has CPU and memory views under `Route::Performance`.
+Its resource list has its own Performance header on the left; the right header
+contains a native SelectorBar for Overview and Details. The selected resource
+and section are page-local fields retained by keep. Selector changes are read
+by native item index through the desktop bridge, never keyed by translated text.
+CPU Details currently contains only Temperature and Power charts. CPU identity
+and instruction metadata are intentionally not shown. Power is an optional
+reading in watts; the current published SDK does not expose it, so the production
+adapter supplies None and the page shows no-data feedback. The upstream power
+work is paused by Ignat; do not replace it with TDP/frequency estimates or resume
+that backend work without his instruction. See BACKLOG.md for the pending source.
+The CPU package temperature chart uses a bounded shared MetricsState history,
+with unavailable readings clearing it rather than becoming zero Celsius.
 Disk and Network are separate section headings in its resource list, without charts
 or selection behaviour yet. Shell installs one `MetricsFeature` for both Performance
 and SidebarCharts. Its bounded histories and latest performance sample live in

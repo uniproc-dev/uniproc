@@ -204,6 +204,7 @@ impl Reports {
             _ => Arc::from([]),
         };
         WindowsMachineStats {
+            cpu_package_power_watts: None,
             system_stats: sample
                 .system_stats
                 .as_ref()

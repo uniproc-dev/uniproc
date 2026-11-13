@@ -1,4 +1,7 @@
-use crate::features::agents::{TemperatureSample, WindowsCpuInventory, WindowsSystemStats};
+use crate::features::agents::{
+    TemperatureCategory, TemperatureSample, TemperatureStatus, WindowsCpuInventory,
+    WindowsSystemStats,
+};
 use std::sync::Arc;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +21,7 @@ pub enum Resource {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PerformanceSample {
+    pub cpu_package_power_watts: Option<f64>,
     pub system_stats: Option<WindowsSystemStats>,
     pub cpu_inventory: Option<Arc<WindowsCpuInventory>>,
     pub cpu_name: Option<Arc<str>>,
@@ -36,6 +40,29 @@ pub struct PerformanceSample {
 }
 
 impl PerformanceSample {
+    pub fn temperature(&self, resource: Resource) -> Option<f64> {
+        if self.temperatures.status != TemperatureStatus::Available {
+            return None;
+        }
+        let category = match resource {
+            Resource::Cpu => TemperatureCategory::Cpu,
+            Resource::Memory => TemperatureCategory::Memory,
+        };
+        self.temperatures
+            .devices
+            .iter()
+            .filter(|device| {
+                device.category == category && device.status == TemperatureStatus::Available
+            })
+            .flat_map(|device| device.sensors.iter())
+            .filter(|sensor| {
+                resource != Resource::Cpu
+                    || matches!(sensor.name.as_ref(), "CPU Package" | "Package")
+            })
+            .filter_map(|sensor| sensor.celsius.filter(|value| value.is_finite()))
+            .max_by(f64::total_cmp)
+    }
+
     pub fn used_bytes(&self) -> u64 {
         self.total_bytes.saturating_sub(self.available_bytes)
     }

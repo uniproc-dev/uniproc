@@ -1,0 +1,53 @@
+Performance layout and Activity spacing, 2026-11-13
+
+Performance now has two independent headers: resource navigation on the left,
+native SelectorBar Overview/Details on the right. Both headers use the existing
+48-DIP page header height. Resource and detail panes scroll independently.
+Resource cards retain full-area plots and their existing transparent click layer.
+
+The native SelectorBar projection exposes selected text only. A small desktop
+bridge ignores that text and reads Items.IndexOf(SelectedItem) by the selector's
+stable automation mark. WinUI bindings were generated with xtask winui-bindings;
+no vendor code or translated-string identity mapping was added.
+
+After the user's correction, CPU Details contains Temperature and Power only.
+The intermediate vendor/family/model/stepping/ISA UI was removed. The Windows
+service's published CPU metadata API remains independent; this UI does not
+project or display those additional details. CPU name and the ordinary Overview
+hardware summary retain their existing behavior.
+
+Temperature comes from the existing available CPU package sensor and has a
+bounded shared MetricsState history. Power has an optional watts contract and
+the same bounded history preparation. Its live source is NOT implemented in
+the current SDK 0.31.0: the production adapter supplies None, and the chart shows
+no-data feedback without a fake zero or a made-up reading. Ignat paused the
+upstream core power task; the pending source and complete-package aggregation
+semantics are recorded in BACKLOG.md. No TDP/frequency estimate is used.
+Available zero power remains distinct from missing, negative and nonfinite data.
+
+The two detail plots reuse guinea-widgets with 30 FPS and monotone curves.
+No new timer or scan is installed for Details. Unavailable histories clear their
+plots; no-data charts do not mount a live drawing surface.
+
+Activity count pairs now use content-sized columns instead of two fixed 96-DIP
+slots, and align left. Its footer time range retains a stable slot, reduced from
+164 to 128 DIPs. Selection, expansion and virtual rows retain their prior wiring.
+
+Validation:
+- Final workspace tests: 558 passed, zero failed, five ignored; log
+  target/performance-power-consumer-tests.log.
+- Added temperature/power history availability tests, including valid zero,
+  missing/negative/nonfinite readings and disconnect. Harness coverage switches
+  Performance sections/resources and verifies unavailable readings disappear.
+- Final normal desktop build succeeded; log target/performance-power-build.log.
+- Published SDK tag v0.31.0 was verified at 521a2864ff20dd1eda5639f2c3d33bf4794067f7;
+  protocol is v0.25.0. No local dependency overrides remain.
+- The deployed executable was SHA256-checked against the built executable.
+- A read-only native screenshot confirmed the split headers and native selector
+  in Overview. User feedback showed the intermediate Details selection working;
+  that intermediate metadata view was then removed as requested. No input or
+  window activation was injected for inspection. Native Activity geometry and
+  every keyboard transition were not independently automated by these tests.
+
+The raw ComponentTimer harness limitation is unrelated and remains documented
+under diagnostics/harness-review. Backend Power remains paused, not complete.

@@ -35,6 +35,8 @@ impl History {
 pub struct MetricsState {
     pub cpu_history: Load<History>,
     pub kernel_history: Load<History>,
+    pub cpu_temperature_history: Load<History>,
+    pub cpu_power_history: Load<History>,
     pub memory_history: Load<History>,
     pub disk_history: Load<History>,
     pub network_history: Load<History>,
@@ -48,6 +50,8 @@ impl Default for MetricsState {
         Self {
             cpu_history: Load::Loading,
             kernel_history: Load::Loading,
+            cpu_temperature_history: Load::Loading,
+            cpu_power_history: Load::Loading,
             memory_history: Load::Loading,
             disk_history: Load::Loading,
             network_history: Load::Loading,
@@ -81,6 +85,25 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
             performance,
         } => {
             let kernel = performance.kernel_percent;
+            if let Some(value) = performance
+                .cpu_package_power_watts
+                .filter(|value| value.is_finite() && *value >= 0.0)
+                .map(|value| value as f32)
+                .filter(|value| value.is_finite())
+            {
+                ready(&mut this.cpu_power_history).push((at, value));
+            } else {
+                this.cpu_power_history = Load::Loading;
+            }
+            if let Some(value) = performance
+                .temperature(crate::features::performance::Resource::Cpu)
+                .map(|value| value as f32)
+                .filter(|value| value.is_finite())
+            {
+                ready(&mut this.cpu_temperature_history).push((at, value));
+            } else {
+                this.cpu_temperature_history = Load::Loading;
+            }
             this.performance = PerformanceState {
                 sample: Some(performance),
                 connected: true,
@@ -119,6 +142,100 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn power_history_keeps_zero_and_rejects_missing_negative_or_nonfinite_values() {
+        let message = |at, watts| MetricsMsg::Machine {
+            at,
+            cpu: 10.0,
+            memory: 50.0,
+            gpu: 0.0,
+            machine: Default::default(),
+            performance: crate::features::performance::PerformanceSample {
+                cpu_package_power_watts: watts,
+                ..Default::default()
+            },
+        };
+        let mut state = MetricsState::default();
+        state.reduce(message(1, Some(0.0)));
+        assert_eq!(
+            state.cpu_power_history.ready().unwrap().last(),
+            Some((1, 0.0))
+        );
+        for (at, watts) in [
+            (2, None),
+            (3, Some(-1.0)),
+            (4, Some(f64::NAN)),
+            (5, Some(f64::INFINITY)),
+            (6, Some(f64::MAX)),
+        ] {
+            state.reduce(message(at, watts));
+            assert!(state.cpu_power_history.ready().is_none());
+        }
+        state.reduce(message(7, Some(45.5)));
+        assert_eq!(
+            state.cpu_power_history.ready().unwrap().last(),
+            Some((7, 45.5))
+        );
+        state.reduce(MetricsMsg::Unavailable);
+        assert!(state.cpu_power_history.ready().is_none());
+    }
+
+    #[test]
+    fn temperature_history_preserves_zero_and_drops_missing_or_unavailable_readings() {
+        use crate::features::agents::{
+            TemperatureCategory, TemperatureDevice, TemperatureSample, TemperatureSensor,
+            TemperatureStatus,
+        };
+        use crate::features::performance::PerformanceSample;
+        let message = |at, value, status| MetricsMsg::Machine {
+            at,
+            cpu: 10.0,
+            memory: 50.0,
+            gpu: 0.0,
+            machine: Default::default(),
+            performance: PerformanceSample {
+                temperatures: TemperatureSample {
+                    status,
+                    devices: vec![TemperatureDevice {
+                        category: TemperatureCategory::Cpu,
+                        status: TemperatureStatus::Available,
+                        sensors: vec![TemperatureSensor {
+                            name: "Package".into(),
+                            celsius: value,
+                            ..Default::default()
+                        }]
+                        .into(),
+                        ..Default::default()
+                    }]
+                    .into(),
+                    ..Default::default()
+                },
+                ..Default::default()
+            },
+        };
+        let mut state = MetricsState::default();
+        state.reduce(message(1, Some(0.0), TemperatureStatus::Available));
+        assert_eq!(
+            state.cpu_temperature_history.ready().unwrap().last(),
+            Some((1, 0.0))
+        );
+        for (at, value, status) in [
+            (2, None, TemperatureStatus::Available),
+            (3, Some(70.0), TemperatureStatus::Unavailable),
+            (4, Some(f64::MAX), TemperatureStatus::Available),
+        ] {
+            state.reduce(message(at, value, status));
+            assert!(state.cpu_temperature_history.ready().is_none());
+        }
+        state.reduce(message(5, Some(70.0), TemperatureStatus::Available));
+        assert_eq!(
+            state.cpu_temperature_history.ready().unwrap().last(),
+            Some((5, 70.0))
+        );
+        state.reduce(MetricsMsg::Unavailable);
+        assert!(state.cpu_temperature_history.ready().is_none());
+    }
 
     #[test]
     fn a_history_keeps_the_newest_points() {

@@ -110,6 +110,34 @@ unsafe impl Send for Brush {}
 unsafe impl Sync for Brush {}
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Control(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    Control,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(Control, FrameworkElement, UIElement, DependencyObject);
+impl windows_core::RuntimeType for Control {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IControl>();
+}
+unsafe impl windows_core::Interface for Control {
+    type Vtable = <IControl as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IControl as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for Control {
+    type Target = IControl;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for Control {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Controls.Control";
+}
+unsafe impl Send for Control {}
+unsafe impl Sync for Control {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DependencyObject(windows_core::IUnknown);
 windows_core::imp::interface_hierarchy!(
     DependencyObject,
@@ -472,6 +500,19 @@ pub struct IBrush_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
 }
 windows_core::imp::define_interface!(
+    IControl,
+    IControl_Vtbl,
+    0x857d6e8a_d45a_5c69_a99c_bf6a5c54fb38
+);
+impl windows_core::RuntimeType for IControl {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct IControl_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_interface!(
     IDependencyObject,
     IDependencyObject_Vtbl,
     0xe7beaee7_160e_50f7_8789_d63463f979fa
@@ -560,6 +601,19 @@ pub struct IFrameworkElement_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
 }
 windows_core::imp::define_interface!(
+    IItemContainer,
+    IItemContainer_Vtbl,
+    0x6332a67f_7fd9_53c7_afd8_cfa1237cf6d1
+);
+impl windows_core::RuntimeType for IItemContainer {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct IItemContainer_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+}
+windows_core::imp::define_interface!(
     IPointerRoutedEventArgs,
     IPointerRoutedEventArgs_Vtbl,
     0x66e78a9a_1bec_5f92_b1a1_ea6334ee511c
@@ -613,6 +667,62 @@ pub struct IRoutedEventArgs_Vtbl {
         *mut core::ffi::c_void,
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    ISelectorBar,
+    ISelectorBar_Vtbl,
+    0x7f4ad191_55ea_508e_bf47_7047d8677370
+);
+impl windows_core::RuntimeType for ISelectorBar {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+impl ISelectorBar {
+    pub fn Items(&self) -> windows_core::Result<windows_collections::IVector<SelectorBarItem>> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).Items)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+    pub fn SelectedItem(&self) -> windows_core::Result<SelectorBarItem> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).SelectedItem)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .and_then(|| windows_core::imp::Type::from_abi(result__))
+        }
+    }
+}
+#[repr(C)]
+pub struct ISelectorBar_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
+    pub Items: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+    pub SelectedItem: unsafe extern "system" fn(
+        *mut core::ffi::c_void,
+        *mut *mut core::ffi::c_void,
+    ) -> windows_core::HRESULT,
+}
+windows_core::imp::define_interface!(
+    ISelectorBarItem,
+    ISelectorBarItem_Vtbl,
+    0x3cdba1f9_a13a_56a2_b9a9_f954998d3658
+);
+impl windows_core::RuntimeType for ISelectorBarItem {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_interface::<Self>();
+}
+#[repr(C)]
+pub struct ISelectorBarItem_Vtbl {
+    pub base__: windows_core::IInspectable_Vtbl,
 }
 windows_core::imp::define_interface!(
     IShadow,
@@ -1178,6 +1288,40 @@ pub struct IXamlRoot_Vtbl {
         *mut *mut core::ffi::c_void,
     ) -> windows_core::HRESULT,
 }
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ItemContainer(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    ItemContainer,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(
+    ItemContainer,
+    Control,
+    FrameworkElement,
+    UIElement,
+    DependencyObject
+);
+impl windows_core::RuntimeType for ItemContainer {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, IItemContainer>();
+}
+unsafe impl windows_core::Interface for ItemContainer {
+    type Vtable = <IItemContainer as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <IItemContainer as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for ItemContainer {
+    type Target = IItemContainer;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for ItemContainer {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Controls.ItemContainer";
+}
+unsafe impl Send for ItemContainer {}
+unsafe impl Sync for ItemContainer {}
 pub type LPARAM = isize;
 pub type LRESULT = isize;
 #[repr(transparent)]
@@ -1272,6 +1416,75 @@ pub type SUBCLASSPROC = Option<
         dwrefdata: usize,
     ) -> LRESULT,
 >;
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SelectorBar(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    SelectorBar,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(
+    SelectorBar,
+    Control,
+    FrameworkElement,
+    UIElement,
+    DependencyObject
+);
+impl windows_core::RuntimeType for SelectorBar {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ISelectorBar>();
+}
+unsafe impl windows_core::Interface for SelectorBar {
+    type Vtable = <ISelectorBar as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISelectorBar as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for SelectorBar {
+    type Target = ISelectorBar;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for SelectorBar {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Controls.SelectorBar";
+}
+unsafe impl Send for SelectorBar {}
+unsafe impl Sync for SelectorBar {}
+#[repr(transparent)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SelectorBarItem(windows_core::IUnknown);
+windows_core::imp::interface_hierarchy!(
+    SelectorBarItem,
+    windows_core::IUnknown,
+    windows_core::IInspectable
+);
+windows_core::imp::required_hierarchy!(
+    SelectorBarItem,
+    ItemContainer,
+    Control,
+    FrameworkElement,
+    UIElement,
+    DependencyObject
+);
+impl windows_core::RuntimeType for SelectorBarItem {
+    const SIGNATURE: windows_core::imp::ConstBuffer =
+        windows_core::imp::ConstBuffer::for_class::<Self, ISelectorBarItem>();
+}
+unsafe impl windows_core::Interface for SelectorBarItem {
+    type Vtable = <ISelectorBarItem as windows_core::Interface>::Vtable;
+    const IID: windows_core::GUID = <ISelectorBarItem as windows_core::Interface>::IID;
+}
+impl core::ops::Deref for SelectorBarItem {
+    type Target = ISelectorBarItem;
+    fn deref(&self) -> &Self::Target {
+        unsafe { core::mem::transmute(self) }
+    }
+}
+impl windows_core::RuntimeName for SelectorBarItem {
+    const NAME: &'static str = "Microsoft.UI.Xaml.Controls.SelectorBarItem";
+}
+unsafe impl Send for SelectorBarItem {}
+unsafe impl Sync for SelectorBarItem {}
 #[repr(transparent)]
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Shadow(windows_core::IUnknown);

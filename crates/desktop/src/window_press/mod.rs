@@ -28,6 +28,23 @@ pub(super) fn root() -> Option<UIElement> {
     ROOT_ELEMENT.with(|root| root.borrow().upgrade())
 }
 
+pub fn selector_index(id: &str) -> Result<Option<usize>> {
+    let Some(root) = root() else { return Ok(None) };
+    let mut pending = vec![root.cast::<DependencyObject>()?];
+    while let Some(node) = pending.pop() {
+        if AutomationProperties::GetAutomationId(&node)? == id {
+            let selector = node.cast::<bindings::SelectorBar>()?;
+            let Ok(selected) = selector.SelectedItem() else { return Ok(None) };
+            let mut index = 0;
+            return Ok(selector.Items()?.IndexOf(&selected, &mut index)?.then_some(index as usize));
+        }
+        for index in 0..VisualTreeHelper::GetChildrenCount(&node)? {
+            pending.push(VisualTreeHelper::GetChild(&node, index)?);
+        }
+    }
+    Ok(None)
+}
+
 pub fn install(publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
     let publish: Rc<dyn Fn()> = Rc::new(publish);
     match FocusManager::GotFocus(move |sender, args| on_focus(sender, args, publish.clone())) {

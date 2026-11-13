@@ -2,22 +2,27 @@ use app_contracts::features::performance::Resource;
 use app_contracts::features::settings::SettingsState;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
 use guinea_widgets::chart::Chart;
-use ui::pages::performance::{PerformanceProps, performance_view};
+use ui::pages::performance::{PerformanceProps, PerformanceMsg, PerformanceSection, PerformanceMark, performance_view};
+use guinea::Mark;
 use ui::theme::{Palette, scheme_context};
 use windows_reactor::View;
 
 #[derive(Default)]
 pub struct Performance {
     selected: Resource,
-    charts: [Chart; 3],
+    charts: [Chart; 5],
+    section: PerformanceSection,
 }
 
 #[page]
 impl Page for Performance {
-    type Message = Resource;
+    type Message = PerformanceMsg;
 
-    fn update(&mut self, selected: Resource, _: &mut UpdateCx<'_, Self>) {
-        self.selected = selected;
+    fn update(&mut self, message: PerformanceMsg, _: &mut UpdateCx<'_, Self>) {
+        match message {
+            PerformanceMsg::SelectResource(resource) => self.selected = resource,
+            PerformanceMsg::SelectSection(section) => self.section = section,
+        }
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
@@ -37,13 +42,23 @@ impl Page for Performance {
             metrics: &metrics,
             selected: self.selected,
             charts: &self.charts,
+            section: self.section,
+            select_section: cx.on(PerformanceMsg::SelectSection),
+            read_section: selected_section_index,
             l10n: &l10n,
             palette,
             units: settings.units.bytes,
             cadence_ms: settings.update_interval_ms,
             show_temperature_values: settings.show_temperature_values,
-            select: cx.on(|resource| resource),
+            select: cx.on(PerformanceMsg::SelectResource),
         })
+    }
+}
+
+fn selected_section_index() -> Option<usize> {
+    match crate::window_press::selector_index(PerformanceMark::Selector.name()) {
+        Ok(index) => index,
+        Err(error) => { tracing::warn!(%error, "could not read Performance selector"); None }
     }
 }
 
@@ -113,6 +128,57 @@ mod tests {
             },
             ..Default::default()
         }
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn details_switches_resources_and_clears_unavailable_sensor_values(h: &mut Harness) {
+        crate::test_support::install(h);
+        h.install::<domain::features::metrics::MetricsFeature>(&()).unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
+        h.publish(WindowsReportMessage::Report(Arc::new(report(57.0)))).settle();
+        page.settle();
+        assert!(page.find(PerformanceMark::OverviewBody).is_some());
+        assert!(page.find(PerformanceMark::Selector).is_some());
+        assert!(crate::test_support::has_kind(&page.tree(), "SelectorBar"));
+        page.send(PerformanceMsg::SelectSection(PerformanceSection::Details));
+        page.settle();
+        assert!(page.find(PerformanceMark::OverviewBody).is_none());
+        assert!(page.find(PerformanceMark::DetailBody).is_some());
+        assert!(page.find(PerformanceMark::TemperatureChart).is_some());
+        assert!(!says(&page.tree(), "CPU Core #1"));
+        assert!(says(&page.tree(), "51.5 °C"));
+        assert!(page.find(PerformanceMark::PowerChart).is_some());
+        assert!(!says(&page.tree(), "Vendor"));
+        assert!(says(&page.tree(), "No power readings available"));
+        let mut powered = report(57.0);
+        powered.machine.cpu_package_power_watts = Some(45.5);
+        h.publish(WindowsReportMessage::Report(Arc::new(powered.clone()))).settle();
+        page.settle();
+        assert!(says(&page.tree(), "45.5 W"));
+        assert!(!says(&page.tree(), "No power readings available"));
+        powered.machine.cpu_package_power_watts = Some(0.0);
+        h.publish(WindowsReportMessage::Report(Arc::new(powered))).settle();
+        page.settle();
+        assert!(says(&page.tree(), "0.0 W"));
+        let mut unavailable = report(58.0);
+        unavailable.machine.temperatures.status = TemperatureStatus::Unavailable;
+        h.publish(WindowsReportMessage::Report(Arc::new(unavailable))).settle();
+        page.settle();
+        assert!(!says(&page.tree(), "48.0 °C"));
+        assert!(!says(&page.tree(), "51.5 °C"));
+        assert!(says(&page.tree(), "No temperature readings available"));
+        assert!(says(&page.tree(), "No power readings available"));
+        assert!(!says(&page.tree(), "45.5 W"));
+        page.click(PerformanceMark::MemoryResource).settle();
+        assert!(page.find(PerformanceMark::DetailBody).is_some());
+        assert!(page.find(PerformanceMark::TemperatureChart).is_none());
+        assert!(says(&page.tree(), "In use"));
+        page.send(PerformanceMsg::SelectSection(PerformanceSection::Overview));
+        page.settle();
+        assert!(page.find(PerformanceMark::OverviewBody).is_some());
+        assert!(page.find(PerformanceMark::DetailBody).is_none());
+        assert!(says(&page.tree(), "In use"));
     }
 
     #[guinea::test(iterations = 4)]

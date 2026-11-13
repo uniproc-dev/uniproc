@@ -11,27 +11,7 @@ pub(in crate::pages::performance) fn current_temperature(
     props: &PerformanceProps<'_>,
     resource: Resource,
 ) -> Option<f64> {
-    let sample = props.state.sample.as_ref()?;
-    if sample.temperatures.status != TemperatureStatus::Available {
-        return None;
-    }
-    let category = match resource {
-        Resource::Cpu => TemperatureCategory::Cpu,
-        Resource::Memory => TemperatureCategory::Memory,
-    };
-    sample
-        .temperatures
-        .devices
-        .iter()
-        .filter(|device| {
-            device.category == category && device.status == TemperatureStatus::Available
-        })
-        .flat_map(|device| device.sensors.iter())
-        .filter(|sensor| {
-            resource != Resource::Cpu || matches!(sensor.name.as_ref(), "CPU Package" | "Package")
-        })
-        .filter_map(|sensor| sensor.celsius.filter(|value| value.is_finite()))
-        .max_by(f64::total_cmp)
+    props.state.sample.as_ref()?.temperature(resource)
 }
 
 pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) -> View {

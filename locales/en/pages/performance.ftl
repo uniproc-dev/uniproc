@@ -1,5 +1,9 @@
 performance-title = Performance
 performance-more = More options
+performance-overview = Overview
+performance-details = Details
+performance-temperature-sensors = Temperature sensors
+performance-temperature-history = Temperature
 performance-cpu = CPU
 performance-memory = Memory
 performance-utilization = Utilization
@@ -54,3 +58,6 @@ performance-uptime-value = { $days }:{ $hours }:{ $minutes }:{ $seconds }
 performance-virtualization-enabled = Enabled
 performance-virtualization-disabled = Disabled
 performance-virtualization-unsupported = Not supported
+performance-power = Power
+performance-power-value = { $value } W
+performance-power-unavailable = No power readings available

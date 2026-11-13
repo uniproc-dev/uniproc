@@ -203,6 +203,7 @@ pub struct WindowsCpuInventory {
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct WindowsMachineStats {
+    pub cpu_package_power_watts: Option<f64>,
     pub system_stats: Option<WindowsSystemStats>,
     pub cpu_inventory: Option<Arc<WindowsCpuInventory>>,
     pub cpu_name: Option<Arc<str>>,

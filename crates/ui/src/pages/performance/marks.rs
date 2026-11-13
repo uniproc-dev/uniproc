@@ -4,4 +4,11 @@ pub enum PerformanceMark {
     MemoryResource,
     Details,
     CoreTemperatures,
+    Selector,
+    OverviewTab,
+    DetailsTab,
+    OverviewBody,
+    DetailBody,
+    TemperatureChart,
+    PowerChart,
 }

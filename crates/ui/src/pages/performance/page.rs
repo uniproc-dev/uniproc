@@ -1,22 +1,24 @@
-use app_contracts::features::performance::{PerformanceState, Resource};
 use app_contracts::features::metrics::MetricsState;
+use app_contracts::features::performance::{PerformanceState, Resource};
 use app_contracts::features::settings::{ByteUnits, SidebarChart};
+use guicons::icon;
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
-use guicons::icon;
 use windows_reactor::{
     Border, Button, ButtonStyle, Callback, Color, Grid, GridLength, HorizontalAlignment,
-    ResourceOverrides, ScrollBarVisibility, ScrollViewer, StackPanel, TextTrimming, Thickness,
-    TooltipExt, VerticalAlignment, View,
+    ResourceOverrides, ScrollBarVisibility, ScrollViewer, SelectorBar, SelectorBarItem, StackPanel,
+    TextTrimming, Thickness, TooltipExt, VerticalAlignment, View,
 };
 
 use super::PerformanceMark;
-use super::components::{statistics, temperatures};
+use super::components::{details, statistics, temperatures};
 use crate::format;
 use crate::l10n::L10n;
 use crate::theme::{Palette, radius, size, space};
 use crate::widgets::card::card;
-use crate::widgets::metric_chart::{MetricChart, Scale, cpu_percent_plot, cpu_plot_legend, metric_chart, percent_plot};
+use crate::widgets::metric_chart::{
+    MetricChart, Scale, cpu_percent_plot, cpu_plot_legend, metric_chart, percent_plot,
+};
 use crate::widgets::page::{PageMark, page_title};
 use crate::widgets::text::{body_medium, caption, subtitle};
 
@@ -29,11 +31,37 @@ impl Layout {
     const Chart: f64 = 280.0;
 }
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum PerformanceSection {
+    #[default]
+    Overview,
+    Details,
+}
+
+impl PerformanceSection {
+    pub fn from_index(index: usize) -> Option<Self> {
+        match index {
+            0 => Some(Self::Overview),
+            1 => Some(Self::Details),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+pub enum PerformanceMsg {
+    SelectResource(Resource),
+    SelectSection(PerformanceSection),
+}
+
 pub struct PerformanceProps<'a> {
     pub state: &'a PerformanceState,
     pub metrics: &'a MetricsState,
     pub selected: Resource,
-    pub charts: &'a [Chart; 3],
+    pub charts: &'a [Chart; 5],
+    pub section: PerformanceSection,
+    pub select_section: Callback<PerformanceSection>,
+    pub read_section: fn() -> Option<usize>,
     pub l10n: &'a L10n,
     pub palette: Palette,
     pub units: ByteUnits,
@@ -92,9 +120,22 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
         });
     }
     let plot = if resource == Resource::Cpu {
-        cpu_percent_plot(&props.charts[index], history, &props.metrics.kernel_history, props.cadence_ms, props.palette)
+        cpu_percent_plot(
+            &props.charts[index],
+            history,
+            &props.metrics.kernel_history,
+            props.cadence_ms,
+            props.palette,
+        )
     } else {
-        percent_plot(&props.charts[index], kind, history, props.cadence_ms, props.palette, true)
+        percent_plot(
+            &props.charts[index],
+            kind,
+            history,
+            props.cadence_ms,
+            props.palette,
+            true,
+        )
     };
     Border::new()
         .height(Layout::Chart)
@@ -144,29 +185,7 @@ fn identity(props: &PerformanceProps<'_>) -> String {
     }
 }
 
-pub fn performance_view(props: PerformanceProps<'_>) -> View {
-    let mut resources: Vec<View> = [Resource::Cpu, Resource::Memory]
-        .into_iter()
-        .enumerate()
-        .map(|(index, resource)| resource_card(&props, resource, index))
-        .collect();
-    for heading in [props.l10n.performance_disk(), props.l10n.performance_network()] {
-        resources.push(caption(heading)
-            .foreground(props.palette.secondary_text)
-            .margin(Thickness::new(space::Header, space::Header, space::Header, 0.0))
-            .into());
-    }
-    let title = Grid::new()
-        .columns([GridLength::Auto, GridLength::Star(1.0)])
-        .column_spacing(space::Section)
-        .children((
-            subtitle(label(&props, props.selected)),
-            body_medium(identity(&props))
-                .grid_column(1)
-                .horizontal_alignment(HorizontalAlignment::Right)
-                .vertical_alignment(VerticalAlignment::Center)
-                .text_trimming(TextTrimming::CharacterEllipsis),
-        ));
+fn overview(props: &PerformanceProps<'_>) -> View {
     let chart_title = match props.selected {
         Resource::Cpu => props.l10n.performance_cpu_history(),
         Resource::Memory => props.l10n.performance_memory_history(),
@@ -180,7 +199,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                     .grid_column(1)
                     .foreground(props.palette.secondary_text),
             )),
-        graph(&props, props.selected, 2, false),
+        graph(props, props.selected, 2, false),
         Grid::new()
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .children((
@@ -192,59 +211,106 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             )),
     ));
     let legend: View = if props.selected == Resource::Cpu {
-        cpu_plot_legend(props.l10n.performance_total_cpu(), props.l10n.performance_kernel_time(), props.palette)
+        cpu_plot_legend(
+            props.l10n.performance_total_cpu(),
+            props.l10n.performance_kernel_time(),
+            props.palette,
+        )
     } else {
         Grid::new().into()
     };
     let information: View = if props.selected == Resource::Cpu {
         Border::new()
             .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
-            .content(statistics(&props))
+            .content(statistics(props))
             .into()
     } else {
         StackPanel::new()
             .spacing(space::Section)
-            .children((statistics(&props), temperatures(&props)))
+            .children((statistics(props), temperatures(props)))
             .into()
+    };
+    StackPanel::new()
+        .mark(PerformanceMark::OverviewBody)
+        .spacing(space::Control)
+        .children((
+            chart,
+            legend,
+            ScrollViewer::new()
+                .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                .content(information),
+        ))
+        .into()
+}
+
+pub fn performance_view(props: PerformanceProps<'_>) -> View {
+    let mut resources: Vec<View> = [Resource::Cpu, Resource::Memory]
+        .into_iter()
+        .enumerate()
+        .map(|(index, resource)| resource_card(&props, resource, index))
+        .collect();
+    for heading in [
+        props.l10n.performance_disk(),
+        props.l10n.performance_network(),
+    ] {
+        resources.push(
+            caption(heading)
+                .foreground(props.palette.secondary_text)
+                .margin(Thickness::new(
+                    space::Header,
+                    space::Header,
+                    space::Header,
+                    0.0,
+                ))
+                .into(),
+        );
+    }
+    let title = Grid::new()
+        .columns([GridLength::Auto, GridLength::Star(1.0)])
+        .column_spacing(space::Section)
+        .children((
+            subtitle(label(&props, props.selected)),
+            body_medium(identity(&props))
+                .grid_column(1)
+                .horizontal_alignment(HorizontalAlignment::Right)
+                .vertical_alignment(VerticalAlignment::Center)
+                .text_trimming(TextTrimming::CharacterEllipsis),
+        ));
+    let content = match props.section {
+        PerformanceSection::Overview => overview(&props),
+        PerformanceSection::Details => details(&props),
     };
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
         .margin(Thickness::new(0.0, 0.0, space::Card, 0.0))
         .spacing(space::Control)
-        .children((
-            StackPanel::new()
-                .spacing(space::Compact)
-                .children((title, chart, legend)),
-            ScrollViewer::new()
-                .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
-                .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-                .content(information),
-        ));
-    let body = Grid::new()
-        .columns([GridLength::Pixel(Layout::Resources), GridLength::Star(1.0)])
-        .column_spacing(space::Control)
-        .children((
-            card().padding(Thickness::uniform(space::Control)).content(
-                StackPanel::new()
-                    .spacing(space::Control)
-                    .children(resources),
-            ),
-            card().grid_column(1).content(
-                ScrollViewer::new()
-                    .margin(Thickness::new(
-                        space::Card,
-                        space::Header,
-                        space::Compact,
-                        space::Header,
-                    ))
-                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-                    .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
-                    .content(detail),
-            ),
-        ));
+        .children((title, content));
+    let read_section = props.read_section;
+    let select_section = props.select_section.clone();
+    let selector = SelectorBar::new()
+        .mark(PerformanceMark::Selector)
+        .vertical_alignment(VerticalAlignment::Center)
+        .items((
+            SelectorBarItem::new()
+                .mark(PerformanceMark::OverviewTab)
+                .text(props.l10n.performance_overview())
+                .is_selected(props.section == PerformanceSection::Overview),
+            SelectorBarItem::new()
+                .mark(PerformanceMark::DetailsTab)
+                .text(props.l10n.performance_details())
+                .is_selected(props.section == PerformanceSection::Details),
+        ))
+        .on_selected_text_changed(move |_: Option<std::rc::Rc<str>>| {
+            if let Some(section) = read_section().and_then(PerformanceSection::from_index) {
+                select_section.call(section);
+            }
+        });
     Grid::new()
-        .rows([GridLength::Auto, GridLength::Star(1.0)])
+        .rows([GridLength::Pixel(size::PageHeader), GridLength::Star(1.0)])
+        .columns([GridLength::Pixel(Layout::Resources), GridLength::Star(1.0)])
         .row_spacing(space::Control)
+        .column_spacing(space::Control)
         .margin(Thickness::new(
             0.0,
             space::Control,
@@ -265,11 +331,44 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                                 .grid_column(1)
                                 .style(ButtonStyle::Subtle)
                                 .vertical_alignment(VerticalAlignment::Center)
-                                .content(icon!(more_horizontal).size(size::CommandIcon).build_element())
+                                .content(
+                                    icon!(more_horizontal)
+                                        .size(size::CommandIcon)
+                                        .build_element(),
+                                )
                                 .tooltip(props.l10n.performance_more()),
                         )),
                 ),
-            body.grid_row(1),
+            card()
+                .grid_column(1)
+                .height(size::PageHeader)
+                .padding(Thickness::xy(space::Header, 0.0))
+                .content(selector),
+            card()
+                .grid_row(1)
+                .padding(Thickness::uniform(space::Control))
+                .content(
+                    ScrollViewer::new()
+                        .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                        .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                        .content(
+                            StackPanel::new()
+                                .spacing(space::Control)
+                                .children(resources),
+                        ),
+                ),
+            card().grid_row(1).grid_column(1).content(
+                ScrollViewer::new()
+                    .margin(Thickness::new(
+                        space::Card,
+                        space::Header,
+                        space::Compact,
+                        space::Header,
+                    ))
+                    .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                    .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                    .content(detail),
+            ),
         ))
         .into()
 }

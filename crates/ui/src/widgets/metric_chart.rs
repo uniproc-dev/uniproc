@@ -243,6 +243,17 @@ pub fn cpu_percent_plot(chart: &Chart, total: &Load<History>, kernel: &Load<Hist
     chart.view(|_: Option<HoverInfo>| {})
 }
 
+pub fn scalar_plot(chart: &Chart, history: &Load<History>, cadence_ms: u64, palette: Palette, minimum: f32) -> (View, f32) {
+    let points: Vec<_> = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
+    let latest = points.last().map_or(0, |&(at, _)| at);
+    let peak = points.iter().filter(|&&(at, _)| latest.saturating_sub(at) <= Timeline::Window)
+        .map(|&(_, value)| value).fold(minimum, f32::max);
+    let rounded = (peak / 10.0).ceil() * 10.0;
+    let ceiling = if rounded.is_finite() { rounded } else { peak };
+    publish_chart(chart, SidebarChart::Cpu, points, ceiling, cadence_ms, palette, true, false);
+    (chart.view(|_: Option<HoverInfo>| {}), ceiling)
+}
+
 pub fn cpu_plot_legend(total: String, kernel: String, palette: Palette) -> View {
     StackPanel::new().orientation(Orientation::Horizontal).spacing(space::Header)
         .children([total, kernel].into_iter().enumerate().map(|(index, label)| {

@@ -1293,6 +1293,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "92773504d58c093f6de2459af4af33faa518c13451eb8f2b5698ed3d36e7c813"
 
 [[package]]
+name = "dyn-clone"
+version = "1.0.20"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "d0881ea181b1df73ff77ffaaf9c7544ecc11e82fba9b5f27b262a3c73a332555"
+
+[[package]]
 name = "ecolor"
 version = "0.36.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1462,6 +1468,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ccc5801fd11762e24d1e420d01d2ac518f2a2ca4329d4fbb6639f2412b6204e0"
 dependencies = [
  "enumset_derive",
+ "serde",
 ]
 
 [[package]]
@@ -4045,6 +4052,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "raw-cpuid"
+version = "11.6.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "498cd0dc59d73224351ee52a95fee0f1a617a2eae0e7d9d720cc622c73a54186"
+dependencies = [
+ "bitflags 2.13.2",
+]
+
+[[package]]
 name = "raw-window-handle"
 version = "0.6.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4125,6 +4141,26 @@ checksum = "60dc65c0ff1a7ae1294b0c67b9f14baf70b644404010370171787bfac1038fc0"
 dependencies = [
  "libredox",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "ref-cast"
+version = "1.0.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7e440fb4e4b4147295338efb76001ab9e4efc0e5839df2c47fc5ac2381d365c3"
+dependencies = [
+ "ref-cast-impl",
+]
+
+[[package]]
+name = "ref-cast-impl"
+version = "1.0.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92ecd8964f8453721699a1ed72037b0db49ce2f5a5138486ee89bed6f67cdf3a"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
 ]
 
 [[package]]
@@ -4316,6 +4352,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "schemars"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ab508826f74a77ca9d5aba6ff19b522583ee3eaf28a19384ff3d0e5835fadf6e"
+dependencies = [
+ "dyn-clone",
+ "ref-cast",
+ "schemars_derive",
+ "serde",
+ "serde_json",
+ "smol_str 0.3.6",
+]
+
+[[package]]
+name = "schemars_derive"
+version = "1.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "e1c3a92094fa7d61aa124645844facb6b554dfc797136d0f5fd1f890e2bffc69"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "serde_derive_internals",
+ "syn 3.0.6",
+]
+
+[[package]]
 name = "scoped-tls"
 version = "1.0.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4363,6 +4425,17 @@ name = "serde_derive"
 version = "1.0.229"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e7a5d71263a5a7d47b41f6b3f06ba276f10cc18b0931f1799f710578e2309348"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 3.0.6",
+]
+
+[[package]]
+name = "serde_derive_internals"
+version = "0.30.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f852137cce035d6a4df67ccce505ff6b3e9fd3a10e3e52b24dc71e650bb1a9bd"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5124,8 +5197,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-protocol"
-version = "0.24.0"
-source = "git+https://github.com/uniproc-dev/uniproc-protocol?tag=v0.24.0#a2eeb084f903d22d318c4f7de7fa557ea5427d95"
+version = "0.25.0"
+source = "git+https://github.com/uniproc-dev/uniproc-protocol?tag=v0.25.0#b776b5dad1bc868204d73e53e00f1adae7856346"
 dependencies = [
  "capnp",
  "capnp-rpc",
@@ -5134,8 +5207,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-agent"
-version = "0.29.1"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.29.1#a3d16f59898eb8247d0e79e4a7106d60d147dfe5"
+version = "0.31.0"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.31.0#521a2864ff20dd1eda5639f2c3d33bf4794067f7"
 dependencies = [
  "anyhow",
  "arc-swap",
@@ -5147,6 +5220,9 @@ dependencies = [
  "ntapi",
  "ogurpchik",
  "parking_lot",
+ "schemars",
+ "serde",
+ "serde_json",
  "tracing",
  "uniproc-agent-kit",
  "uniproc-protocol",
@@ -5156,8 +5232,8 @@ dependencies = [
 
 [[package]]
 name = "uniproc-windows-core"
-version = "0.29.1"
-source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.29.1#a3d16f59898eb8247d0e79e4a7106d60d147dfe5"
+version = "0.31.0"
+source = "git+https://github.com/uniproc-dev/uniproc-windows-agent?tag=v0.31.0#521a2864ff20dd1eda5639f2c3d33bf4794067f7"
 dependencies = [
  "amethystate",
  "anyhow",
@@ -5167,8 +5243,10 @@ dependencies = [
  "libloading",
  "ntapi",
  "parking_lot",
+ "raw-cpuid",
  "roxmltree",
  "rustc-hash 2.1.3",
+ "schemars",
  "serde",
  "serde_json",
  "smol_str 0.3.6",

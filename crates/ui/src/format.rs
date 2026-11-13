@@ -69,6 +69,8 @@ pub fn ghz_precise(mhz: u64) -> String {
     format!("{:.2}", mhz as f64 / 1000.0)
 }
 
+pub fn watts(value: f64) -> String { format!("{value:.1}") }
+
 pub fn temperature(celsius: f64) -> String {
     format!("{celsius:.1}")
 }
