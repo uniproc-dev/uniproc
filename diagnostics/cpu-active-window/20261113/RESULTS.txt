@@ -1,0 +1,88 @@
+Uniproc active-window recording, 2026-11-13
+
+Recording
+- target/profiles/guinea-live-20261113-145111
+- guinea-profile record, 100 Hz requested, ordinary tracing mode, no allocation
+  instrumentation. The user exercised the application and closed it normally.
+- PID 35720, main/UI thread 24876, debug build with full dependency symbols.
+- EXE/PDB GUID B5D03DB67D674B3D9A46BF208D59453F, age 1, checked before launch.
+- Application addresses resolved: 7628/7628.
+- Guinea trace: about 102.5 seconds. Merged trace: about 102.8 seconds.
+- Original CPU JSON, ETL and Guinea input are retained unchanged.
+
+Measured before native-symbol recovery
+- 44,892 imported samples for this PID; 10,236 on the main thread.
+- Main-thread leaf module distribution, from raw.pftrace:
+    Microsoft.ui.xaml.dll          5781  56.48%
+    win32u.dll                     1138  11.12%
+    ntdll.dll                      1061  10.37%
+    uniproc-profile-live.exe         757   7.40%
+    Microsoft.UI.Xaml.Controls.dll   481   4.70%
+    ntoskrnl.exe                     340   3.32%
+- These are shares of imported samples, not CPU percentages or CPU milliseconds.
+  Other threads include many wait-function samples. Do not turn all-process
+  sample counts into a CPU-utilization ranking or discard waits without provenance.
+- The nearest Rust ancestor of 8934 main-thread samples is the native application
+  Start/message-loop entry. Native work dispatched by that loop is not attributed
+  to an arbitrary adjacent Guinea action.
+
+Guinea operation evidence
+- Processes page: 191 render events. Render events are instants, so they do not
+  measure the duration of the native layout/rendering they trigger.
+- WindowsReport -> ProcessesActor: 100 handlers, maximum 3.709 ms elapsed.
+- MachineSample -> MetricsActor: maximum 1.538 ms elapsed.
+- ProcessEvents -> ActivityActor: maximum 3.352 ms elapsed.
+- All synchronous actor handlers: 4356 events, maximum 9.48 ms elapsed.
+- Long pull/perform_scan spans include asynchronous waiting. Their multi-second
+  elapsed durations are not evidence of multi-second UI-thread execution.
+
+Final native hotspot (verified through Perfetto MCP)
+- Final processed copy: target/profiles/guinea-live-20261113-145111-native-final.
+- Built-in CLI SQL templates plus the saved queries in this directory reproduce
+  the counts on its raw.pftrace. No synthetic Guinea ancestors are used.
+- UIAutomationCore occurs in 7403/10236 main-thread sample paths (72.32%).
+- RepeaterAutomationPeer::GetChildrenCore occurs in 6487 paths (63.37%).
+- RemoteUiaNodeStub::Incoming_BulkFetch occurs in 5793 paths (56.59%).
+- These inclusive sets overlap; the percentages must not be added.
+- Representative native call chain, incoming request to leaf:
+    RPC/COM dispatch
+    RemoteUiaNodeStub::Incoming_BulkFetch
+    UiaNode::CrossProcess_BulkFetch / BulkFetch::Traverse
+    UiaNodeTraverser::GetNextSibling
+    CUIAWrapper::NavigateImpl
+    DirectUI::AutomationPeer::GetChildrenImpl
+    RepeaterAutomationPeer::GetChildrenCore
+    CachedVisualTreeHelpers::GetParent
+    DirectUI::VisualTreeHelper::GetVisualRelative
+- This identifies accessibility/UI Automation traversal of the repeater as the
+  dominant captured path, rather than demonstrating a slow actor or chart job.
+  The process requesting the incoming traversal is not identified by this trace.
+- The original sampler records 66111250 us threadCPUDelta for the main thread,
+  out of 70150007 us summed across this PID. This is the recorded delta field,
+  not a calculation from nominal sample interval or a validated utilization metric.
+
+Native-symbol recovery
+- Initial official processing timed out on 3362 XAML and 572 Controls addresses.
+- Official Microsoft PDBs were fetched without modifying their content:
+    Microsoft.ui.xaml.pdb 292810752 bytes
+      GUID EC964E872EA18031AAA05EB48CEF2061, DBI age 1, information-stream age 3
+    Microsoft.UI.Xaml.Controls.pdb 326275072 bytes
+      GUID A269F20645397828F442F69C75DC97D3, DBI age 2, information-stream age 4
+- GUID + DBI age match the recorded modules. The different information-stream
+  ages are not an identity mismatch. No PDB identity was edited.
+- Initial reprocessing into a separate -native directory still timed out. The
+  profiler owner fixed a 10-second cap per non-primary module: explicit local
+  PDBs are processed before network-only modules and use the remaining total
+  budget. All eight CLI tests passed, including a real local-PDB regression.
+- Official processing with the corrected CLI completed successfully in the
+  owner's separate directory, then was copied to this project's native-final
+  directory. Final coverage: app 7628/7628, XAML 3362/3362, Controls 572/572.
+  Other system modules can remain partially unresolved; this is not full system
+  symbol coverage. Original PDBs and recorded identifiers were not changed.
+
+Limits
+- Native traversal and the repeater peer are identified. The requesting client,
+  exact repeater instance and the reason for repeated requests remain unknown.
+- This CPU/Guinea recording does not itself count dropped presented frames.
+- Requested Rust allocations were not instrumented in this run.
+- No application source or vendor source was changed for this investigation.
