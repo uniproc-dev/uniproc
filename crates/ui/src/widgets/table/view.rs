@@ -34,6 +34,7 @@ pub struct Table<T, C> {
     selection: Option<(Option<usize>, Callback<Option<usize>>)>,
     spans: Vec<Range<usize>>,
     on_hover: Option<Callback<Option<usize>>>,
+    on_context: Option<Callback<(usize, PointerEventInfo)>>,
     sort_indicator: Option<Rc<dyn Fn(bool) -> Option<View>>>,
     look: Look,
     corner_radius: f64,
@@ -54,6 +55,7 @@ pub fn table<T: 'static, C: Mark + Clone + PartialEq>(
         selection: None,
         spans: Vec::new(),
         on_hover: None,
+        on_context: None,
         sort_indicator: None,
         look: Look::default(),
         corner_radius: 0.0,
@@ -120,6 +122,11 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         self
     }
 
+    pub fn on_context(mut self, on_context: impl IntoPayloadCallback<(usize, PointerEventInfo)>) -> Self {
+        self.on_context = Some(on_context.into_payload_callback());
+        self
+    }
+
     pub fn sort_indicator(mut self, render: impl Fn(bool) -> Option<View> + 'static) -> Self {
         self.sort_indicator = Some(Rc::new(render));
         self
@@ -138,6 +145,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             selection,
             spans,
             on_hover,
+            on_context,
             sort_indicator,
             look,
             corner_radius,
@@ -242,7 +250,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let lines = ItemsRepeater::new()
             .margin(look.rows_margin())
             .horizontal_alignment(HorizontalAlignment::Stretch)
-            .virtual_source(rows_source(rows, columns, laid, selection, spans, look, on_hover));
+            .virtual_source(rows_source(rows, columns, laid, selection, spans, look, on_hover, on_context));
 
         let content: View = match on_deselect {
             Some(on_deselect) => Grid::new()

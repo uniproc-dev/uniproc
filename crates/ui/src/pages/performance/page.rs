@@ -55,6 +55,9 @@ pub enum PerformanceMsg {
     SelectCpuPeriod(Option<app_contracts::features::process_chart::CpuPeriod>),
     FreezeCpuWindow(app_contracts::features::process_chart::CpuPeriod),
     HoverCpuLayer(Option<u64>),
+    OpenCpuMenu { id: u64, x: f64, y: f64 },
+    CpuMenuCommand(crate::widgets::process_menu::MenuCommand),
+    DismissCpuMenu,
 }
 
 pub struct PerformanceProps<'a> {

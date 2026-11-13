@@ -12,7 +12,7 @@ use guinea_widgets::chart::{
 };
 use windows_reactor::{
     Border, Callback, Component, ComponentContext, Grid, GridLength, HorizontalAlignment,
-    TextTrimming, Thickness, TooltipExt, VerticalAlignment, View, ViewContext,
+    PointerEventInfo, TextTrimming, Thickness, TooltipExt, VerticalAlignment, View, ViewContext,
 };
 
 use super::super::PerformanceMark;
@@ -39,6 +39,7 @@ pub struct ProcessChartProps<'a> {
     pub presented: Callback<bool>,
     pub hovered: Option<u64>,
     pub hover: Callback<Option<u64>>,
+    pub context: Callback<(u64, PointerEventInfo)>,
 }
 
 pub struct ProcessChartView {
@@ -381,6 +382,8 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
     )
     .auto();
     let layers: Vec<_> = rows.iter().map(|row| row.layer).collect();
+    let targets: Vec<_> = rows.iter().map(|row| row.id).collect();
+    let context = props.context.clone();
     table(rows, vec![process, cpu, average])
         .look(Look {
             selected: palette.row_hovered,
@@ -389,6 +392,11 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
         .selected_spans(highlighted_rows)
         .on_hover(move |index: Option<usize>| {
             hover.call(index.and_then(|index| layers.get(index).copied()))
+        })
+        .on_context(move |(index, event): (usize, PointerEventInfo)| {
+            if let Some(&id) = targets.get(index).filter(|&&id| id != CPU_UNATTRIBUTED_LAYER) {
+                context.call((id, event));
+            }
         })
         .build()
 }

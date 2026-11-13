@@ -1,5 +1,6 @@
 mod activity;
 mod performance;
+mod performance_menu;
 mod activity_groups;
 mod processes;
 mod processes_feedback;

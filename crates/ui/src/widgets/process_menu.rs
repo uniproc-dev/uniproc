@@ -10,8 +10,8 @@ use app_contracts::features::processes::{
 use guicons::icon;
 use windows_reactor::{Border, Callback};
 
-use super::super::marks::ProcessesMark;
-use super::columns::column_label;
+use crate::pages::processes::ProcessesMark;
+
 use crate::l10n::L10n;
 use crate::theme::{size, Palette};
 use crate::widgets::popup_menu::{popup_menu, MenuLine, PopupMenu, PopupContent};
@@ -28,7 +28,7 @@ pub enum MenuTarget {
 }
 
 impl MenuTarget {
-    pub(crate) fn pin(&self) -> Option<(Arc<str>, PinnedProcess)> {
+    pub fn pin(&self) -> Option<(Arc<str>, PinnedProcess)> {
         match self {
             Self::Process(row) | Self::Group { leader: row } | Self::Absent { image: row } => Some((
                 row.name.clone(),
@@ -42,7 +42,7 @@ impl MenuTarget {
         }
     }
 
-    pub(crate) fn image(&self) -> Option<&ProcessRow> {
+    pub fn image(&self) -> Option<&ProcessRow> {
         match self {
             Self::Absent { image } => Some(image),
             _ => None,
@@ -51,15 +51,15 @@ impl MenuTarget {
 }
 
 #[derive(Clone, PartialEq, Debug)]
-pub(crate) struct OpenMenu {
-    pub(crate) x: f64,
-    pub(crate) y: f64,
-    pub(crate) target: MenuTarget,
-    pub(crate) priority: bool,
+pub struct OpenMenu {
+    pub x: f64,
+    pub y: f64,
+    pub target: MenuTarget,
+    pub priority: bool,
 }
 
 impl OpenMenu {
-    pub(crate) fn at(x: f64, y: f64, target: MenuTarget) -> Self {
+    pub fn at(x: f64, y: f64, target: MenuTarget) -> Self {
         Self {
             x,
             y,
@@ -70,7 +70,7 @@ impl OpenMenu {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum MenuCommand {
+pub enum MenuCommand {
     TogglePin,
     EndTask,
     Group(GroupCommand),
@@ -333,18 +333,18 @@ fn column_lines(columns: &[(ProcessColumn, bool)], l10n: &L10n) -> Vec<Line> {
     lines
 }
 
-pub(crate) struct MenuInputs<'a> {
-    pub(crate) services: &'a ServicesState,
-    pub(crate) l10n: &'a L10n,
-    pub(crate) palette: Palette,
-    pub(crate) pinned: bool,
-    pub(crate) members: &'a [ProcessRow],
-    pub(crate) columns: Vec<(ProcessColumn, bool)>,
-    pub(crate) on_command: Callback<MenuCommand>,
-    pub(crate) on_dismiss: Callback<()>,
+pub struct MenuInputs<'a> {
+    pub services: &'a ServicesState,
+    pub l10n: &'a L10n,
+    pub palette: Palette,
+    pub pinned: bool,
+    pub members: &'a [ProcessRow],
+    pub columns: Vec<(ProcessColumn, bool)>,
+    pub on_command: Callback<MenuCommand>,
+    pub on_dismiss: Callback<()>,
 }
 
-pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
+pub fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
     let MenuInputs {
         services,
         l10n,
@@ -384,4 +384,27 @@ pub(crate) fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupCont
         on_command,
         on_dismiss,
     })
+}
+
+pub(crate) fn column_label(l10n: &L10n, column: ProcessColumn) -> String {
+    match column {
+        ProcessColumn::Name => l10n.processes_col_name(),
+        ProcessColumn::Pid => l10n.processes_col_pid(),
+        ProcessColumn::ProcessName => l10n.processes_col_process_name(),
+        ProcessColumn::Cpu => l10n.processes_col_cpu(),
+        ProcessColumn::Memory => l10n.processes_col_memory(),
+        ProcessColumn::Net => l10n.processes_col_net(),
+        ProcessColumn::Disk => l10n.processes_col_disk(),
+        ProcessColumn::Gpu => l10n.processes_col_gpu(),
+        ProcessColumn::GpuMemory => l10n.processes_col_gpu_memory(),
+        ProcessColumn::Status => l10n.processes_col_status(),
+        ProcessColumn::Publisher => l10n.processes_col_publisher(),
+        ProcessColumn::User => l10n.processes_col_user(),
+        ProcessColumn::CommandLine => l10n.processes_col_command_line(),
+        ProcessColumn::ImagePath => l10n.processes_col_image_path(),
+        ProcessColumn::GpuEngine => l10n.processes_col_gpu_engine(),
+        ProcessColumn::Platform => l10n.processes_col_platform(),
+        ProcessColumn::Elevated => l10n.processes_col_elevated(),
+        ProcessColumn::Isolation => l10n.processes_col_isolation(),
+    }
 }

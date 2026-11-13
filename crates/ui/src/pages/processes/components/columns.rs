@@ -1,3 +1,4 @@
+pub(crate) use crate::widgets::process_menu::column_label;
 use app_contracts::machine::MachineSummary;
 use crate::widgets::selection::selection_indicator_for as selection_bar_for;
 use std::rc::Rc;
@@ -608,29 +609,6 @@ where
     .min_width(min_width)
     .flush()
     .sortable()
-}
-
-pub(crate) fn column_label(l10n: &L10n, column: ProcessColumn) -> String {
-    match column {
-        ProcessColumn::Name => l10n.processes_col_name(),
-        ProcessColumn::Pid => l10n.processes_col_pid(),
-        ProcessColumn::ProcessName => l10n.processes_col_process_name(),
-        ProcessColumn::Cpu => l10n.processes_col_cpu(),
-        ProcessColumn::Memory => l10n.processes_col_memory(),
-        ProcessColumn::Net => l10n.processes_col_net(),
-        ProcessColumn::Disk => l10n.processes_col_disk(),
-        ProcessColumn::Gpu => l10n.processes_col_gpu(),
-        ProcessColumn::GpuMemory => l10n.processes_col_gpu_memory(),
-        ProcessColumn::Status => l10n.processes_col_status(),
-        ProcessColumn::Publisher => l10n.processes_col_publisher(),
-        ProcessColumn::User => l10n.processes_col_user(),
-        ProcessColumn::CommandLine => l10n.processes_col_command_line(),
-        ProcessColumn::ImagePath => l10n.processes_col_image_path(),
-        ProcessColumn::GpuEngine => l10n.processes_col_gpu_engine(),
-        ProcessColumn::Platform => l10n.processes_col_platform(),
-        ProcessColumn::Elevated => l10n.processes_col_elevated(),
-        ProcessColumn::Isolation => l10n.processes_col_isolation(),
-    }
 }
 
 #[derive(Clone, Copy)]

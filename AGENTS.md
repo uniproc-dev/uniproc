@@ -313,6 +313,13 @@ its cumulative upper boundary on the shared reference grid. All points are retai
 tangents, while per-series clipping limits those lines to the selected period.
 The total curve remains unclipped.
 
+CPU participant rows use the same `widgets::process_menu` as Processes. Performance
+installs ProcessesFeature in its own kept scope for current process actions, with
+an empty window enumeration because this menu needs no user-window scan. Main chart
+views read its rows only while a menu is open; action failure feedback is a separate
+mounted part. Executable matching ignores path case and keeps different paths
+separate. Exited executables retain file actions and the shared Processes pins.
+
 X brushing comes from guinea-widgets. Only Ended/Cleared commits the selected range;
 ordinary view updates never echo an old controlled selection into an active drag.
 The displayed range freezes while recording continues; clearing returns to live data.

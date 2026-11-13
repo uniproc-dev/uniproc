@@ -25,7 +25,7 @@ use windows_reactor::{
 use super::components::selection::SelectionSet;
 use super::components::column_layout::ColumnLayout;
 use super::components::columns::{build_columns, ColumnInputs, GroupByType, NameCellActions};
-use super::components::context_menu::{context_menu, MenuCommand, MenuInputs, MenuTarget, OpenMenu};
+use crate::widgets::process_menu::{context_menu, MenuCommand, MenuInputs, MenuTarget, OpenMenu};
 use super::components::grouping::{
     ancestor_pids, environment_key, flatten_for_mode, group_members, group_member_ids, resolve_selections, keep_many_places, highlight, highlight_many, keep_group_place, keep_member_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
     Held, Order, SectionId, SectionOrder, Selection, ViewState, WslRow,

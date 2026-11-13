@@ -16,6 +16,7 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
     spans: Vec<Range<usize>>,
     look: Look,
     on_hover: Option<Callback<Option<usize>>>,
+    on_context: Option<Callback<(usize, PointerEventInfo)>>,
 ) -> VirtualSource {
     let count = rows.len();
     let rows = Rc::new(rows);
@@ -49,16 +50,26 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
                     }
                 });
                 let row = super::row_surface(cells, look, selected, None, on_press);
-                match &on_hover {
-                    Some(on_hover) => {
+                if on_hover.is_some() || on_context.is_some() {
+                    let mut wrapped = Border::new().background(Color::transparent()).content(row);
+                    if let Some(on_hover) = &on_hover {
                         let enter = on_hover.clone();
                         let leave = on_hover.clone();
-                        Border::new().background(Color::transparent())
+                        wrapped = wrapped
                             .on_pointer_entered(move |_: PointerEventInfo| enter.call(Some(index)))
-                            .on_pointer_exited(move |_: PointerEventInfo| leave.call(None))
-                            .content(row).into()
+                            .on_pointer_exited(move |_: PointerEventInfo| leave.call(None));
                     }
-                    None => row,
+                    if let Some(on_context) = &on_context {
+                        let on_context = on_context.clone();
+                        wrapped = wrapped.on_pointer_pressed(move |event: PointerEventInfo| {
+                            if event.is_right_button_pressed {
+                                on_context.call((index, event));
+                            }
+                        });
+                    }
+                    wrapped.into()
+                } else {
+                    row
                 }
             }
             None => Border::new().into(),

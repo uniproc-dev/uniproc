@@ -1,7 +1,8 @@
 use app_contracts::features::performance::Resource;
 use app_contracts::features::settings::SettingsState;
 use guinea::Mark;
-use guinea::winui::{Page, PageCx, UpdateCx, page};
+use guinea::feature::Install;
+use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use guinea_widgets::chart::Chart;
 use ui::pages::performance::{
     PerformanceMark, PerformanceMsg, PerformanceProps, PerformanceSection, performance_view,
@@ -9,25 +10,52 @@ use ui::pages::performance::{
 use ui::theme::{Palette, scheme_context};
 use windows_reactor::View;
 
-#[derive(Default)]
 pub struct Performance {
     selected: Resource,
     charts: [Chart; 5],
     section: PerformanceSection,
     process_chart: ui::pages::performance::ProcessCpuChart,
     cpu_hover: Option<u64>,
+    cpu_menu: Option<super::performance_menu::CpuMenu>,
+    pins: amethystate::ReactiveMap<String, app_contracts::features::processes::PinnedProcess>,
 }
 
-#[page]
-impl Page for Performance {
+#[layout]
+impl Layout for Performance {
     type Message = PerformanceMsg;
+
+    fn install(
+        cx: &Install,
+        store: amethystate::Store,
+        processes: domain::features::processes::ProcessesDeps,
+    ) -> anyhow::Result<Self> {
+        cx.install::<domain::features::processes::ProcessesFeature>(
+            &domain::features::processes::ProcessesDeps {
+                windows: domain::features::processes::windows_scan::AppWindows::default,
+                ..processes
+            },
+        )?;
+        Ok(Self {
+            selected: Resource::default(),
+            charts: Default::default(),
+            section: PerformanceSection::default(),
+            process_chart: Default::default(),
+            cpu_hover: None,
+            cpu_menu: None,
+            pins: super::processes::open_settings(&store)?.pins,
+        })
+    }
 
     fn update(&mut self, message: PerformanceMsg, cx: &mut UpdateCx<'_, Self>) {
         match message {
             PerformanceMsg::SelectResource(resource) => {
                 self.selected = resource;
+                self.cpu_menu = None;
             }
-            PerformanceMsg::SelectSection(section) => self.section = section,
+            PerformanceMsg::SelectSection(section) => {
+                self.section = section;
+                self.cpu_menu = None;
+            }
             PerformanceMsg::SelectCpuPeriod(period) => {
                 let (state, dispatch) =
                     cx.read::<app_contracts::features::process_chart::ProcessChartState>();
@@ -38,6 +66,7 @@ impl Page for Performance {
                     return;
                 }
                 if period.is_none() {
+                    self.cpu_menu = None;
                     self.process_chart.clear();
                     self.cpu_hover = None;
                 }
@@ -53,12 +82,37 @@ impl Page for Performance {
                     ));
             }
             PerformanceMsg::HoverCpuLayer(id) => self.cpu_hover = id,
+            PerformanceMsg::OpenCpuMenu { id, x, y } => {
+                let (state, _) =
+                    cx.read::<app_contracts::features::process_chart::ProcessChartState>();
+                self.cpu_menu = state.composition.rows.iter().find(|row| row.id == id)
+                    .filter(|row| row.id != app_contracts::features::process_chart::CPU_UNATTRIBUTED_LAYER)
+                    .cloned().map(|row| super::performance_menu::CpuMenu {
+                        row, x, y, priority: false,
+                    });
+            }
+            PerformanceMsg::DismissCpuMenu => self.cpu_menu = None,
+            PerformanceMsg::CpuMenuCommand(command) => {
+                let Some(menu) = &mut self.cpu_menu else { return; };
+                if command == ui::widgets::process_menu::MenuCommand::ShowPriority {
+                    menu.priority = true;
+                    return;
+                }
+                let (state, dispatch) = cx.read::<app_contracts::features::processes::ProcessesState>();
+                super::performance_menu::execute(menu, command, &state, &dispatch, &self.pins);
+                self.cpu_menu = None;
+            }
         }
     }
 
-    fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
+    fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let clear = cx.on(|()| PerformanceMsg::SelectCpuPeriod(None));
-        crate::table_events::watch(cx, None, Some(clear));
+        let dismiss = cx.on(|()| PerformanceMsg::DismissCpuMenu);
+        let bus = cx.bus();
+        let close_menu = dismiss.clone();
+        cx.use_effect_guard("uniproc::table_events", (), move || {
+            crate::table_events::subscribe(bus, Some(close_menu), Some(clear))
+        });
         if !cx
             .read::<app_contracts::features::window::WindowPresentationState>()
             .0
@@ -87,6 +141,9 @@ impl Page for Performance {
                     cadence_ms: settings.update_interval_ms,
                     hovered: self.cpu_hover,
                     hover: cx.on(PerformanceMsg::HoverCpuLayer),
+                    context: cx.on(|(id, point): (u64, windows_reactor::PointerEventInfo)| {
+                        PerformanceMsg::OpenCpuMenu { id, x: point.x, y: point.y }
+                    }),
                     presented: windows_reactor::Callback::new(move |visible| {
                         dispatch.emit(app_contracts::features::process_chart::PresentProcessChart(
                             visible,
@@ -97,7 +154,7 @@ impl Page for Performance {
         } else {
             None
         };
-        performance_view(PerformanceProps {
+        let content = performance_view(PerformanceProps {
             state: &metrics.performance,
             metrics: &metrics,
             selected: self.selected,
@@ -112,7 +169,18 @@ impl Page for Performance {
             show_temperature_values: settings.show_temperature_values,
             select: cx.on(PerformanceMsg::SelectResource),
             processes,
-        })
+        });
+        let menu = self.cpu_menu.as_ref().map(|menu| {
+            let (state, _) = cx.read::<app_contracts::features::processes::ProcessesState>();
+            super::performance_menu::view(
+                menu, &state, &self.pins, &l10n, palette,
+                cx.on(PerformanceMsg::CpuMenuCommand), dismiss,
+            )
+        });
+        let feedback: View = cx.mount::<super::performance_menu::CpuFeedback>(&()).into();
+        windows_reactor::Grid::new()
+            .children((content, ui::widgets::popup_menu::popup_layer(menu), feedback))
+            .into()
     }
 }
 
