@@ -36,6 +36,7 @@ pub enum PerformanceSection {
     #[default]
     Overview,
     Details,
+    Processes,
 }
 
 impl PerformanceSection {
@@ -43,15 +44,20 @@ impl PerformanceSection {
         match index {
             0 => Some(Self::Overview),
             1 => Some(Self::Details),
+            2 => Some(Self::Processes),
             _ => None,
         }
     }
 }
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Debug)]
 pub enum PerformanceMsg {
     SelectResource(Resource),
     SelectSection(PerformanceSection),
+    SelectCpuCells(Vec<u64>),
+    SelectCpuPeriod(Option<app_contracts::features::process_chart::CpuPeriod>),
+    SetCpuInterval(u64),
+    ShowCpuConsumers,
 }
 
 pub struct PerformanceProps<'a> {
@@ -68,6 +74,7 @@ pub struct PerformanceProps<'a> {
     pub cadence_ms: u64,
     pub show_temperature_values: bool,
     pub select: Callback<Resource>,
+    pub processes: Option<View>,
 }
 
 fn label(props: &PerformanceProps<'_>, resource: Resource) -> String {
@@ -280,6 +287,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
     let content = match props.section {
         PerformanceSection::Overview => overview(&props),
         PerformanceSection::Details => details(&props),
+        PerformanceSection::Processes => props.processes.clone().unwrap_or_else(|| overview(&props)),
     };
     let detail = StackPanel::new()
         .mark(PerformanceMark::Details)
@@ -288,19 +296,24 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .children((title, content));
     let read_section = props.read_section;
     let select_section = props.select_section.clone();
+    let mut sections = vec![
+        SelectorBarItem::new()
+            .mark(PerformanceMark::OverviewTab)
+            .text(props.l10n.performance_overview())
+            .is_selected(props.section == PerformanceSection::Overview).into(),
+        SelectorBarItem::new()
+            .mark(PerformanceMark::DetailsTab)
+            .text(props.l10n.performance_details())
+            .is_selected(props.section == PerformanceSection::Details).into(),
+    ];
+    if props.selected == Resource::Cpu {
+        sections.push(SelectorBarItem::new().mark(PerformanceMark::ProcessesTab)
+            .text(props.l10n.performance_process_chart()).is_selected(props.section == PerformanceSection::Processes).into());
+    }
     let selector = SelectorBar::new()
         .mark(PerformanceMark::Selector)
         .vertical_alignment(VerticalAlignment::Center)
-        .items((
-            SelectorBarItem::new()
-                .mark(PerformanceMark::OverviewTab)
-                .text(props.l10n.performance_overview())
-                .is_selected(props.section == PerformanceSection::Overview),
-            SelectorBarItem::new()
-                .mark(PerformanceMark::DetailsTab)
-                .text(props.l10n.performance_details())
-                .is_selected(props.section == PerformanceSection::Details),
-        ))
+        .items(sections)
         .on_selected_text_changed(move |_: Option<std::rc::Rc<str>>| {
             if let Some(section) = read_section().and_then(PerformanceSection::from_index) {
                 select_section.call(section);

@@ -219,6 +219,10 @@ impl AgentBackend for WindowsBackend {
 
     fn announce(client: Option<&Self::Client>, cx: &AsyncContext<GenericAgentActor<Self>>) {
         cx.publish(match client {
+            Some(client) => crate::features::agents::cpu::CpuTransport::Connected(client.feed.agent().clone()),
+            None => crate::features::agents::cpu::CpuTransport::Lost,
+        });
+        cx.publish(match client {
             Some(client) => WindowsTransport::Connected(Arc::new(client.clone())),
             None => WindowsTransport::Lost,
         });

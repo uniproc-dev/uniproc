@@ -3,6 +3,7 @@ pub mod agent_link;
 pub mod agents;
 pub mod metrics;
 pub mod performance;
+pub mod process_chart;
 pub mod processes;
 pub mod services;
 pub mod settings;

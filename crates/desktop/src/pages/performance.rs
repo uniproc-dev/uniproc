@@ -12,16 +12,25 @@ pub struct Performance {
     selected: Resource,
     charts: [Chart; 5],
     section: PerformanceSection,
+    process_chart: ui::pages::performance::ProcessCpuChart,
+    show_cpu_consumers: bool,
 }
 
 #[page]
 impl Page for Performance {
     type Message = PerformanceMsg;
 
-    fn update(&mut self, message: PerformanceMsg, _: &mut UpdateCx<'_, Self>) {
+    fn update(&mut self, message: PerformanceMsg, cx: &mut UpdateCx<'_, Self>) {
         match message {
-            PerformanceMsg::SelectResource(resource) => self.selected = resource,
+            PerformanceMsg::SelectResource(resource) => {
+                self.selected = resource;
+                if resource != Resource::Cpu && self.section == PerformanceSection::Processes { self.section = PerformanceSection::Overview; }
+            }
             PerformanceMsg::SelectSection(section) => self.section = section,
+            PerformanceMsg::SelectCpuCells(ids) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::SelectCpuCells(ids)); }
+            PerformanceMsg::SelectCpuPeriod(period) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::SelectCpuPeriod(period)); }
+            PerformanceMsg::SetCpuInterval(ms) => { cx.read::<app_contracts::features::process_chart::ProcessChartState>().1.emit(app_contracts::features::process_chart::SetCpuInterval(ms)); }
+            PerformanceMsg::ShowCpuConsumers => self.show_cpu_consumers = !self.show_cpu_consumers,
         }
     }
 
@@ -37,6 +46,21 @@ impl Page for Performance {
         let (settings, _) = cx.read::<SettingsState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+        let processes = if self.selected == Resource::Cpu && self.section == PerformanceSection::Processes {
+            let (state, dispatch) = cx.read::<app_contracts::features::process_chart::ProcessChartState>();
+            Some(ui::pages::performance::process_chart(ui::pages::performance::ProcessChartProps {
+                state: &state,
+                chart: &self.process_chart,
+                l10n: &l10n,
+                palette,
+                select: cx.on(PerformanceMsg::SelectCpuCells),
+                period: cx.on(PerformanceMsg::SelectCpuPeriod),
+                interval: cx.on(PerformanceMsg::SetCpuInterval),
+                show_all: self.show_cpu_consumers,
+                toggle_all: cx.on(|()| PerformanceMsg::ShowCpuConsumers),
+                presented: windows_reactor::Callback::new(move |visible| dispatch.emit(app_contracts::features::process_chart::PresentProcessChart(visible))),
+            }))
+        } else { None };
         performance_view(PerformanceProps {
             state: &metrics.performance,
             metrics: &metrics,
@@ -51,6 +75,7 @@ impl Page for Performance {
             cadence_ms: settings.update_interval_ms,
             show_temperature_values: settings.show_temperature_values,
             select: cx.on(PerformanceMsg::SelectResource),
+            processes,
         })
     }
 }
@@ -76,6 +101,51 @@ mod tests {
     use ui::pages::performance::PerformanceMark;
 
     use super::*;
+
+    #[guinea::test(iterations = 4)]
+    fn process_chart_has_blank_cells_and_releases_page_demand_on_hide_and_section_change(h: &mut Harness) {
+        use app_contracts::features::agents::WindowsProcessStats;
+        use app_contracts::features::process_chart::ProcessChartState;
+        use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+        crate::test_support::install(h);
+        h.install::<domain::features::metrics::MetricsFeature>(&()).unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
+        let mut sample = report(20.0);
+        sample.processes = (1..=500).map(|pid| WindowsProcessStats {
+            pid, name: format!("fixture-{pid}.exe").into(), image_path: format!("C:\\fixtures\\fixture-{pid}.exe").into(), cpu_percent: 1.0, ..Default::default()
+        }).collect();
+        h.publish(WindowsReportMessage::Report(Arc::new(sample))).settle();
+        page.send(PerformanceMsg::SelectSection(PerformanceSection::Processes));
+        page.settle();
+        assert!(page.find(PerformanceMark::ProcessMap).is_some());
+        assert!(h.state::<ProcessChartState>().active);
+        assert_eq!(h.state::<ProcessChartState>().cells.len(), 500);
+        assert!(!says(&page.tree(), "fixture-1.exe"));
+        page.send(PerformanceMsg::SetCpuInterval(500));
+        page.settle();
+        assert_eq!(h.state::<ProcessChartState>().interval_ms, 500);
+        let id = h.state::<ProcessChartState>().cells[0].as_ref().unwrap().id;
+        page.send(PerformanceMsg::SelectCpuCells(vec![id]));
+        page.settle();
+        assert_eq!(&*h.state::<ProcessChartState>().selected, &[id]);
+        assert!(page.find(PerformanceMark::ProcessInspection).is_some(), "active={}, has label={}, consumers={}", h.state::<ProcessChartState>().active, says(&page.tree(), "1 executables selected"), h.state::<ProcessChartState>().inspection.consumers.len());
+        h.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        page.settle();
+        assert!(!h.state::<ProcessChartState>().active);
+        h.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
+        page.settle();
+        assert!(h.state::<ProcessChartState>().active);
+        page.send(PerformanceMsg::SelectSection(PerformanceSection::Overview));
+        page.settle();
+        assert!(!h.state::<ProcessChartState>().active);
+        page.send(PerformanceMsg::SelectSection(PerformanceSection::Processes));
+        page.settle();
+        assert!(h.state::<ProcessChartState>().active);
+        page.click(PerformanceMark::MemoryResource).settle();
+        assert!(!h.state::<ProcessChartState>().active);
+        assert!(page.find(PerformanceMark::ProcessMap).is_none());
+    }
 
     fn says(node: &guinea::winui::harness::Node, wanted: &str) -> bool {
         node.text

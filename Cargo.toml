@@ -19,28 +19,28 @@ members = [
 palette = { version = "0.7.6", default-features = false, features = ["std"] }
 regex = "1"
 # --- guinea ---
-guinea = "0.35.4"
-guinea-meta-build = "0.35.4"
+guinea = "0.36.0"
+guinea-meta-build = "0.36.0"
 
-guinea-plugin-store = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.36.0" }
-guinea-plugin-l10n = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.36.0" }
-guinea-plugin-devtools = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.36.0" }
-guinea-plugin-single-instance = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.36.0" }
-guinea-widgets = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.36.0" }
-guinea-plugin-l10n-build = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.36.0" }
+guinea-plugin-store = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.1" }
+guinea-plugin-l10n = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.1" }
+guinea-plugin-devtools = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.1" }
+guinea-plugin-single-instance = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.1" }
+guinea-widgets = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.1" }
+guinea-plugin-l10n-build = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.1" }
 
 # --- guicons ---
-guicons = "0.16.0"
-guicons-build = "0.16.0"
+guicons = "0.17.0"
+guicons-build = "0.17.0"
 
 # --- amethystate ---
 amethystate = "0.29.0"
 amethystate-guinea = "0.29.0"
 
 # --- windows-rs ---
-windows-reactor = { package = "windows-reactor-pre", version = "0.107" }
+windows-reactor = { package = "windows-reactor-pre", version = "0.108" }
 windows-reactor-setup = "0.100"
-windows-canvas = { package = "windows-canvas-pre", version = "0.107", features = ["reactor"] }
+windows-canvas = { package = "windows-canvas-pre", version = "0.108", features = ["reactor"] }
 windows-collections = "0.100"
 windows-core = "0.100"
 windows-reference = "0.100"
@@ -78,6 +78,7 @@ tracing-subscriber = { version = "0.3.22", features = ["env-filter"] }
 # --- Utilities ---
 anyhow = "1.0.100"
 hashbrown = "0.17.1"
+imbl = "7.0.2"
 
 [workspace.lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(coverage)'] }

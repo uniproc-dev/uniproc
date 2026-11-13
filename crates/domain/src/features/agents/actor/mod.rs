@@ -3,6 +3,7 @@ mod events;
 mod tasks;
 
 use super::actions::WindowsTransport;
+use super::cpu::CpuTransport;
 use super::backend::{AgentBackend, AgentEvent, InProcessError, Outdated};
 use super::connection::*;
 use amethystate::Field;
@@ -206,6 +207,6 @@ actor! {
             AgentStateRequest,
             RunWindowsAgentInProcess => { send StartConnect }
         }
-        publishes { WindowsAgentRuntimeEvent, WslAgentRuntimeEvent, WindowsReportMessage, RemoteScanResult, WindowsMachineSample, WindowsProcessEvents, WindowsTransport, WindowsAgentInProcess }
+        publishes { WindowsAgentRuntimeEvent, WslAgentRuntimeEvent, WindowsReportMessage, RemoteScanResult, WindowsMachineSample, WindowsProcessEvents, WindowsTransport, WindowsAgentInProcess, CpuTransport }
     }
 }

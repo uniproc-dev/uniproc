@@ -274,6 +274,52 @@ service. Optional groups and individual inventory fields remain unavailable when
 maximum frequency is never substituted for base frequency. A present hypervisor is
 shown as Enabled; otherwise firmware virtualization status is used.
 
+CPU has a third section, Processes chart. `ProcessChartFeature` is application-lived
+and installed before the connections. It groups CPU by case-insensitive executable
+path, falling back to the name when no path is available. Native blank cells keep
+their slots; new executables fill holes. A running executable with zero CPU stays.
+An executable absent for 24 hours releases its slot. Slots and the page's CPU interval
+use the existing settings store; CPU histories and distributions stay in memory.
+No additional database is used. A restart restores positions, never old CPU readings.
+
+The visible CPU chart holds a separate SDK `Agent::watch(MetricSpec)` subscription.
+Its page control changes the interval immediately (100 ms minimum); only user/kernel
+process CPU counters and the machine CPU group are requested. Ordinary report cadence
+and other metric groups stay unchanged. Percentages use counter deltas divided by
+the machine CPU-time delta, matching the existing report normalization; PID and
+sequence identify the baseline. The sample's monotonic clock, rather than requested
+cadence or delivery time, determines measured durations. Initial samples, instance
+changes and counter regressions have no rate. Changing the interval drops the old
+watch and establishes a new baseline. Epochs reject late replies. Requested cadence
+is best effort and SDK backpressure can coalesce samples.
+
+The native chart subtree owns the fast-watch demand: mount requests it, dropping it
+releases it. Keep retains the page fields, not the removed native subtree. Changing
+CPU sections/resources, navigation, minimizing and teardown release demand; returning
+mounts it again. Window presentation also gates the application actor. Away from
+this section the feature records existing ordinary reports. Cell color uses native
+180 ms opacity transitions, without a separate UI polling timer or custom renderer.
+Selection statistics run on the background runtime with one running calculation and
+one latest pending request. An immutable `imbl` history snapshot shares unchanged
+chunks; new samples do not copy the whole history. Selection epochs reject stale
+answers without discarding valid completed work merely because another sample arrived.
+
+Ctrl adds/toggles cells; dragging across slots selects a rectangle. Names and
+statistics appear below the map. The existing guinea-widgets line chart supplies
+native X brushing, without sliders. Only Ended/Cleared commits a period; live updates
+must not echo an old controlled range into an in-progress brush. A chart publication
+is reused until its inspection snapshot or palette changes.
+
+Detailed history keeps original CPU readings, run-length encoded and capped at 4096 changes
+per executable. The displayed available period states what can still be inspected;
+group statistics sum synchronized loads before calculating duration-weighted
+percentiles. Unknown readings and disconnected gaps are not idle samples, and chart
+segments do not connect across them. Separate duration histograms preserve each
+executable's whole-run median/p99 in 0.1% CPU bins and its exact weighted average after detail expires.
+Without a brushed period, executable rows show those lifetime statistics; with a
+period they show that period. Combined group statistics describe the displayed
+available period. History never includes time before an executable was observed.
+
 Product ideas not yet implemented are recorded in `BACKLOG.md`.
 
 ## UI
@@ -382,6 +428,10 @@ migrations or compatibility shims for old local data.
   prints its temperature devices and sensors, validates IDs and finite readings, and
   fails if no actual temperature arrives. Unsupported devices can remain unavailable;
   this probe does not require every machine to expose every sensor category.
+- `cargo test -p domain live_cpu_watch_changes -- --ignored --nocapture` checks the
+  real CPU-only subscription at 100 and 500 ms, prints actual intervals and verifies
+  that its projection does not request memory, GPU or temperatures. It needs the
+  running Windows service; it does not control processes or restart the service.
 - `cargo run -p xtask -- test-service install` creates `Uniproc.UiTest`: a stopped,
   Manual, LocalService fixture with no background work. `test-service remove` removes
   only that fixture after checking its executable. Both require administrator rights.

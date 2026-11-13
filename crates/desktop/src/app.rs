@@ -26,6 +26,7 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
         )?;
     }
 
+    app.install::<domain::features::process_chart::ProcessChartFeature>()?;
     app.install::<AgentsFeature>()?;
     app.install::<ActivityFeature>()?;
     window(&store)
@@ -53,6 +54,7 @@ pub fn with_fakes(app: &mut FeatureBuilder, deps: PlatformDeps) -> anyhow::Resul
     app.plugin::<Platform>(deps)?;
     let StorePlugin(store, _) = install_store(app, StoreConfig::in_memory())?;
     app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;
+    app.install::<domain::features::process_chart::ProcessChartFeature>()?;
     app.install::<crate::test_agent::FakeAgentFeature>()?;
     app.install::<ActivityFeature>()?;
     Ok(store)

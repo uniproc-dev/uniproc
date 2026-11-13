@@ -2,6 +2,7 @@ pub mod actions;
 pub mod actor;
 pub mod backend;
 pub mod connection;
+pub mod cpu;
 pub mod decode;
 pub mod linux_report;
 pub mod process_events;

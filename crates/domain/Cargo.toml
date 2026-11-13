@@ -12,6 +12,7 @@ amethystate-guinea = { workspace = true }
 guinea-plugin-store = { workspace = true }
 anyhow = { workspace = true }
 hashbrown = { workspace = true }
+imbl = { workspace = true }
 serde = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
