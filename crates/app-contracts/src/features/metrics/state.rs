@@ -34,6 +34,7 @@ impl History {
 #[derive(Clone, PartialEq, Debug)]
 pub struct MetricsState {
     pub cpu_history: Load<History>,
+    pub kernel_history: Load<History>,
     pub memory_history: Load<History>,
     pub disk_history: Load<History>,
     pub network_history: Load<History>,
@@ -46,6 +47,7 @@ impl Default for MetricsState {
     fn default() -> Self {
         Self {
             cpu_history: Load::Loading,
+            kernel_history: Load::Loading,
             memory_history: Load::Loading,
             disk_history: Load::Loading,
             network_history: Load::Loading,
@@ -78,11 +80,16 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
             machine,
             performance,
         } => {
+            let kernel = performance.kernel_percent;
             this.performance = PerformanceState {
                 sample: Some(performance),
                 connected: true,
             };
-            for (history, value) in [(&mut this.cpu_history, cpu), (&mut this.gpu_history, gpu)] {
+            for (history, value) in [
+                (&mut this.cpu_history, cpu),
+                (&mut this.kernel_history, kernel),
+                (&mut this.gpu_history, gpu),
+            ] {
                 if value.is_finite() {
                     ready(history).push((at, value.clamp(0.0, 100.0)));
                 }
@@ -187,5 +194,28 @@ mod tests {
         );
         assert_eq!(state.cpu_history.ready().unwrap().last(), Some((3, 14.0)));
         assert_eq!(state.disk_history.ready().unwrap().last(), Some((2, 500.0)));
+    }
+    #[test]
+    fn total_and_kernel_histories_share_timestamps_and_reset_on_disconnect() {
+        let mut state = MetricsState::default();
+        state.reduce(MetricsMsg::Machine {
+            at: 42,
+            cpu: 35.0,
+            memory: 50.0,
+            gpu: 0.0,
+            machine: Default::default(),
+            performance: crate::features::performance::PerformanceSample {
+                kernel_percent: 12.0,
+                ..Default::default()
+            },
+        });
+        assert_eq!(state.cpu_history.ready().unwrap().last(), Some((42, 35.0)));
+        assert_eq!(
+            state.kernel_history.ready().unwrap().last(),
+            Some((42, 12.0))
+        );
+        state.reduce(MetricsMsg::Unavailable);
+        assert!(state.cpu_history.ready().is_none());
+        assert!(state.kernel_history.ready().is_none());
     }
 }

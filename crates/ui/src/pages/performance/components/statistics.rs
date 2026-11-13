@@ -49,7 +49,7 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
     };
     if props.selected == Resource::Cpu {
         let primary = Grid::new()
-            .columns([GridLength::Auto; 2])
+            .columns([GridLength::Auto; 3])
             .column_spacing(space::Header)
             .children((
                 statistic(
@@ -60,6 +60,13 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
                 Border::new().grid_column(1).content(statistic(
                     l10n.performance_speed(),
                     frequency(sample.current_mhz),
+                    props.palette,
+                )),
+                Border::new().grid_column(2).content(statistic(
+                    l10n.performance_temperature(),
+                    super::temperatures::current_temperature(props, Resource::Cpu)
+                        .map(|value| l10n.performance_temperature_value(format::temperature(value)))
+                        .unwrap_or_else(unavailable),
                     props.palette,
                 )),
             ));

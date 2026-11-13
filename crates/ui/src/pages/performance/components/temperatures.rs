@@ -5,7 +5,7 @@ use windows_reactor::{Grid, GridLength, StackPanel, TooltipExt, View};
 use super::super::page::PerformanceProps;
 use crate::format;
 use crate::theme::space;
-use crate::widgets::text::{caption, display, text};
+use crate::widgets::text::{caption, text};
 
 pub(in crate::pages::performance) fn current_temperature(
     props: &PerformanceProps<'_>,
@@ -40,30 +40,6 @@ pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) 
         Resource::Memory => TemperatureCategory::Memory,
     };
     let mut content = Vec::<View>::new();
-    if props.selected == Resource::Cpu {
-        let current = current_temperature(props, Resource::Cpu);
-        let reading = |value: Option<f64>| {
-            value.map_or_else(
-                || props.l10n.performance_unavailable(),
-                |value| {
-                    props
-                        .l10n
-                        .performance_temperature_value(format::temperature(value))
-                },
-            )
-        };
-        content.push(
-            StackPanel::new()
-                .spacing(space::Compact)
-                .children((
-                    caption(props.l10n.performance_temperature())
-                        .foreground(props.palette.secondary_text),
-                    display(reading(current)),
-                ))
-                .into(),
-        );
-    }
-
     if let Some(sample) = props.state.sample.as_ref() {
         if props.selected != Resource::Cpu
             && sample.temperatures.status == TemperatureStatus::Available

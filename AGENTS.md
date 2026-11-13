@@ -247,11 +247,12 @@ the service's temperature sample; unavailable sensors do not become zero reading
 CPU identity comes from `WindowsMachineStats::cpu_name`, independently of temperature
 backend availability. Per-core readings use the service's LHM `CPU Core #N` sensor names,
 not logical processor indices; package and aggregate sensors stay separate. Unknown
-sensor layouts remain ordinary named readings. The CPU temperature section shows a
-large package reading without core-average or maximum summary rows.
-There is no core grid or bottom status bar. CPU statistics and temperatures occupy
-separate unframed sections below the chart. The statistics use independent content-sized columns per row:
-Utilization/Speed, then Processes/Threads/Handles, then an independent Up time block.
+sensor layouts remain ordinary named readings. CPU package temperature appears beside
+Utilization and Speed in the left statistics block, without core-average or maximum
+summary rows. Hardware properties stay on the right. There is no core grid or bottom
+status bar. The statistics use independent content-sized columns per row:
+Utilization/Speed/Temperature, then Processes/Threads/Handles, then an independent Up time block.
+The shared metrics state retains total and kernel CPU histories with the same sample timestamps.
 CPU inventory, system-wide process/thread/handle counts and uptime come from the
 service. Optional groups and individual inventory fields remain unavailable when absent;
 maximum frequency is never substituted for base frequency. A present hypervisor is

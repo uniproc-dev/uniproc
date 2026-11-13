@@ -194,21 +194,9 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             )),
     ));
     let information: View = if props.selected == Resource::Cpu {
-        Grid::new()
-            .columns([
-                GridLength::Star(1.65).min(380.0),
-                GridLength::Star(0.85).min(320.0),
-            ])
-            .column_spacing(space::Card)
-            .children((
-                Border::new()
-                    .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
-                    .content(statistics(&props)),
-                Border::new()
-                    .grid_column(1)
-                    .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
-                    .content(temperatures(&props)),
-            ))
+        Border::new()
+            .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
+            .content(statistics(&props))
             .into()
     } else {
         StackPanel::new()
