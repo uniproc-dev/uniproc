@@ -1,0 +1,49 @@
+Production integration, 2026-11-13
+
+All guinea-plugins git dependencies now use the published v0.36.0 tag, peeled
+commit be34e7dc8956f9c94b3793545756c1b3fde29c95. The remote tag was checked with
+git ls-remote. No local dependency override remains. Guinea stays at 0.35.4,
+Reactor at 0.107.1, Canvas at 0.107.0 and Store at 0.29.0.
+
+Performance and Sidebar line charts opt into smooth live movement at 30 FPS
+and monotone interpolation. This does not increase data collection frequency.
+The CPU Performance plot displays total utilization plus dashed kernel time,
+with a legend. Both histories come from the existing shared MetricsState,
+use the same sample timestamps and reset on service loss. The kernel history
+is bounded by the same History::Points limit as the other histories.
+Native rendering, geometry caching, the frame limiter and unmount cleanup
+remain inside guinea-widgets. No custom chart renderer was introduced here.
+
+The consumer still removes native chart subtrees when its existing window
+presentation guard returns an empty view. Route keep preserves page state and
+chart handles; it is not a claim that native surfaces remain mounted. The
+synthetic native probe verified pause/unmount drawing counts, not every real
+window/route lifecycle event.
+
+Validation:
+- cargo test --workspace -j1: 555 passed, zero failures, five ignored.
+  This ran against the exact remote be34e7d revision before changing the
+  dependency selector to its published tag at that same commit.
+- cargo rustc -p desktop --bin uniproc -j1 -- -o
+  D:/projects/uniproc/target/debug/uniproc-chart-30fps.exe built successfully
+  using the final published tag. The two warnings concern the explicit -o
+  output path, not source errors.
+- The built executable replaced target/debug/uniproc.exe after closing the
+  previous exact-path process. Source/deployed executable SHA256 matched.
+  The new process retained a responding native window and logged both Windows
+  and WSL service connections. No UI input automation was used.
+
+The first restart script compared slash-separated and native paths directly,
+missed the old process and failed to copy the executable. It was corrected to
+compare normalized absolute paths and terminate on errors; the successful
+deployment was verified afterward. No old binary is claimed as the new build.
+
+The 30/60 CPU comparison remains preliminary synthetic-scene evidence, not a
+claim of reduced CPU use versus the old pixel-stepping mode or a full Uniproc
+profile. See 20261113/RESULTS.txt and 20261113-capped/RESULTS.txt for raw results,
+source snapshots and limitations. The side-by-side manual comparison informed
+the user's choice of 30 FPS. consumer-integration.patch is a historical prepared
+patch; its chart changes are now integrated in production source.
+
+The separate raw ComponentTimer harness limitation is still open. Its report
+and proposed unapplied upstream test export live in diagnostics/harness-review.

@@ -16,7 +16,7 @@ use crate::format;
 use crate::l10n::L10n;
 use crate::theme::{Palette, radius, size, space};
 use crate::widgets::card::card;
-use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
+use crate::widgets::metric_chart::{MetricChart, Scale, cpu_percent_plot, cpu_plot_legend, metric_chart, percent_plot};
 use crate::widgets::page::{PageMark, page_title};
 use crate::widgets::text::{body_medium, caption, subtitle};
 
@@ -91,19 +91,17 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
             palette: props.palette,
         });
     }
+    let plot = if resource == Resource::Cpu {
+        cpu_percent_plot(&props.charts[index], history, &props.metrics.kernel_history, props.cadence_ms, props.palette)
+    } else {
+        percent_plot(&props.charts[index], kind, history, props.cadence_ms, props.palette, true)
+    };
     Border::new()
         .height(Layout::Chart)
         .corner_radius(radius::Control)
         .border_brush(props.palette.divider_stroke)
         .border_thickness(Thickness::uniform(space::Hairline))
-        .content(percent_plot(
-            &props.charts[index],
-            kind,
-            history,
-            props.cadence_ms,
-            props.palette,
-            !mini,
-        ))
+        .content(plot)
         .into()
 }
 
@@ -193,6 +191,11 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                     .foreground(props.palette.secondary_text),
             )),
     ));
+    let legend: View = if props.selected == Resource::Cpu {
+        cpu_plot_legend(props.l10n.performance_total_cpu(), props.l10n.performance_kernel_time(), props.palette)
+    } else {
+        Grid::new().into()
+    };
     let information: View = if props.selected == Resource::Cpu {
         Border::new()
             .padding(Thickness::new(0.0, space::Header, 0.0, space::Card))
@@ -211,7 +214,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .children((
             StackPanel::new()
                 .spacing(space::Compact)
-                .children((title, chart)),
+                .children((title, chart, legend)),
             ScrollViewer::new()
                 .horizontal_scroll_bar_visibility(ScrollBarVisibility::Auto)
                 .vertical_scroll_bar_visibility(ScrollBarVisibility::Disabled)

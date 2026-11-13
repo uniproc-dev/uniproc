@@ -242,6 +242,10 @@ without another scan or timer. Performance uses `.keep()` to preserve its select
 resource and chart handles across navigation. Shared collection continues while the
 page sleeps; returning immediately shows the latest sample and existing history.
 Histories reset on service disconnection; charts show the last 60 seconds.
+Line charts use monotone interpolation without overshoot, with smooth live
+movement capped at 30 FPS. CPU Performance overlays total utilization and
+dashed kernel time from the shared metrics histories. Rendering stays in
+guinea-widgets; consumers do not draw their own chart surfaces.
 Physical memory usage and commit are separate measurements. Temperatures come from
 the service's temperature sample; unavailable sensors do not become zero readings.
 CPU identity comes from `WindowsMachineStats::cpu_name`, independently of temperature
