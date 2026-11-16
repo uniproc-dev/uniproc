@@ -1,7 +1,9 @@
 use app_contracts::features::settings::{AppTheme, SettingsState};
 use guinea::feature::Install;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
-use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowConstraints, WindowTheme, WindowVisuals};
+use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals};
+#[cfg(not(feature = "panel-preview"))]
+use windows_reactor::WindowConstraints;
 
 #[derive(Default)]
 pub struct ProcessesPreview {
@@ -104,14 +106,28 @@ impl Layout for ProcessesPreview {
             AppTheme::Light => WindowTheme::Light,
             AppTheme::Dark => WindowTheme::Dark,
         };
-        cx.window_visuals(WindowVisuals::new().client_size(600.0, 400.0)
+        let visuals = WindowVisuals::new().theme(theme);
+        #[cfg(not(feature = "panel-preview"))]
+        let visuals = visuals.client_size(600.0, 400.0)
             .constraints(WindowConstraints {
                 min_width: Some(400.0),
                 min_height: Some(320.0),
                 ..Default::default()
             })
-            .backdrop(WindowBackdrop::Mica).theme(theme));
+            .backdrop(WindowBackdrop::Mica);
+        #[cfg(feature = "panel-preview")]
+        let visuals = visuals.panel_surface(600.0, 400.0)
+            .panel_hotkey(3, 0x50).backdrop(WindowBackdrop::None);
+        cx.window_visuals(visuals);
         let content: View = cx.mount::<crate::layouts::ProcessesArea>(&()).into();
+        #[cfg(feature = "panel-preview")]
+        let content = windows_reactor::Border::new()
+            .width(600.0)
+            .height(400.0)
+            .horizontal_alignment(windows_reactor::HorizontalAlignment::Left)
+            .vertical_alignment(windows_reactor::VerticalAlignment::Top)
+            .background(windows_reactor::ThemeBrush::SolidBackground)
+            .content(content);
         let content = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),
             Some(crate::menu::apply_menu_acrylic as ui::widgets::popup_menu::MenuMaterialBridge),

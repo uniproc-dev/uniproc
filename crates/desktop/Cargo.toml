@@ -33,6 +33,7 @@ windows-reactor = { workspace = true }
 dhat = { version = "0.3", optional = true }
 
 [features]
+panel-preview = []
 dhat-heap = ["dep:dhat"]
 trace-allocations = ["guinea/allocations"]
 
