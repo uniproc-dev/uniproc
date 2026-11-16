@@ -12,97 +12,6 @@ pub struct ProcessesPreview {
     input: crate::window_press::WindowInput,
 }
 
-#[cfg(test)]
-mod tests {
-    use app_contracts::features::processes::ProcessesState;
-    use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
-    use guinea::app::Harness;
-    use guinea::winui::Window;
-    use guinea::winui::harness::Mounted;
-    use ui::widgets::table::TableMark;
-
-    fn fixture(node: &guinea::winui::harness::Node) -> bool {
-        node.text.as_deref() == Some("preview-fixture.exe") || node.children.iter().any(fixture)
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn preview_mounts_live_processes_without_navigation_and_pauses_when_hidden(h: &mut Harness) {
-        crate::test_agent::reset(true);
-        crate::test_agent::serve(app_contracts::features::agents::WindowsReport {
-            processes: vec![app_contracts::features::agents::WindowsProcessStats {
-                pid: 42, name: "preview-fixture.exe".into(), ..Default::default()
-            }],
-            ..Default::default()
-        });
-        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default()))
-            .unwrap();
-        let mut window: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
-            h,
-            Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
-        ).unwrap();
-        h.advance(std::time::Duration::from_secs(1));
-        window.settle();
-        assert!(window.is_mounted::<crate::pages::Processes>());
-        assert!(window.find(TableMark::Scroll).is_some());
-        assert!(window.items().iter().any(fixture));
-        assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
-        assert!(window.find(ui::widgets::page::PageMark::Status).is_none());
-        assert!(window.find(ui::ProcessesPanelMark::Footer).is_some());
-        assert!(window.find(ui::ProcessesPanelMark::OpenMainWindow).is_some());
-        assert!(!window.is_mounted::<crate::pages::Performance>());
-        assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
-        window.item_where(fixture).click_here();
-        window.settle();
-        assert_eq!(window.state::<ProcessesState>().selected, Some(42));
-        window.click(TableMark::EmptyArea).settle();
-        assert_eq!(window.state::<ProcessesState>().selected, None);
-        window.navigate(crate::routes::ProcessesRoute::Settings);
-        window.settle();
-        assert!(window.is_mounted::<crate::pages::ProcessesSettings>());
-        window.navigate(crate::routes::ProcessesRoute::Overview);
-        window.settle();
-        assert!(window.items().iter().any(fixture));
-        assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
-        window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
-        window.settle();
-        assert!(window.find(TableMark::Scroll).is_none());
-        assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
-        window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
-        window.settle();
-        assert!(window.items().iter().any(fixture));
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn a_hidden_panel_does_not_pause_the_main_window_and_closing_the_last_visible_root_does(h: &mut Harness) {
-        use app_contracts::features::window::WindowPresentationChanged;
-        use std::{cell::RefCell, rc::Rc};
-        crate::test_agent::reset(true);
-        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default())).unwrap();
-        let mut panel: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
-            h, Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
-        ).unwrap();
-        let mut main = crate::test_support::mount_application(h, crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)).unwrap();
-        h.settled();
-        let seen = Rc::new(RefCell::new(Vec::new()));
-        let events = seen.clone();
-        let _subscription = h.bus().subscribe_fn(move |WindowPresentationChanged(value)| {
-            events.borrow_mut().push(value);
-        });
-        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
-        panel.settle();
-        assert!(seen.borrow().is_empty());
-        main.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
-        main.settle();
-        assert_eq!(&*seen.borrow(), &[false]);
-        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
-        panel.settle();
-        assert_eq!(&*seen.borrow(), &[false, true]);
-        drop(panel);
-        main.settle();
-        assert_eq!(&*seen.borrow(), &[false, true, false]);
-    }
-}
-
 #[layout]
 impl Layout for ProcessesPreview {
     type Message = ColorScheme;
@@ -191,5 +100,96 @@ impl Layout for ProcessesPreview {
         );
         windows_reactor::provide(ui::pages::processes::content_only_context(), true,
             windows_reactor::provide(ui::theme::scheme_context(), self.scheme, content))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use app_contracts::features::processes::ProcessesState;
+    use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+    use guinea::app::Harness;
+    use guinea::winui::Window;
+    use guinea::winui::harness::Mounted;
+    use ui::widgets::table::TableMark;
+
+    fn fixture(node: &guinea::winui::harness::Node) -> bool {
+        node.text.as_deref() == Some("preview-fixture.exe") || node.children.iter().any(fixture)
+    }
+
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn preview_mounts_live_processes_without_navigation_and_pauses_when_hidden(h: &mut Harness) {
+        crate::test_agent::reset(true);
+        crate::test_agent::serve(app_contracts::features::agents::WindowsReport {
+            processes: vec![app_contracts::features::agents::WindowsProcessStats {
+                pid: 42, name: "preview-fixture.exe".into(), ..Default::default()
+            }],
+            ..Default::default()
+        });
+        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default()))
+            .unwrap();
+        let mut window: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
+            h,
+            Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
+        ).unwrap();
+        h.advance(std::time::Duration::from_secs(1));
+        window.settle();
+        assert!(window.is_mounted::<crate::pages::Processes>());
+        assert!(window.find(TableMark::Scroll).is_some());
+        assert!(window.items().iter().any(fixture));
+        assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
+        assert!(window.find(ui::widgets::page::PageMark::Status).is_none());
+        assert!(window.find(ui::ProcessesPanelMark::Footer).is_some());
+        assert!(window.find(ui::ProcessesPanelMark::OpenMainWindow).is_some());
+        assert!(!window.is_mounted::<crate::pages::Performance>());
+        assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
+        window.item_where(fixture).click_here();
+        window.settle();
+        assert_eq!(window.state::<ProcessesState>().selected, Some(42));
+        window.click(TableMark::EmptyArea).settle();
+        assert_eq!(window.state::<ProcessesState>().selected, None);
+        window.navigate(crate::routes::ProcessesRoute::Settings);
+        window.settle();
+        assert!(window.is_mounted::<crate::pages::ProcessesSettings>());
+        window.navigate(crate::routes::ProcessesRoute::Overview);
+        window.settle();
+        assert!(window.items().iter().any(fixture));
+        assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
+        window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        window.settle();
+        assert!(window.find(TableMark::Scroll).is_none());
+        assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
+        window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
+        window.settle();
+        assert!(window.items().iter().any(fixture));
+    }
+
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn a_hidden_panel_does_not_pause_the_main_window_and_closing_the_last_visible_root_does(h: &mut Harness) {
+        use app_contracts::features::window::WindowPresentationChanged;
+        use std::{cell::RefCell, rc::Rc};
+        crate::test_agent::reset(true);
+        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default())).unwrap();
+        let mut panel: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
+            h, Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
+        ).unwrap();
+        let mut main = crate::test_support::mount_application(h, crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)).unwrap();
+        h.settled();
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let events = seen.clone();
+        let _subscription = h.bus().subscribe_fn(move |WindowPresentationChanged(value)| {
+            events.borrow_mut().push(value);
+        });
+        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        panel.settle();
+        assert!(seen.borrow().is_empty());
+        main.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        main.settle();
+        assert_eq!(&*seen.borrow(), &[false]);
+        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
+        panel.settle();
+        assert_eq!(&*seen.borrow(), &[false, true]);
+        drop(panel);
+        main.settle();
+        assert_eq!(&*seen.borrow(), &[false, true, false]);
     }
 }
