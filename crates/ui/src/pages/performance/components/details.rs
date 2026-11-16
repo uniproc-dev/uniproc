@@ -22,7 +22,7 @@ fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, po
         history,
         props.cadence_ms,
         props.palette,
-        if power { 10.0 } else { 100.0 },
+        if power { 10.0 } else { 130.0 },
     );
     let reading = if power {
         props
