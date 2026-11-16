@@ -27,6 +27,8 @@ pub fn processes_panel(
                 .mark(ProcessesPanelMark::Footer)
                 .grid_row(1)
                 .background(palette.panel_footer_fill)
+                .border_brush(palette.card_stroke)
+                .border_thickness(Thickness::new(0.0, space::Hairline, 0.0, 0.0))
                 .padding(Thickness::xy(space::Card * 2.0, space::Card))
                 .content(
                     Border::new()

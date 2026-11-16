@@ -36,7 +36,19 @@ if ((Get-FileHash -LiteralPath (Join-Path $material 'reactor-material.patch') -A
 }
 & (Join-Path $material 'prepare.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the panel material failed.' }
-$reactor = (Join-Path $GuineaRoot 'target/material-panel-reactor').Replace('\', '/')
+$shadow = Join-Path $GuineaRoot 'scratchpads/panel-shadow'
+if ((Get-FileHash -LiteralPath (Join-Path $shadow 'reactor-shadow.patch') -Algorithm SHA256).Hash -ne '78ACE9C8A320F8F472F48B1A6884AD576B62493550D0D3D90E5D7849A18E4590') {
+    throw 'The panel shadow changed; validate it before updating this preview.'
+}
+& (Join-Path $shadow 'prepare.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the panel shadow failed.' }
+$frame = Join-Path $GuineaRoot 'scratchpads/panel-frame'
+if ((Get-FileHash -LiteralPath (Join-Path $frame 'reactor-frame.patch') -Algorithm SHA256).Hash -ne '9FC591D0242A0199700D1ED8EA0962AB2D9460BC8168277BD09A167E7BCAC43A') {
+    throw 'The panel frame changed; validate it before updating this preview.'
+}
+& (Join-Path $frame 'prepare.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the panel frame failed.' }
+$reactor = (Join-Path $GuineaRoot 'target/framed-panel-reactor').Replace('\', '/')
 $patch = 'patch.crates-io.windows-reactor-pre.path="' + $reactor + '"'
 $adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui').Replace('\', '/')
 $adapterPatch = 'patch.crates-io.guinea-winui.path="' + $adapter + '"'
