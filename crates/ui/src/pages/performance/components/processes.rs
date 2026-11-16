@@ -28,6 +28,7 @@ use app_contracts::features::metrics::MetricsState;
 use app_contracts::features::settings::SidebarChart;
 
 pub struct ProcessChartProps<'a> {
+    pub selectable: bool,
     pub state: &'a ProcessChartState,
     pub chart: &'a ProcessCpuChart,
     pub l10n: &'a L10n,
@@ -95,7 +96,7 @@ impl ProcessCpuChart {
     }
 
     fn prepare(&self, props: &ProcessChartProps<'_>) {
-        self.chart.set_x_selection_gutter(space::SelectionGutter);
+        self.chart.set_x_selection_gutter(if props.selectable { space::SelectionGutter } else { 0.0 });
         let composition = &props.state.composition;
         let palette = props.palette;
         let selected = props.state.selected_period;
@@ -199,6 +200,7 @@ impl ProcessCpuChart {
             *self.published.borrow_mut() = Some((composition.clone(), palette, clip));
         }
         self.sync_selection(selected);
+        self.chart.set_x_selection_enabled(props.selectable);
         self.chart.set_highlighted_band(props.hovered);
     }
 

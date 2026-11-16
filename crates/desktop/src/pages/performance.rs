@@ -150,13 +150,23 @@ impl Layout for Performance {
         let (settings, _) = cx.read::<SettingsState>();
         let l10n = ui::l10n::use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+        let compact = cx.use_context(ui::pages::performance::compact_context());
         let processes = if self.selected == Resource::Cpu
             && self.section == PerformanceSection::Overview
         {
             let (state, dispatch) =
                 cx.read::<app_contracts::features::process_chart::ProcessChartState>();
+            if compact {
+                let dispatch = dispatch.clone();
+                cx.use_effect("cpu-processes-preview", (), move || {
+                    dispatch.emit(app_contracts::features::process_chart::SelectCpuPeriod(None));
+                    dispatch.emit(app_contracts::features::process_chart::SetPersistentCpuComposition(true));
+                    None
+                });
+            }
             Some(ui::pages::performance::process_chart(
                 ui::pages::performance::ProcessChartProps {
+                    selectable: !compact,
                     state: &state,
                     chart: &self.process_chart,
                     l10n: &l10n,
@@ -184,6 +194,7 @@ impl Layout for Performance {
             None
         };
         let content = performance_view(PerformanceProps {
+            compact,
             state: &metrics.performance,
             metrics: &metrics,
             selected: self.selected,
