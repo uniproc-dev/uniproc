@@ -48,7 +48,7 @@ fn window(store: &Store) -> anyhow::Result<Window> {
                 .bottom_centered(12.0)
                 .material(guinea::winui::PanelMaterial::Acrylic)
                 .corner_radius(ui::theme::radius::Overlay)
-                .noise_opacity(0.04),
+                .noise_opacity(0.02),
         );
         return Ok(panel);
     }
