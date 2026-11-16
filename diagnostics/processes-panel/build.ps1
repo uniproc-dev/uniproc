@@ -30,7 +30,13 @@ foreach ($entry in @(@('reactor-early-host.patch','6A396F036E08EA813D49C46D960A3
 }
 & (Join-Path $early 'prepare.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the early panel host failed.' }
-$reactor = (Join-Path $GuineaRoot 'target/early-panel-reactor').Replace('\', '/')
+$material = Join-Path $GuineaRoot 'scratchpads/panel-material'
+if ((Get-FileHash -LiteralPath (Join-Path $material 'reactor-material.patch') -Algorithm SHA256).Hash -ne 'DDE1C40FEAA5C6A07324D0609102D35523966597180AF75628D7AA8E434A3260') {
+    throw 'The panel material changed; validate it before updating this preview.'
+}
+& (Join-Path $material 'prepare.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the panel material failed.' }
+$reactor = (Join-Path $GuineaRoot 'target/material-panel-reactor').Replace('\', '/')
 $patch = 'patch.crates-io.windows-reactor-pre.path="' + $reactor + '"'
 $adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui').Replace('\', '/')
 $adapterPatch = 'patch.crates-io.guinea-winui.path="' + $adapter + '"'

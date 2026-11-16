@@ -46,7 +46,9 @@ fn window(store: &Store) -> anyhow::Result<Window> {
         let panel = panel.named("process-panel").host(
             guinea::winui::PanelHost::new(600.0, 500.0)
                 .bottom_centered(12.0)
-                .material(guinea::winui::PanelMaterial::Acrylic),
+                .material(guinea::winui::PanelMaterial::Acrylic)
+                .corner_radius(ui::theme::radius::Overlay)
+                .noise_opacity(0.04),
         );
         return Ok(panel);
     }
