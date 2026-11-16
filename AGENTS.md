@@ -285,7 +285,7 @@ and whole-row linked highlighting. Average is measured natively from its localiz
 percentage, so CPU time stays beside it without a fixed Average width. The selected period sits beside the graph's history-start
 label. No inspection footer consumes table space; incomplete row metrics carry
 a lower-bound marker. PressedAway
-clears the range and restores general information. The graph and participant table
+clears the range and restores general information unless persistent composition is enabled. The graph and participant table
 are selection keepers. There is no separate Processes section, sampling control,
 selection instruction or Clear button. Charts fill available space with a 320-DIP
 minimum width and 180-DIP minimum height; the right pane has no outer vertical scroller.
@@ -312,6 +312,14 @@ selection hosts. Every layer, including Other and Unattributed, has a curve alon
 its cumulative upper boundary on the shared reference grid. All points are retained for Monotone
 tangents, while per-series clipping limits those lines to the selected period.
 The total curve remains unclipped.
+
+The CPU graph context menu offers Always show processes, persisted in ProcessChartSettings.
+With no explicit brush, this mode composes the live visible 60-second window and keeps
+the participant table visible. A brush freezes inspection as usual; PressedAway removes
+only that brush and resumes live composition. Selected period and effective composition
+period are separate: a live full-window composition must never freeze the chart or
+be echoed into native X selection. Heavy live composition runs only while CPU Overview
+is active and the window is presented.
 
 CPU participant rows use the same `widgets::process_menu` as Processes. Performance
 installs ProcessesFeature in its own kept scope for current process actions, with

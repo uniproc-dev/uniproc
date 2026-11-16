@@ -17,6 +17,7 @@ fn process_chart(
     let book = Book::restore(settings.slots().get(), now_ms());
     let seed = ProcessChartState {
         interval_ms: interval,
+        persistent: settings.persistent().get(),
         ..Default::default()
     };
     let (state, _) = app

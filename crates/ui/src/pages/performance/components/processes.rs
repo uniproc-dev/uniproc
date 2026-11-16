@@ -40,6 +40,7 @@ pub struct ProcessChartProps<'a> {
     pub hovered: Option<u64>,
     pub hover: Callback<Option<u64>>,
     pub context: Callback<(u64, PointerEventInfo)>,
+    pub chart_context: Callback<PointerEventInfo>,
 }
 
 pub struct ProcessChartView {
@@ -97,7 +98,8 @@ impl ProcessCpuChart {
         self.chart.set_x_selection_gutter(space::SelectionGutter);
         let composition = &props.state.composition;
         let palette = props.palette;
-        if composition.period.is_none() {
+        let selected = props.state.selected_period;
+        if selected.is_none() && !self.brushing.get() {
             self.dismissed.set(false);
         }
         let points: Vec<_> = props
@@ -107,7 +109,7 @@ impl ProcessCpuChart {
             .map(|h| h.iter().copied().collect())
             .unwrap_or_default();
         *self.latest.borrow_mut() = points.clone();
-        if composition.period.is_some() && self.frozen.borrow().is_none() && !self.dismissed.get() {
+        if selected.is_some() && self.frozen.borrow().is_none() && !self.dismissed.get() {
             *self.frozen.borrow_mut() = Some(
                 composition
                     .total
@@ -120,7 +122,7 @@ impl ProcessCpuChart {
                     .set_x_range(Some((window.from as f64, window.to as f64)));
             }
         }
-        if composition.period.is_none() && self.applied.get().is_some() && !self.brushing.get() {
+        if selected.is_none() && self.applied.get().is_some() && !self.brushing.get() {
             self.frozen.borrow_mut().take();
             self.chart.set_x_range(None);
         }
@@ -196,7 +198,7 @@ impl ProcessCpuChart {
                 .set_band_interpolation(BandInterpolation::Monotone);
             *self.published.borrow_mut() = Some((composition.clone(), palette));
         }
-        self.sync_selection(composition.period);
+        self.sync_selection(selected);
         self.chart.set_highlighted_band(props.hovered);
     }
 
@@ -411,7 +413,7 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
     let latest = props.chart.latest.clone();
     let frozen = props.chart.frozen.clone();
     let viewport = props.chart.viewport.clone();
-    let previous = composition.period;
+    let previous = props.state.selected_period;
     let hover = props.hover.clone();
     let plot =
         Border::new()
@@ -449,14 +451,14 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
                 },
                 move |id: Option<u64>| hover.call(id),
             ));
-    let period_label = composition.period.map(|period| {
+    let period_label = props.state.selected_period.map(|period| {
         let end = composition.window.map_or(period.to, |w| w.to);
         props.l10n.performance_process_period(
             format!("{:.1}", end.saturating_sub(period.from) as f64 / 1000.0),
             format!("{:.1}", end.saturating_sub(period.to) as f64 / 1000.0),
         )
     });
-    let information = composition.period.map(|_| {
+    let information = (props.state.persistent || composition.period.is_some()).then(|| {
         Border::new()
             .mark(PerformanceMark::ProcessInspection)
             .margin(Thickness::new(0.0, -space::Compact, 0.0, 0.0))
@@ -471,6 +473,9 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
         plot: View::component::<PageLease>(LeaseInput {
             content: Border::new()
                 .mark(PerformanceMark::ProcessHistory)
+                .on_pointer_pressed(move |event: PointerEventInfo| {
+                    if event.is_right_button_pressed { props.chart_context.call(event); }
+                })
                 .content(plot)
                 .into(),
             presented: props.presented,

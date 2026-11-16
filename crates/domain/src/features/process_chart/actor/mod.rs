@@ -40,6 +40,7 @@ pub(super) struct ProcessChartActor {
     presented: bool,
     interval: u64,
     period: Option<CpuPeriod>,
+    persistent: bool,
     frozen: Option<Book>,
     frozen_window: Option<CpuPeriod>,
     report_at: Option<u64>,
@@ -70,6 +71,7 @@ impl ProcessChartActor {
             presented: true,
             interval,
             period: None,
+            persistent: settings.persistent().get(),
             frozen: None,
             frozen_window: None,
             report_at: None,
@@ -115,8 +117,11 @@ impl ProcessChartActor {
         self.wanted = false;
         self.inspecting = true;
         let book = self.frozen.as_ref().unwrap_or(&self.book).clone();
-        let period = self.period;
-        let window = self.frozen_window;
+        let persistent = self.persistent && self.active && self.presented;
+        let window = self.frozen_window.or_else(|| {
+            if persistent { book.inspection_window() } else { None }
+        });
+        let period = self.period.or(window.filter(|_| persistent));
         let epoch = self.inspection_epoch;
         Some(async move {
             let mut composition = book.compose_at(period, window);
@@ -139,6 +144,7 @@ actor! {
             SetCpuInterval => { send Restart }
             PresentProcessChart => { send Restart, task Inspected }
             SelectCpuPeriod => { task Inspected }
+            SetPersistentCpuComposition => { task Inspected }
             FreezeCpuWindow => { task Inspected }
             Streamed => { task Retry, task Inspected }
             Inspected => { task Inspected loop }

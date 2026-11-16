@@ -71,3 +71,4 @@ performance-process-incomplete = Some readings are unavailable. Unattributed inc
 performance-process-chart-average = Average
 performance-process-chart-average-tip = Average CPU utilization while the executable was running in the selected period.
 performance-process-chart-executable = Name
+performance-cpu-persistent-composition = Always show processes

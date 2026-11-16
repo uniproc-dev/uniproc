@@ -13,4 +13,7 @@ pub enum PerformanceMark {
     PowerChart,
     ProcessInspection,
     ProcessHistory,
+    ChartMenu,
+    ChartMenuBackdrop,
+    PersistentComposition,
 }

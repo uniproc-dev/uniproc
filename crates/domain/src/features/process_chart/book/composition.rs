@@ -27,6 +27,12 @@ enum Presence {
 }
 
 impl Book {
+    pub fn inspection_window(&self) -> Option<CpuPeriod> {
+        let to = self.reference.back().map(|sample| sample.at)
+            .or_else(|| self.totals.back().map(|sample| sample.to))?;
+        Some(CpuPeriod { from: to.saturating_sub(60_000), to })
+    }
+
     pub fn clear_reference(&mut self) {
         self.reference.clear();
     }

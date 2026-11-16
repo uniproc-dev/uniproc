@@ -3,12 +3,25 @@ use super::*;
 #[handler]
 fn period(In(this, SelectCpuPeriod(period), cx): In<ProcessChartActor, SelectCpuPeriod>) {
     this.period = period.filter(|p| p.from < p.to);
+    this.push.send(ProcessChartMsg::Selected(this.period));
     if this.period.is_none() {
         this.frozen = None;
         this.frozen_window = None;
     } else if this.frozen.is_none() {
         this.frozen = Some(this.book.clone());
     }
+    this.inspection_epoch += 1;
+    this.inspect();
+    if let Some(work) = this.work() {
+        cx.task().spawn(work);
+    }
+}
+
+#[handler]
+fn persistent(In(this, SetPersistentCpuComposition(value), cx): In<ProcessChartActor, SetPersistentCpuComposition>) {
+    this.persistent = value;
+    this.settings.persistent().set(value);
+    this.push.send(ProcessChartMsg::Persistent(value));
     this.inspection_epoch += 1;
     this.inspect();
     if let Some(work) = this.work() {

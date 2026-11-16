@@ -11,6 +11,8 @@ pub struct SavedSlot {
 
 #[amethystate(prefix = "process-chart")]
 pub struct ProcessChartSettings {
+    #[amestate(default = false)]
+    pub persistent: bool,
     #[amestate(default = 100u64)]
     pub interval_ms: u64,
     #[amestate(default = Vec::new())]

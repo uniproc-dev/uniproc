@@ -17,6 +17,7 @@ pub struct Performance {
     process_chart: ui::pages::performance::ProcessCpuChart,
     cpu_hover: Option<u64>,
     cpu_menu: Option<super::performance_menu::CpuMenu>,
+    cpu_chart_menu: Option<(f64, f64)>,
     pins: amethystate::ReactiveMap<String, app_contracts::features::processes::PinnedProcess>,
 }
 
@@ -42,6 +43,7 @@ impl Layout for Performance {
             process_chart: Default::default(),
             cpu_hover: None,
             cpu_menu: None,
+            cpu_chart_menu: None,
             pins: super::processes::open_settings(&store)?.pins,
         })
     }
@@ -51,16 +53,18 @@ impl Layout for Performance {
             PerformanceMsg::SelectResource(resource) => {
                 self.selected = resource;
                 self.cpu_menu = None;
+                self.cpu_chart_menu = None;
             }
             PerformanceMsg::SelectSection(section) => {
                 self.section = section;
                 self.cpu_menu = None;
+                self.cpu_chart_menu = None;
             }
             PerformanceMsg::SelectCpuPeriod(period) => {
                 let (state, dispatch) =
                     cx.read::<app_contracts::features::process_chart::ProcessChartState>();
                 if period.is_none()
-                    && state.composition.period.is_none()
+                    && state.selected_period.is_none()
                     && !self.process_chart.is_frozen()
                 {
                     return;
@@ -83,6 +87,7 @@ impl Layout for Performance {
             }
             PerformanceMsg::HoverCpuLayer(id) => self.cpu_hover = id,
             PerformanceMsg::OpenCpuMenu { id, x, y } => {
+                self.cpu_chart_menu = None;
                 let (state, _) =
                     cx.read::<app_contracts::features::process_chart::ProcessChartState>();
                 self.cpu_menu = state.composition.rows.iter().find(|row| row.id == id)
@@ -91,7 +96,19 @@ impl Layout for Performance {
                         row, x, y, priority: false,
                     });
             }
-            PerformanceMsg::DismissCpuMenu => self.cpu_menu = None,
+            PerformanceMsg::DismissCpuMenu => {
+                self.cpu_menu = None;
+                self.cpu_chart_menu = None;
+            }
+            PerformanceMsg::OpenCpuChartMenu { x, y } => {
+                self.cpu_menu = None;
+                self.cpu_chart_menu = Some((x, y));
+            }
+            PerformanceMsg::TogglePersistentCpuComposition => {
+                let (state, dispatch) = cx.read::<app_contracts::features::process_chart::ProcessChartState>();
+                dispatch.emit(app_contracts::features::process_chart::SetPersistentCpuComposition(!state.persistent));
+                self.cpu_chart_menu = None;
+            }
             PerformanceMsg::CpuMenuCommand(command) => {
                 let Some(menu) = &mut self.cpu_menu else { return; };
                 if command == ui::widgets::process_menu::MenuCommand::ShowPriority {
@@ -144,6 +161,9 @@ impl Layout for Performance {
                     context: cx.on(|(id, point): (u64, windows_reactor::PointerEventInfo)| {
                         PerformanceMsg::OpenCpuMenu { id, x: point.x, y: point.y }
                     }),
+                    chart_context: cx.on(|point: windows_reactor::PointerEventInfo| {
+                        PerformanceMsg::OpenCpuChartMenu { x: point.x, y: point.y }
+                    }),
                     presented: windows_reactor::Callback::new(move |visible| {
                         dispatch.emit(app_contracts::features::process_chart::PresentProcessChart(
                             visible,
@@ -174,9 +194,14 @@ impl Layout for Performance {
             let (state, _) = cx.read::<app_contracts::features::processes::ProcessesState>();
             super::performance_menu::view(
                 menu, &state, &self.pins, &l10n, palette,
-                cx.on(PerformanceMsg::CpuMenuCommand), dismiss,
+                cx.on(PerformanceMsg::CpuMenuCommand), dismiss.clone(),
             )
         });
+        let menu = menu.or_else(|| self.cpu_chart_menu.map(|anchor| {
+            let (state, _) = cx.read::<app_contracts::features::process_chart::ProcessChartState>();
+            ui::pages::performance::cpu_chart_menu(anchor, state.persistent, &l10n, palette,
+                cx.on(|()| PerformanceMsg::TogglePersistentCpuComposition), dismiss)
+        }));
         let feedback: View = cx.mount::<super::performance_menu::CpuFeedback>(&()).into();
         windows_reactor::Grid::new()
             .children((content, ui::widgets::popup_menu::popup_layer(menu), feedback))
@@ -320,6 +345,43 @@ mod tests {
             .as_deref()
             .is_some_and(|text| text.replace(['\u{2068}', '\u{2069}'], "") == wanted)
             || node.children.iter().any(|child| says(child, wanted))
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn chart_menu_persists_live_composition_and_pressed_away_only_clears_the_brush(h: &mut Harness) {
+        use app_contracts::features::process_chart::{CpuPeriod, ProcessChartState};
+        crate::test_support::install(h);
+        h.install::<domain::features::metrics::MetricsFeature>(&()).unwrap();
+        h.install::<domain::features::settings::SettingsFeature>(&()).unwrap();
+        let mut page: Mounted<'_, Performance> = Mounted::mount(h.child(), ()).unwrap();
+        page.settle();
+        h.settled();
+        h.publish(WindowsReportMessage::Report(Arc::new(report(20.0)))).settle();
+        h.settled();
+        h.advance(std::time::Duration::from_secs(1));
+        h.publish(WindowsReportMessage::Report(Arc::new(report(40.0)))).settle();
+        h.settled();
+        page.send(PerformanceMsg::OpenCpuChartMenu { x: 40.0, y: 60.0 });
+        page.settle();
+        page.click(PerformanceMark::PersistentComposition).settle();
+        h.settled();
+        page.settle();
+        assert!(h.state::<ProcessChartState>().persistent);
+        assert!(page.find(PerformanceMark::ProcessInspection).is_some());
+        let end = h.state::<ProcessChartState>().composition.window.unwrap().to;
+        page.send(PerformanceMsg::SelectCpuPeriod(Some(CpuPeriod { from: end - 500, to: end })));
+        page.settle();
+        h.publish(app_contracts::features::window::PressedAway).settle();
+        h.settled();
+        page.settle();
+        assert!(h.state::<ProcessChartState>().selected_period.is_none());
+        assert!(page.find(PerformanceMark::ProcessInspection).is_some());
+        page.send(PerformanceMsg::TogglePersistentCpuComposition);
+        page.settle();
+        h.settled();
+        page.settle();
+        assert!(page.find(PerformanceMark::ProcessInspection).is_none());
+        assert!(says(&page.tree(), "Utilization"));
     }
 
     fn report(cpu_percent: f32) -> WindowsReport {

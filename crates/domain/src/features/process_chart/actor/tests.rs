@@ -31,6 +31,56 @@ fn sample(epoch: u64, from: u64, to: u64, percent: f32) -> Streamed {
 }
 
 #[guinea::test(iterations = 4)]
+fn persistent_composition_tracks_live_history_and_resumes_after_a_brush(h: &mut Harness) {
+    install(h);
+    let dispatch = h.dispatch::<ProcessChartState>();
+    dispatch.emit(PresentProcessChart(true));
+    h.settled();
+    dispatch.emit(SetPersistentCpuComposition(true));
+    dispatch.emit(sample(1, 0, 1000, 20.0));
+    h.settled();
+    assert!(h.state::<ProcessChartState>().persistent);
+    assert_eq!(h.state::<ProcessChartState>().selected_period, None);
+    assert_eq!(h.state::<ProcessChartState>().composition.rows[0].average, Some(20.0));
+    dispatch.emit(sample(1, 1000, 2000, 80.0));
+    h.settled();
+    assert_eq!(h.state::<ProcessChartState>().composition.window.unwrap().to, 2000);
+    assert_eq!(h.state::<ProcessChartState>().composition.rows[0].average, Some(50.0));
+    let selected = CpuPeriod { from: 200, to: 800 };
+    dispatch.emit(SelectCpuPeriod(Some(selected)));
+    h.settled();
+    let frozen = h.state::<ProcessChartState>().composition.clone();
+    dispatch.emit(sample(1, 2000, 3000, 50.0));
+    h.settled();
+    assert!(Arc::ptr_eq(&frozen, &h.state::<ProcessChartState>().composition));
+    dispatch.emit(SelectCpuPeriod(None));
+    h.settled();
+    assert_eq!(h.state::<ProcessChartState>().selected_period, None);
+    assert_eq!(h.state::<ProcessChartState>().composition.window.unwrap().to, 3000);
+    assert!(!h.state::<ProcessChartState>().composition.rows.is_empty());
+    dispatch.emit(SetPersistentCpuComposition(false));
+    h.settled();
+    assert!(h.state::<ProcessChartState>().composition.rows.is_empty());
+}
+
+#[guinea::test(iterations = 4)]
+fn persistent_composition_is_restored_from_settings(h: &mut Harness) {
+    use guinea_plugin_store::StoreAccess;
+    let store = h.app(|app| {
+        let guinea_plugin_store::StorePlugin(store, _) = app.plugin::<guinea_plugin_store::StorePlugin>(
+            guinea_plugin_store::StoreConfig::in_memory(),
+        )?;
+        store.try_settings::<ProcessChartSettings>()?.persistent().set(true);
+        app.install::<super::super::ProcessChartFeature>()?;
+        Ok(store)
+    }).unwrap();
+    assert!(h.state::<ProcessChartState>().persistent);
+    h.dispatch::<ProcessChartState>().emit(SetPersistentCpuComposition(false));
+    h.settled();
+    assert!(!store.try_settings::<ProcessChartSettings>().unwrap().persistent().get());
+}
+
+#[guinea::test(iterations = 4)]
 fn range_selection_freezes_the_display_but_recording_continues_until_cleared(h: &mut Harness) {
     install(h);
     let dispatch = h.dispatch::<ProcessChartState>();
