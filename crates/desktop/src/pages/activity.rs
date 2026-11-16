@@ -871,8 +871,8 @@ mod tests {
         assert!(!menu_open(&page), "a command closes the menu");
 
         right_click(&mut page);
-        assert!(has(&mut page, ActivityMark::PutIn), "{:#?}", tree_with_items(&mut page));
-        page.click(ActivityMark::PutIn).settle();
+        assert!(marked(&tree_with_items(&mut page), "PutIn") > 0);
+        page.within(ActivityMark::RowMenu).click_text(&ui::l10n::L10n::default().activity_group_windows_background()).settle();
         page.settle();
         let groups = h.state::<ActivityState>().groups.clone();
         assert_eq!(groups[0].rules, std::slice::from_ref(&taskhost), "{groups:#?}");

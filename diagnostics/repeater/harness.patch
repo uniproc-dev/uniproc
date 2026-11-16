@@ -1,0 +1,139 @@
+diff --git a/src/harness.rs b/src/harness.rs
+index 3e6ade6..ce89952 100644
+--- a/src/harness.rs
++++ b/src/harness.rs
+@@ -331,7 +331,7 @@ pub struct Mounted<'h, S> {
+     /// How many of the batches the adapter recorded have been read.
+     read: usize,
+     /// The items brought into view so far, by list and index.
+-    realized: HashMap<(NodeId, usize), NodeId>,
++    realized: HashMap<(NodeId, u64), NodeId>,
+     /// How many items each list holds, as it last said.
+     counts: HashMap<NodeId, usize>,
+     /// The window's scope, when a whole window is [mounted](Self::routed).
+@@ -672,18 +672,22 @@ impl<'h, S: 'static> Mounted<'h, S> {
+     /// Reads what the lists said of their length since the last look.
+     fn note_counts(&mut self) {
+         let batches = self.host.adapter().batches();
+-        let said: Vec<(NodeId, usize)> = batches[self.read..]
++        let said: Vec<_> = batches[self.read..]
+             .iter()
+             .flatten()
+             .filter_map(|mutation| match mutation {
+                 Mutation::SetVirtualSource {
+                     object, keys, ..
+-                } => Some((*object, keys.len())),
++                } => Some((*object, keys.clone())),
+                 _ => None,
+             })
+             .collect();
+         self.read = batches.len();
+-        self.counts.extend(said);
++        for (object, keys) in said {
++            self.counts.insert(object, keys.len());
++            let current: std::collections::HashSet<_> = keys.iter().copied().collect();
++            self.realized.retain(|(list, token), _| *list != object || current.contains(token));
++        }
+     }
+ 
+     fn first_item(&mut self, under: NodeId, test: impl Fn(&Node) -> bool) -> NodeId {
+@@ -724,19 +728,24 @@ impl<'h, S: 'static> Mounted<'h, S> {
+     /// The list at or under `under`, with item `index` realized in it.
+     fn realize(&mut self, under: NodeId, index: usize) -> NodeId {
+         let list = self.list_of(under);
+-        if let Some(item) = self.realized.get(&(list, index))
++        let (source_revision, token) = self.host.adapter().batches().iter().rev()
++            .flat_map(|batch| batch.iter().rev())
++            .find_map(|mutation| match mutation {
++                Mutation::SetVirtualSource { object, source_revision, keys } if *object == list => {
++                    keys.get(index).map(|token| (*source_revision, *token))
++                }
++                _ => None,
++            }).expect("a list has an item token");
++        if let Some(item) = self.realized.get(&(list, token))
+             && self.graph().kind(*item).is_some()
+         {
+             return *item;
+         }
+ 
+-        let source_revision = self
+-            .source_revision(list)
+-            .expect("a list has a source");
+         let from = self.host.adapter().batches().len();
+         self.host.queue_realization(RealizationRequest::Realize {
+             collection: list,
+-            container: RealizedContainer(index as u64 + 1),
++            container: RealizedContainer(token.checked_add(1).unwrap()),
+             index,
+             source_revision,
+         });
+@@ -755,7 +764,7 @@ impl<'h, S: 'static> Mounted<'h, S> {
+                 _ => None,
+             })
+             .unwrap_or_else(|| panic!("the list has no item {index}"));
+-        self.realized.insert((list, index), item);
++        self.realized.insert((list, token), item);
+ 
+         item
+     }
+diff --git a/src/harness/tests.rs b/src/harness/tests.rs
+index dbf83e7..1ac8e7f 100644
+--- a/src/harness/tests.rs
++++ b/src/harness/tests.rs
+@@ -2,6 +2,56 @@ use super::*;
+ use crate::{Layout, LayoutCx, Page, PageCx, Routable, layout, page};
+ use windows_reactor::{EncodedImage, Image, StackPanel};
+ 
++#[derive(Default)]
++struct KeyedList {
++    rows: Vec<u32>,
++    revision: u64,
++}
++
++#[page]
++impl Page for KeyedList {
++    type Message = Vec<u32>;
++
++    fn update(&mut self, rows: Vec<u32>, _: &mut crate::UpdateCx<'_, Self>) {
++        self.rows = rows;
++        self.revision += 1;
++    }
++
++    fn view(&self, _: &mut PageCx<'_, '_, Self>) -> View {
++        let keys = self.rows.clone();
++        let rows = self.rows.clone();
++        windows_reactor::ItemsRepeater::new().virtual_source(windows_reactor::VirtualSource::new(
++            self.revision,
++            rows.len(),
++            move |index| keys[index],
++            move |index| windows_reactor::TextBlock::new().text(rows[index].to_string()),
++        )).into()
++    }
++}
++
++#[test]
++fn realized_items_follow_keys_through_reorder_removal_and_same_length_replacement() {
++    guinea_app::app::check(4, |h| {
++        let mut page = Mounted::<KeyedList>::mount(h.segment(), ()).unwrap();
++        let mut original = HashMap::new();
++        for rows in [vec![10,20,30], vec![30,10,20], vec![30,20], vec![40,20], vec![], vec![20]] {
++            page.send(rows.clone());
++            page.settle();
++            let items = page.items();
++            let actual: Vec<_> = items.iter().map(|item| item.text.clone().unwrap()).collect();
++            assert_eq!(actual, rows.iter().map(u32::to_string).collect::<Vec<_>>());
++            for (key, item) in rows.iter().zip(items.iter()) {
++                if let Some(previous) = original.get(key) {
++                    assert_eq!(item.at, *previous);
++                }
++                original.insert(*key, item.at);
++            }
++            original.retain(|key, _| rows.contains(key));
++            assert_eq!(page.realized.len(), rows.len());
++        }
++    });
++}
++
+ thread_local! {
+     static OWNED_INSTALLS: RefCell<Vec<String>> = RefCell::default();
+ }

@@ -209,10 +209,18 @@ mod tests {
         click(&mut page, ActivityGroupsMark::Up);
         assert_eq!(groups(h)[0].id, id);
 
-        click(&mut page, ActivityGroupsMark::Colour);
+        fn first_control(node: &guinea::winui::harness::Node, mark: &str) -> Option<guinea::winui::harness::NodeId> {
+            if node.id.as_deref() == Some(mark) { Some(node.at) }
+            else { node.children.iter().find_map(|child| first_control(child, mark)) }
+        }
+        let colour = first_control(&page.tree(), "Colour").expect("the first group has colour choices");
+        page.at(colour).click_here().settle();
+        page.settle();
         assert_eq!(groups(h)[0].hue, Hue::Teal);
 
-        click(&mut page, ActivityGroupsMark::Rule);
+        let rule = first_control(&page.tree(), "Rule").expect("the first group has a rule");
+        page.at(rule).click_here().settle();
+        page.settle();
         assert!(groups(h)[0].rules.is_empty(), "{:#?}", groups(h));
         assert_eq!(groups(h)[1], Group::windows_background());
 

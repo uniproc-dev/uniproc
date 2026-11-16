@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::cell::RefCell;
 use std::rc::Rc;
 
 use guinea::Mark;
@@ -15,10 +16,13 @@ use super::columns::{
 };
 use super::header::{HeaderCell, Moving, handle, header_cell};
 use super::rows::rows_source;
+use super::memo::{RowCache, RowViews};
+use super::columns::CellFn;
 use super::sort::SortState;
 
 #[derive(guinea::Mark, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TableMark {
+    ColumnsHeader,
     EmptyArea,
     Scroll,
 }
@@ -38,6 +42,7 @@ pub struct Table<T, C> {
     sort_indicator: Option<Rc<dyn Fn(bool) -> Option<View>>>,
     look: Look,
     corner_radius: f64,
+    memoized: Option<RowViews>,
 }
 
 pub fn table<T: 'static, C: Mark + Clone + PartialEq>(
@@ -59,10 +64,22 @@ pub fn table<T: 'static, C: Mark + Clone + PartialEq>(
         sort_indicator: None,
         look: Look::default(),
         corner_radius: 0.0,
+        memoized: None,
     }
 }
 
 impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
+    pub fn memoized(
+        mut self,
+        cache: &RefCell<RowCache<T>>,
+        key: impl Fn(&T) -> windows_reactor::Key,
+        cells: Rc<[CellFn<T>]>,
+    ) -> Self where T: PartialEq {
+        assert_eq!(cells.len(), self.columns.len());
+        self.memoized = Some(cache.borrow_mut().update(std::mem::take(&mut self.rows), key, cells));
+        self
+    }
+
     pub fn widths(mut self, widths: &ColumnWidths) -> Self {
         self.widths = widths.clone();
         self
@@ -149,6 +166,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             sort_indicator,
             look,
             corner_radius,
+            memoized,
         } = self;
 
         let (sort_state, on_sort) = match sort {
@@ -238,6 +256,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         header_cells.extend(handles);
 
         let header = Grid::new()
+            .mark(TableMark::ColumnsHeader)
             .background(look.header_fill)
             .columns(laid.lengths.clone())
             .min_width(laid.least)
@@ -259,7 +278,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let lines = ItemsRepeater::new()
             .margin(look.rows_margin())
             .horizontal_alignment(HorizontalAlignment::Stretch)
-            .virtual_source(rows_source(rows, columns, laid, selection, spans, look, on_hover, on_context));
+            .virtual_source(rows_source(rows, columns, laid, selection, spans, look, on_hover, on_context, memoized));
 
         let content: View = match on_deselect {
             Some(on_deselect) => Grid::new()

@@ -1,0 +1,56 @@
+Process table reuse, 2026-11-16
+
+Scope
+ProcessesPage uses the same opt-in keyed table path in the main window and the
+process panel. Stable keys distinguish sections, groups, process incarnations,
+window/service/console children, absent pins and WSL rows. The row-key revision
+changes only when the ordered keys change. Equal DisplayRows retain their Rc.
+
+Typed Reactor cell components compare row data, the native column layout and
+shared cell renderers before constructing cells. Header totals and current
+index-based pointer/selection callbacks remain separate. Palette, accent,
+language, units, visible columns, heat scales, callback target and completed
+asynchronous icon extraction invalidate the appropriate shared cell context.
+The cache retains only the current rows; it is local to each ProcessesPage.
+
+Validation
+Workspace with the test adapter override: 595 passed, 0 failed, 7 ignored.
+Includes 228 desktop, 207 domain, 137 UI, 13 contracts, 6 context and 4 xtask tests.
+Raw log: target/repeater-workspace-tests-final.log.
+
+Isolated construction diagnostic: 1 passed.
+Initial: 9 cell-grid constructions.
+Repeated equal report: 0.
+Header CPU total update to 31.5%: 0, updated heading verified.
+CPU sort direction change: 0, subsequent process selection verified.
+One process CPU update: 2 (process and section total), displayed value verified.
+Raw log: target/repeater-row-builds.log.
+These are synthetic harness construction counts, not native frame-time or
+end-to-end CPU measurements. The diagnostic avoids real icon extraction and is
+run alone because its tracing counter cannot be shared with parallel tests.
+
+Harness correction
+The frozen early adapter cached realized objects by (list,index). Stable item
+keys exposed stale results after reorder, expansion and removal. The consumer
+test copy caches by source token, uses that token as the container identity,
+and prunes removed tokens. Global mark-search semantics are unchanged; test
+queries now distinguish headers, menu destinations and repeated controls.
+
+Minimal regression:
+[10,20,30] -> [30,10,20] -> [30,20] -> [40,20] -> [] -> [20].
+Checks order, surviving native ObjectIds and removal from the realization cache.
+Before fix: FAIL, actual [10,20,30], expected [30,10,20].
+After fix: adapter library 14 passed, 0 failed, 2 ignored.
+Raw logs: target/repeater-adapter-before.log, target/repeater-adapter-after.log.
+
+harness.patch SHA256:
+7117969E140BE7023013CDDE4E9DB32D2E0FED750ACB334C08C9286F10838778
+Patch replay matches both compiled files byte-for-byte after restoring their
+recorded newline conventions. prepare-tests.ps1 checks the frozen input and
+patched output hashes. test.ps1 preserves the ordinary workspace Cargo.lock.
+The patch and reproduction have been sent to the Guinea owner for integration.
+
+The adapter override is test-only. Production still uses the previously agreed
+early adapter and motion Reactor through diagnostics/processes-panel/build.ps1.
+The owner workspace and frozen sources were not edited. The updated debug GUI
+was built and restarted with --processes-panel; the service was not restarted.

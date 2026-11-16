@@ -363,6 +363,127 @@ mod tests {
         assert!(open_settings(&store).is_err());
     }
 
+    #[test]
+    #[ignore = "isolated row-construction diagnostic; tracing callsite counters are shared with parallel tests"]
+    fn repeated_reports_and_resorting_skip_unchanged_process_cells() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tracing_subscriber::prelude::*;
+
+        struct Builds(Arc<AtomicUsize>);
+        impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for Builds {
+            fn on_new_span(
+                &self,
+                span: &tracing::span::Attributes<'_>,
+                _: &tracing::Id,
+                _: tracing_subscriber::layer::Context<'_, S>,
+            ) {
+                if span.metadata().name() == "processes_probe.row_view" {
+                    self.0.fetch_add(1, Ordering::Relaxed);
+                }
+            }
+        }
+        let builds = Arc::new(AtomicUsize::new(0));
+        let subscriber = tracing_subscriber::registry().with(Builds(builds.clone()));
+        tracing::subscriber::with_default(subscriber, || {
+            guinea::app::check(1, |h| {
+                builds.store(0, Ordering::Relaxed);
+                start(h);
+                h.install::<SettingsFeature>(&()).unwrap();
+                h.install::<ProcessesFeature>(&ProcessesDeps {
+                    windows: || Default::default(),
+                    shell: fake_shell,
+                })
+                .unwrap();
+                let mut page: Mounted<'_, Processes> =
+                    Mounted::mount_at(h.child(), (), Route::Processes(ProcessesRoute::Overview))
+                        .unwrap();
+                let fixture = || {
+                    machine()
+                        .into_iter()
+                        .map(|mut row| {
+                            row.image_path = "".into();
+                            row
+                        })
+                        .collect()
+                };
+                report(h, fixture());
+                page.settle();
+                page.items();
+                let initial = builds.swap(0, Ordering::Relaxed);
+                assert!(initial > 0, "the counter observes actual cell construction");
+
+                report(h, fixture());
+                page.settle();
+                page.items();
+                assert_eq!(
+                    builds.swap(0, Ordering::Relaxed),
+                    0,
+                    "unchanged report rebuilt cells"
+                );
+
+                h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+                    processes: fixture(),
+                    services: vec![
+                        service("Audiosrv", "Windows Audio"),
+                        service("Dhcp", "DHCP Client"),
+                    ],
+                    machine: WindowsMachineStats {
+                        cpu_percent: 31.5,
+                        ..Default::default()
+                    },
+                    ..Default::default()
+                })))
+                .settle();
+                page.settle();
+                page.items();
+                assert_eq!(
+                    builds.swap(0, Ordering::Relaxed),
+                    0,
+                    "header totals rebuilt cells"
+                );
+                assert!(
+                    page.within(ui::widgets::table::TableMark::ColumnsHeader)
+                        .tree()
+                        .find_text("31.5%")
+                        .is_some()
+                );
+
+                page.within(ui::widgets::table::TableMark::ColumnsHeader)
+                    .click(ProcessColumn::Cpu)
+                    .settle();
+                page.items();
+                assert_eq!(
+                    builds.swap(0, Ordering::Relaxed),
+                    0,
+                    "sorting rebuilt unchanged cells"
+                );
+                select(&mut page, "notepad.exe");
+                assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
+
+                let mut changed: Vec<_> = fixture();
+                changed
+                    .iter_mut()
+                    .find(|row| row.pid == NOTEPAD)
+                    .unwrap()
+                    .cpu_percent = 35.0;
+                builds.store(0, Ordering::Relaxed);
+                report(h, changed);
+                page.settle();
+                page.items();
+                let rebuilt = builds.load(Ordering::Relaxed);
+                assert!(
+                    rebuilt > 0 && rebuilt < initial,
+                    "changed report rebuilt {rebuilt} of {initial} initial cells"
+                );
+                println!(
+                    "ROW_BUILDS initial={initial} repeated=0 header_only=0 reordered=0 changed={rebuilt}"
+                );
+                let row = page.item_where(|item| label(item) == "notepad.exe").tree();
+                assert!(cell(&row, ProcessColumn::Cpu).contains("35.0"));
+            });
+        });
+    }
+
     fn start(h: &mut Harness) -> amethystate::Store {
         NOTEPAD_WINDOW.set(true);
         SHELL.with_borrow_mut(Vec::clear);
@@ -803,7 +924,7 @@ mod tests {
         let mut page = mount(h);
 
         let by_cpu = labels(&mut page);
-        page.click(ProcessColumn::Memory);
+        page.within(ui::widgets::table::TableMark::ColumnsHeader).click(ProcessColumn::Memory);
         page.settle();
         let state = h.state::<ProcessesState>();
         assert_eq!((state.sort_column, state.descending), (ProcessColumn::Memory, true));
@@ -813,7 +934,7 @@ mod tests {
         let cmd = by_memory.iter().position(|l| l == "cmd.exe").unwrap();
         assert!(idle < cmd, "{by_memory:?}");
 
-        page.click(ProcessColumn::Memory);
+        page.within(ui::widgets::table::TableMark::ColumnsHeader).click(ProcessColumn::Memory);
         page.settle();
         let state = h.state::<ProcessesState>();
         assert_eq!((state.sort_column, state.descending), (ProcessColumn::Memory, false));
@@ -1874,7 +1995,7 @@ mod tests {
         let ruled: Vec<String> = page
             .items()
             .iter()
-            .filter(|item| item.find(ProcessesMark::PinnedRule).is_some())
+            .filter(|item| item.find(ProcessColumn::Name).is_some_and(|cell| cell.find(ProcessesMark::PinnedRule).is_some()))
             .map(label)
             .collect();
         assert_eq!(ruled, ["RuntimeBroker.exe"]);
@@ -2297,7 +2418,7 @@ mod tests {
         assert_eq!(shown_columns(&mut page), [Name, Cpu, Memory, Net, Disk, Gpu]);
 
         let sorted_by = h.state::<ProcessesState>().sort_column;
-        page.drag(Cpu, Drag::by(100.0, 0.0)).settle();
+        page.within(ui::widgets::table::TableMark::ColumnsHeader).drag(Cpu, Drag::by(100.0, 0.0)).settle();
         page.settle();
 
         assert_eq!(shown_columns(&mut page), [Name, Memory, Cpu, Net, Disk, Gpu]);

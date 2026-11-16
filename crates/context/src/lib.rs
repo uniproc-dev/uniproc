@@ -6,6 +6,7 @@ mod extract;
 use std::collections::HashMap;
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::atomic::{AtomicU64, Ordering};
 
 pub use extract::has_own_icon;
 
@@ -38,14 +39,17 @@ type Slots = Arc<Mutex<HashMap<String, Slot>>>;
 pub struct IconCache {
     slots: Slots,
     requests: Sender<Extraction>,
+    revision: Arc<AtomicU64>,
 }
 
 impl IconCache {
     pub fn new() -> Self {
         let slots: Slots = Arc::default();
         let (requests, pending) = channel::<Extraction>();
+        let revision = Arc::new(AtomicU64::new(0));
 
         let filled = slots.clone();
+        let completed = revision.clone();
         let spawned = std::thread::Builder::new()
             .name("uniproc-icons".into())
             .spawn(move || {
@@ -54,18 +58,22 @@ impl IconCache {
                         Some(png) => Slot::Ready(png.into()),
                         None => Slot::Missing,
                     };
+                    let available = matches!(slot, Slot::Ready(_));
                     filled
                         .lock()
                         .unwrap_or_else(PoisonError::into_inner)
                         .insert(extraction.key, slot);
+                    if available { completed.fetch_add(1, Ordering::Release); }
                 }
             });
         if let Err(err) = spawned {
             tracing::warn!(?err, "context: icon extraction thread did not start");
         }
 
-        Self { slots, requests }
+        Self { slots, requests, revision }
     }
+
+    pub fn revision(&self) -> u64 { self.revision.load(Ordering::Acquire) }
 
     pub fn icon(&self, req: IconRequest) -> Option<Arc<[u8]>> {
         let package = req.package_full_name.filter(|s| !s.is_empty());

@@ -24,7 +24,7 @@ use windows_reactor::{
 
 use super::components::selection::SelectionSet;
 use super::components::column_layout::ColumnLayout;
-use super::components::columns::{build_columns, ColumnInputs, GroupByType, NameCellActions};
+use super::components::columns::{build_columns, CellsCache, ColumnInputs, GroupByType, NameCellActions};
 use crate::widgets::process_menu::{context_menu, MenuCommand, MenuInputs, MenuTarget, OpenMenu};
 use super::components::grouping::{
     ancestor_pids, environment_key, flatten_for_mode, group_members, group_member_ids, resolve_selections, keep_many_places, highlight, highlight_many, keep_group_place, keep_member_place, Child, DisplayRow, Grouping, GroupsCache, Pins,
@@ -139,6 +139,8 @@ pub struct ProcessesPage {
     by_type_setting: Option<Field<bool>>,
     layout: ColumnLayout,
     groups: RefCell<GroupsCache>,
+    row_cache: RefCell<crate::widgets::table::RowCache<DisplayRow>>,
+    cells_cache: RefCell<CellsCache>,
     kept_place: Cell<Option<(u32, usize)>>,
     kept_member: Cell<Option<(u32, usize)>>,
     selected_group: Option<u32>,
@@ -240,6 +242,8 @@ impl ProcessesPage {
             mode_setting,
             layout: ColumnLayout::new(columns, column_order),
             groups: RefCell::new(GroupsCache::empty()),
+            row_cache: RefCell::default(),
+            cells_cache: RefCell::default(),
             kept_place: Cell::new(None),
             kept_member: Cell::new(None),
             selected_group: None,
@@ -852,7 +856,7 @@ impl ProcessesPage {
         });
 
         let header_forward = forward.clone();
-        let columns = build_columns(ColumnInputs {
+        let (columns, cells) = build_columns(ColumnInputs {
             panel: content_only,
             layout: &self.layout,
             machine: state.machine_summary().cloned(),
@@ -868,7 +872,8 @@ impl ProcessesPage {
             header_menu: Callback::new(move |()| {
                 header_forward.call(ProcessesMsg::ColumnMenu);
             }),
-        });
+            target: forward.clone(),
+        }, &mut self.cells_cache.borrow_mut());
 
         let sort = dispatch.clone();
         let reorder_forward = forward.clone();
@@ -882,6 +887,7 @@ impl ProcessesPage {
             look.separator = windows_reactor::Color::transparent();
         }
         let table = table(display_rows, columns)
+            .memoized(&self.row_cache, DisplayRow::key, cells)
             .look(look)
             .corner_radius(radius::Card)
             .selection(spans.first().map(|span| span.start), on_press)

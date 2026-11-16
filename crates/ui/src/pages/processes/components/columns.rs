@@ -795,10 +795,33 @@ pub(crate) struct ColumnInputs<'a> {
     pub(crate) palette: Palette,
     pub(crate) l10n: &'a L10n,
     pub(crate) header_menu: Callback<()>,
+    pub(crate) target: Callback<super::super::page::ProcessesMsg>,
+}
+
+#[derive(Default)]
+pub(crate) struct CellsCache {
+    context: Option<CellsContext>,
+    cells: Rc<[crate::widgets::table::CellFn<DisplayRow>]>,
+}
+
+#[derive(PartialEq)]
+struct CellsContext {
+    columns: Vec<ProcessColumn>,
+    memory_as_percent: bool,
+    units: Units,
+    memory_total_bytes: u64,
+    net_max: f32,
+    disk_max: f32,
+    gpu_memory_max: f32,
+    accent: Color,
+    palette: Palette,
+    l10n: L10n,
+    target: Callback<super::super::page::ProcessesMsg>,
+    icons_revision: u64,
 }
 
 #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.columns")]
-pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
+pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) -> (Vec<Column>, Rc<[crate::widgets::table::CellFn<DisplayRow>]>) {
     let ColumnInputs {
         panel,
         layout,
@@ -813,7 +836,9 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
         palette,
         l10n,
         header_menu,
+        target,
     } = inputs;
+    let display_units = units;
     let network = Rate::network(units);
     let disk = Rate::disk(units);
     let units = units.bytes;
@@ -849,7 +874,22 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
         .filter(|column| column.visible)
         .collect();
 
-    visible
+    let shown: Vec<_> = visible.iter().map(|column| column.column).collect();
+    let context = CellsContext {
+        memory_as_percent,
+        units: display_units,
+        memory_total_bytes: if shown.contains(&ProcessColumn::Memory) { memory_total_bytes } else { 0 },
+        net_max: if shown.contains(&ProcessColumn::Net) { net_max } else { 0.0 },
+        disk_max: if shown.contains(&ProcessColumn::Disk) { disk_max } else { 0.0 },
+        gpu_memory_max: if shown.contains(&ProcessColumn::GpuMemory) { gpu_memory_max } else { 0.0 },
+        columns: shown,
+        accent,
+        palette,
+        l10n: l10n.clone(),
+        target,
+        icons_revision: actions.icons.revision(),
+    };
+    let columns: Vec<Column> = visible
         .into_iter()
         .map(|column| {
             let place = Place {
@@ -971,7 +1011,12 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
                 }),
             }
         })
-        .collect()
+        .collect();
+    if cache.context.as_ref() != Some(&context) {
+        cache.cells = columns.iter().map(|column| column.cell.clone()).collect();
+        cache.context = Some(context);
+    }
+    (columns, cache.cells.clone())
 }
 
 pub(crate) fn section_label(l10n: &L10n, id: SectionId) -> String {

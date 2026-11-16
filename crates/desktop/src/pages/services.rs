@@ -336,7 +336,7 @@ mod tests {
             page.settle();
         }
         assert!(settings.columns().get(ServiceColumn::ImagePath.id()).unwrap().visible);
-        assert!(page.find(ServiceColumn::ImagePath).is_some());
+        assert!(page.within(ui::widgets::table::TableMark::ColumnsHeader).find(ServiceColumn::ImagePath).is_some());
         page.send(ServicesMsg::ColumnMenu);
         page.send(ServicesMsg::MenuAnchor { x: 80.0, y: 10.0 });
         page.settle();
@@ -360,11 +360,11 @@ mod tests {
         h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport::default(),
         ))).settle();
         page.settle();
-        assert!(page.within(ServiceColumn::Name).find(ServicesMark::SortIndicator).is_some());
-        page.click(ServiceColumn::Status).settle();
+        assert!(page.within(ui::widgets::table::TableMark::ColumnsHeader).within(ServiceColumn::Name).find(ServicesMark::SortIndicator).is_some());
+        page.within(ui::widgets::table::TableMark::ColumnsHeader).click(ServiceColumn::Status).settle();
         page.settle();
-        assert!(page.within(ServiceColumn::Status).find(ServicesMark::SortIndicator).is_some());
-        assert!(page.within(ServiceColumn::Name).find(ServicesMark::SortIndicator).is_none());
+        assert!(page.within(ui::widgets::table::TableMark::ColumnsHeader).within(ServiceColumn::Status).find(ServicesMark::SortIndicator).is_some());
+        assert!(page.within(ui::widgets::table::TableMark::ColumnsHeader).within(ServiceColumn::Name).find(ServicesMark::SortIndicator).is_none());
     }
 
     #[guinea::test(iterations = 4)]

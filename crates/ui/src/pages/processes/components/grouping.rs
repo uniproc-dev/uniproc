@@ -1175,7 +1175,7 @@ pub(crate) struct SectionRow {
     pub(crate) id: SectionId,
 }
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq)]
 pub(crate) struct DisplayRow {
     pub(crate) row: ProcessRow,
     pub(crate) depth: u8,
@@ -1471,6 +1471,30 @@ pub(crate) fn highlight_many(rows: &mut [DisplayRow], keys: &HashSet<Selection>)
 }
 
 impl DisplayRow {
+    pub(crate) fn key(&self) -> windows_reactor::Key {
+        if let Some(section) = &self.section {
+            return format!("section/{}", section.id.id()).into();
+        }
+        if let Some(wsl) = &self.wsl {
+            return match wsl {
+                WslRow::Environment { pid_ns, .. } => format!("wsl/environment/{pid_ns}"),
+                WslRow::Process { global_pid } => format!("wsl/process/{global_pid}"),
+            }.into();
+        }
+        if self.absent {
+            return format!("absent/{}", self.row.name).into();
+        }
+        let pid = self.row.pid;
+        let started = self.row.details.started_at;
+        match &self.child {
+            Some(Child::Window(window)) => format!("window/{pid}/{started}/{}", window.handle),
+            Some(Child::Service(service)) => format!("service/{pid}/{started}/{}", service.name),
+            Some(Child::Console) => format!("console/{pid}/{started}"),
+            None if self.has_children && !self.tree => format!("group/{}/{}", self.row.category.id(), self.row.name),
+            None => format!("process/{pid}/{started}"),
+        }.into()
+    }
+
     fn section(id: SectionId, totals: SectionTotals, is_expanded: bool) -> Self {
         let label = id.id();
         Self {

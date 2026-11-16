@@ -187,6 +187,7 @@ pub(super) fn width_of<T, C: Mark>(widths: &ColumnWidths, column: &ColumnSpec<T,
         .max(column.min_width)
 }
 
+#[derive(Clone, PartialEq)]
 pub(super) struct Laid {
     pub(super) slots: Vec<usize>,
     pub(super) lengths: Vec<GridLength>,
