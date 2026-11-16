@@ -38,8 +38,10 @@ fn install_store(app: &mut FeatureBuilder, config: StoreConfig) -> anyhow::Resul
 }
 
 fn window(store: &Store) -> anyhow::Result<Window> {
-    #[cfg(debug_assertions)]
-    if std::env::var_os("UNIPROC_PROCESSES_PREVIEW").is_some() {
+    #[cfg(any(debug_assertions, feature = "panel-preview"))]
+    if std::env::var_os("UNIPROC_PROCESSES_PREVIEW").is_some()
+        || std::env::args_os().any(|arg| arg == "--processes-panel")
+    {
         let panel = Window::of::<crate::layouts::ProcessesPreview>()
             .title("Processes").at(crate::routes::ProcessesRoute::Overview);
         #[cfg(feature = "panel-preview")]

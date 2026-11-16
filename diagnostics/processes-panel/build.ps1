@@ -1,4 +1,7 @@
-param([string]$GuineaRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../guinea')))
+param(
+    [string]$GuineaRoot = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../../../guinea')),
+    [switch]$Release
+)
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $prepare = Join-Path $GuineaRoot 'scratchpads/animated-panel/prepare.ps1'
@@ -64,7 +67,9 @@ $previousIncremental = $env:CARGO_INCREMENTAL
 Push-Location $workspace
 try {
     $env:CARGO_INCREMENTAL = '0'
-    cargo build -p desktop --features 'panel-preview' --config $patch --config $adapterPatch
+    $buildArgs = @('build', '-p', 'desktop', '--bin', 'uniproc', '--features', 'panel-preview', '--config', $patch, '--config', $adapterPatch)
+    if ($Release) { $buildArgs += '--release' }
+    cargo @buildArgs
     if ($LASTEXITCODE -ne 0) { throw 'Building the Processes panel failed.' }
 } finally {
     [IO.File]::WriteAllBytes($lock, $originalLock)
