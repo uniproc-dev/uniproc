@@ -1,6 +1,6 @@
 use guinea::winui::MarkExt;
 use guicons::icon;
-use windows_reactor::{Border, Callback, Grid, GridLength, HorizontalAlignment, Rectangle, Thickness, VerticalAlignment, View};
+use windows_reactor::{Border, Button, ButtonStyle, Callback, Grid, GridLength, HorizontalAlignment, Rectangle, Thickness, TooltipExt, VerticalAlignment, View};
 
 use crate::l10n::L10n;
 use crate::theme::{Palette, size, space};
@@ -52,21 +52,18 @@ pub fn processes_panel(
                                 space::Card,
                             ))
                             .content(open_window),
-                        Border::new()
-                            .padding(Thickness::new(
-                                space::Card * 2.0,
-                                space::Card + space::Hairline,
-                                space::Card * 2.0,
-                                space::Card,
-                            ))
+                        Button::new()
+                            .mark(ProcessesPanelMark::Settings)
+                            .style(ButtonStyle::Subtle)
+                            .width(40.0)
+                            .height(40.0)
+                            .margin(Thickness::xy(space::Cell, 0.0))
                             .horizontal_alignment(HorizontalAlignment::Left)
-                            .content(command_button(
-                                ProcessesPanelMark::Settings,
-                                l10n.processes_panel_settings(),
-                                Some(icon!(settings_regular).size(size::Icon).build_element()),
-                                true,
-                                || {},
-                            )),
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .automation_name(l10n.processes_panel_settings())
+                            .on_click(|| {})
+                            .content(icon!(settings_regular).size(size::Icon).build_element())
+                            .tooltip(l10n.processes_panel_settings()),
                         Rectangle::new()
                             .height(space::Hairline)
                             .vertical_alignment(VerticalAlignment::Top)
