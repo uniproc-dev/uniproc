@@ -1,9 +1,9 @@
 use app_contracts::features::settings::{AppTheme, SettingsState};
 use guinea::feature::Install;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
-use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals};
+use windows_reactor::{ColorScheme, View, WindowTheme, WindowVisuals};
 #[cfg(not(feature = "panel-preview"))]
-use windows_reactor::WindowConstraints;
+use windows_reactor::{WindowBackdrop, WindowConstraints};
 
 #[derive(Default)]
 pub struct ProcessesPreview {
@@ -158,8 +158,7 @@ impl Layout for ProcessesPreview {
             })
             .backdrop(WindowBackdrop::Mica);
         #[cfg(feature = "panel-preview")]
-        let visuals = visuals.panel_surface(600.0, 400.0)
-            .panel_hotkey(3, 0x50).backdrop(WindowBackdrop::Acrylic);
+        let visuals = visuals.panel_hotkey(3, 0x50);
         cx.window_visuals(visuals);
         let content: View = cx.mount::<crate::layouts::ProcessesArea>(&()).into();
         #[cfg(feature = "panel-preview")]

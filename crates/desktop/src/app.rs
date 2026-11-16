@@ -43,7 +43,11 @@ fn window(store: &Store) -> anyhow::Result<Window> {
         let panel = Window::of::<crate::layouts::ProcessesPreview>()
             .title("Processes").at(crate::routes::ProcessesRoute::Overview);
         #[cfg(feature = "panel-preview")]
-        let panel = panel.named("process-panel");
+        let panel = panel.named("process-panel").host(
+            guinea::winui::PanelHost::new(600.0, 400.0)
+                .bottom_centered(12.0)
+                .material(guinea::winui::PanelMaterial::Acrylic),
+        );
         return Ok(panel);
     }
     let route = crate::route_memory::restore(store)?;

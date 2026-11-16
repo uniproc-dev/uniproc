@@ -22,9 +22,17 @@ if ((Get-FileHash -LiteralPath (Join-Path $keyed 'adapter-keyed.patch') -Algorit
 }
 & (Join-Path $keyed 'prepare.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing named windows failed.' }
-$reactor = (Join-Path $GuineaRoot 'target/panel-acrylic-reactor').Replace('\', '/')
+$early = Join-Path $GuineaRoot 'scratchpads/panel-host'
+foreach ($entry in @(@('reactor-early-host.patch','6A396F036E08EA813D49C46D960A3B2D705C9FE47B23FC2277FB33932BE58883'), @('adapter-early-host.patch','582CD12042BCCD2D1A167A0C55815A1C1531844F369DD77A5EAEB3FA7AAE627F'))) {
+    if ((Get-FileHash -LiteralPath (Join-Path $early $entry[0]) -Algorithm SHA256).Hash -ne $entry[1]) {
+        throw 'The early panel host changed; validate it before updating this preview.'
+    }
+}
+& (Join-Path $early 'prepare.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the early panel host failed.' }
+$reactor = (Join-Path $GuineaRoot 'target/early-panel-reactor').Replace('\', '/')
 $patch = 'patch.crates-io.windows-reactor-pre.path="' + $reactor + '"'
-$adapter = (Join-Path $GuineaRoot 'target/keyed-guinea-winui').Replace('\', '/')
+$adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui').Replace('\', '/')
 $adapterPatch = 'patch.crates-io.guinea-winui.path="' + $adapter + '"'
 $lock = Join-Path $workspace 'Cargo.lock'
 $originalLock = [IO.File]::ReadAllBytes($lock)
@@ -32,7 +40,7 @@ $previousIncremental = $env:CARGO_INCREMENTAL
 Push-Location $workspace
 try {
     $env:CARGO_INCREMENTAL = '0'
-    cargo build -p desktop --features 'panel-preview,windows-reactor/panel-probe-no-activate' --config $patch --config $adapterPatch
+    cargo build -p desktop --features 'panel-preview' --config $patch --config $adapterPatch
     if ($LASTEXITCODE -ne 0) { throw 'Building the Processes panel failed.' }
 } finally {
     [IO.File]::WriteAllBytes($lock, $originalLock)
