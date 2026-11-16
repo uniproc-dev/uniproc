@@ -42,12 +42,14 @@ impl Texts {
     pub fn put(&mut self, text: &str) -> Text {
         let hash = self.hasher.hash_one(text);
         let (bytes, spans) = (&self.bytes, &self.spans);
+
         if let Some(&known) = self
             .table
             .find(hash, |&known| spanned(bytes, spans, known) == text)
         {
             return Text(known);
         }
+
         let new = id(self.spans.len());
         self.spans
             .push((self.bytes.len() as u32, text.len() as u32));
@@ -56,6 +58,7 @@ impl Texts {
         self.table.insert_unique(hash, new, |&known| {
             hasher.hash_one(spanned(bytes, spans, known))
         });
+
         Text(new)
     }
 
@@ -94,6 +97,7 @@ impl Names {
         if let Some(&spell) = self.spellings.get(text) {
             return spell;
         }
+
         let word = self.fold(text);
         let spell = Spell(id(self.spelled.len()));
         let text: Arc<str> = Arc::from(text);
@@ -104,9 +108,11 @@ impl Names {
 
     fn fold(&mut self, text: &str) -> Word {
         let folded = text.to_lowercase();
+
         if let Some(&word) = self.words.get(folded.as_str()) {
             return word;
         }
+
         let word = Word(id(self.folded.len()));
         let folded: Arc<str> = Arc::from(folded);
         self.folded.push(folded.clone());
@@ -142,7 +148,9 @@ impl Names {
         if path.is_empty() {
             return None;
         }
+
         let mut parent = None;
+
         for segment in path.split(SEPARATORS) {
             let word = self.find_word(segment)?;
             parent = Some(*self.nodes.get(&(parent, word))?);
@@ -166,11 +174,14 @@ impl Names {
         if path.is_empty() {
             return None;
         }
+
         let mut parent = None;
+
         for segment in path.split(SEPARATORS) {
             let word = self.word(segment);
             let next = Folder(id(self.folders.len()));
             let folder = *self.nodes.entry((parent, word)).or_insert(next);
+
             if folder == next {
                 self.folders.push(Node {
                     parent,
@@ -187,11 +198,13 @@ impl Names {
         if let Some(&placed) = self.paths.get(path) {
             return placed;
         }
+
         let (folder, file) = path.rsplit_once(SEPARATORS).unwrap_or(("", path));
         let placed = Placed {
             file: (!file.is_empty()).then(|| self.spell(file)),
             folder: self.folder(folder),
         };
+
         self.paths.insert(Arc::from(path), placed);
         placed
     }

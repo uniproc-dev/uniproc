@@ -22,6 +22,7 @@ fn deployed_path() -> Result<PathBuf> {
     let root = std::env::var_os("ProgramData").context("ProgramData is not set")?;
     let root = PathBuf::from(root);
     ensure!(root.is_absolute(), "ProgramData must be absolute");
+
     Ok(root
         .join("Uniproc")
         .join("ServiceFixture")
@@ -31,13 +32,16 @@ fn deployed_path() -> Result<PathBuf> {
 fn deploy(executable: &Path) -> Result<PathBuf> {
     let deployed = deployed_path()?;
     let directory = deployed.parent().unwrap();
+
     std::fs::create_dir_all(directory)?;
     let same = std::fs::read(&deployed)
         .ok()
         .is_some_and(|bytes| std::fs::read(executable).is_ok_and(|source| source == bytes));
+
     if !same {
         std::fs::copy(executable, &deployed)?;
     }
+
     for (path, permissions) in [
         (directory, "*S-1-5-19:(OI)(CI)(RX)"),
         (deployed.as_path(), "*S-1-5-19:(RX)"),
@@ -53,6 +57,7 @@ fn deploy(executable: &Path) -> Result<PathBuf> {
             String::from_utf8_lossy(&status.stderr)
         );
     }
+
     Ok(deployed)
 }
 
@@ -76,6 +81,7 @@ impl Fixture {
                 .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-'),
             "invalid fixture name"
         );
+
         let executable = deploy(executable)?;
         let service = manager(ServiceManagerAccess::CONNECT | ServiceManagerAccess::CREATE_SERVICE)?
             .create_service(&ServiceInfo {
@@ -94,6 +100,7 @@ impl Fixture {
             .as_ref()
             .unwrap()
             .set_description(DESCRIPTION)?;
+
         Ok(fixture)
     }
 
@@ -117,7 +124,9 @@ impl Fixture {
         let Some(service) = self.service.take() else {
             return Ok(());
         };
+
         remove_service(service)?;
+
         wait_removed(&self.name)
     }
 }
@@ -132,17 +141,21 @@ impl Drop for Fixture {
 
 fn remove_service(service: Service) -> Result<()> {
     service.delete()?;
+
     if service.query_status()?.current_state != ServiceState::Stopped {
         service.stop()?;
         let until = Instant::now() + Duration::from_secs(15);
+
         while service.query_status()?.current_state != ServiceState::Stopped {
             ensure!(
                 Instant::now() < until,
                 "test service did not stop during cleanup"
             );
+
             std::thread::sleep(Duration::from_millis(50));
         }
     }
+
     Ok(())
 }
 
@@ -168,7 +181,9 @@ pub fn remove_installed(executable: &Path) -> Result<()> {
             .any(|expected| actual.eq_ignore_ascii_case(expected)),
         "fixture executable does not match; refusing to remove it"
     );
+
     remove_service(service)?;
+
     wait_removed(NAME)
 }
 
@@ -187,10 +202,13 @@ pub fn exists(name: &str) -> Result<bool> {
 
 fn wait_removed(name: &str) -> Result<()> {
     let until = Instant::now() + Duration::from_secs(20);
+
     while exists(name)? {
         ensure!(Instant::now() < until, "SCM did not finish deleting {name}");
+
         std::thread::sleep(Duration::from_millis(50));
     }
+
     Ok(())
 }
 
@@ -229,6 +247,7 @@ fn serve(name: &str) -> Result<()> {
             process_id: None,
         })
     };
+
     for checkpoint in 1..=10 {
         report(
             ServiceState::StartPending,
@@ -236,8 +255,10 @@ fn serve(name: &str) -> Result<()> {
             checkpoint,
             Duration::from_secs(2),
         )?;
+
         std::thread::sleep(Duration::from_secs(1));
     }
+
     report(
         ServiceState::Running,
         ServiceControlAccept::STOP | ServiceControlAccept::SHUTDOWN,
@@ -245,18 +266,21 @@ fn serve(name: &str) -> Result<()> {
         Duration::ZERO,
     )?;
     stopped.recv()?;
+
     report(
         ServiceState::StopPending,
         ServiceControlAccept::empty(),
         1,
         Duration::from_secs(5),
     )?;
+
     report(
         ServiceState::Stopped,
         ServiceControlAccept::empty(),
         0,
         Duration::ZERO,
     )?;
+
     Ok(())
 }
 

@@ -108,6 +108,7 @@ impl ConnectionMachine {
         };
 
         self.state = to;
+
         Ok(Transition {
             from,
             event,
@@ -120,11 +121,13 @@ impl ConnectionMachine {
         if self.state != AgentConnectionState::Connected && self.outdated {
             return AgentConnectionState::Outdated;
         }
+
         if self.state != AgentConnectionState::Connected
             && self.failures >= Attempts::BeforeGivingUp
         {
             return AgentConnectionState::GaveUp;
         }
+
         self.state
     }
 }

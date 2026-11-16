@@ -66,9 +66,11 @@ fn wsl() -> Command {
 
 fn as_root_in(distro: &str) -> Command {
     let mut command = wsl();
+
     if !distro.is_empty() {
         command.args(["-d", distro]);
     }
+
     command.args(["-u", "root", "--"]);
     command
 }
@@ -94,6 +96,7 @@ fn launch_agent(distro: &str, agent_path: &str, secret: &str) -> anyhow::Result<
         .take()
         .ok_or_else(|| anyhow!("wsl.exe gave us no stdin to write the secret to"))?;
     stdin.write_all(secret.as_bytes())?;
+
     drop(stdin);
 
     Ok(child)
@@ -101,6 +104,7 @@ fn launch_agent(distro: &str, agent_path: &str, secret: &str) -> anyhow::Result<
 
 fn generate_secret() -> String {
     let mut secret = String::with_capacity(64);
+
     for byte in Uuid::new_v4()
         .as_bytes()
         .iter()
@@ -165,6 +169,7 @@ impl agent_listener::Server for Listener {
             Ok(update) => Pushed::Update(update),
             Err(err) => Pushed::Unreadable(err),
         };
+
         self.deliver(pushed).await
     }
 
@@ -174,6 +179,7 @@ impl agent_listener::Server for Listener {
         _: agent_listener::EndedResults,
     ) -> Result<(), capnp::Error> {
         let _ = self.deliver(Pushed::Ended).await;
+
         Ok(())
     }
 }
@@ -198,10 +204,13 @@ fn spec(interval: Duration, mut out: linux_capnp::metric_spec::Builder<'_>) {
     ];
     out.set_interval_ms(interval.as_millis().min(u128::from(u32::MAX)) as u32);
     let mut processes = out.reborrow().init_processes(PROCESSES.len() as u32);
+
     for (i, metric) in PROCESSES.into_iter().enumerate() {
         processes.set(i as u32, metric);
     }
+
     let mut machine = out.init_machine(MACHINE.len() as u32);
+
     for (i, metric) in MACHINE.into_iter().enumerate() {
         machine.set(i as u32, metric);
     }
@@ -260,6 +269,7 @@ impl RpcService for WslRpc {
         match request {
             WslRequest::Ping => {
                 client.ping_request().send().promise.await?;
+
                 Ok(WslReply::Pong)
             }
             WslRequest::Watch {
@@ -268,16 +278,19 @@ impl RpcService for WslRpc {
                 released,
             } => {
                 let mut request = client.watch_request();
+
                 spec(interval, request.get().init_spec());
                 request
                     .get()
                     .set_listener(capnp_rpc::new_client(Listener { updates }));
                 let handle = request.send().promise.await?.get()?.get_handle()?;
+
                 compio::runtime::spawn(async move {
                     let _handle = handle;
                     let _ = released.await;
                 })
                 .detach();
+
                 Ok(WslReply::Watching)
             }
         }
@@ -325,6 +338,7 @@ impl WslClient {
     async fn watch(&self, interval: Duration) -> anyhow::Result<LinuxWatch> {
         let (updates, rx) = mpsc::unbounded();
         let (release, released) = oneshot::channel();
+
         match self
             .rpc
             .call(WslRequest::Watch {
@@ -346,6 +360,7 @@ impl WslClient {
         let mut feed = self.feed.lock().await;
         loop {
             let interval = (self.interval)();
+
             if feed
                 .watch
                 .as_ref()
@@ -355,14 +370,18 @@ impl WslClient {
                 feed.reports = LinuxReports::default();
                 feed.watch = Some((interval, self.watch(interval).await?));
             }
+
             let Some((_, watch)) = feed.watch.as_mut() else {
                 continue;
             };
+
             let Some(delivery) = watch.updates.next().await else {
                 feed.watch = None;
                 bail!("the WSL agent watch ended");
             };
+
             let _ = delivery.taken.send(());
+
             match delivery.pushed {
                 Pushed::Update(update) => match feed.reports.apply(update) {
                     Ok(report) => return Ok(report),
@@ -405,6 +424,7 @@ impl AgentBackend for WslBackend {
 
     async fn ping(client: &Self::Client) -> anyhow::Result<i32> {
         let start = Instant::now();
+
         match client.rpc.call(WslRequest::Ping).await? {
             WslReply::Pong => Ok(start.elapsed().as_millis() as i32),
             _ => bail!("WSL agent answered a ping with something else"),
@@ -424,6 +444,7 @@ impl AgentBackend for WslBackend {
             environments: report.environments,
             docker_containers: report.docker_containers,
         }));
+
         Ok(())
     }
 

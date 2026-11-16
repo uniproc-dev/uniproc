@@ -31,6 +31,7 @@ fn main() {
     let settings = Callback::new(|()| {});
     let services = Default::default();
     let mut report = String::from("case,span,calls,total_ms,median_ms,p95_ms\n");
+
     for case in ["same_snapshot", "new_equal_snapshot", "metrics_and_rank"] {
         let page = ProcessesPage::new(None);
         let mut state = fixture::state(fixture::rows(count, group_size, 0));
@@ -47,6 +48,7 @@ fn main() {
                 &dispatch,
                 false,
             );
+
             Grid::new()
                 .children((
                     table,
@@ -54,12 +56,15 @@ fn main() {
                 ))
                 .into()
         };
+
         for _ in 0..5 {
             drop(draw(&state));
         }
+
         samples.clear();
         let mut build = Vec::new();
         let mut destruction = Vec::new();
+
         for tick in 1..=50 {
             match case {
                 "new_equal_snapshot" => state.rows = Load::Ready(state.rows().to_vec().into()),
@@ -68,15 +73,19 @@ fn main() {
                 }
                 _ => {}
             }
+
             let started = Instant::now();
             let view = draw(&state);
             build.push(started.elapsed().as_secs_f64() * 1000.0);
             let started = Instant::now();
+
             drop(view);
             destruction.push(started.elapsed().as_secs_f64() * 1000.0);
         }
+
         let tag = format!("{case}-{count}-group{group_size}");
         report.push_str(&samples.report(&tag));
+
         for (name, mut values) in [("build", build), ("drop", destruction)] {
             values.sort_by(f64::total_cmp);
             report.push_str(&format!(
@@ -88,6 +97,7 @@ fn main() {
         }
     }
     print!("{report}");
+
     if let Ok(path) = std::env::var("UNIPROC_PROFILE_REPORT") {
         std::fs::write(path, report).unwrap();
     }

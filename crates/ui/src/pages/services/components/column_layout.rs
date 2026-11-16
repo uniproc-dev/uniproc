@@ -30,6 +30,7 @@ impl ColumnLayout {
             .as_ref()
             .and_then(|s| s.columns.get(column.id()))
             .unwrap_or_else(|| column.default_config());
+
         if column == ServiceColumn::Name {
             config.visible = true;
         }
@@ -84,6 +85,7 @@ impl ColumnLayout {
 
     pub(crate) fn resize(&mut self, drag: Resized) {
         self.widths.apply(drag);
+
         if let Some(column) = ServiceColumn::ALL
             .into_iter()
             .find(|c| c.name() == drag.column)
@@ -102,17 +104,20 @@ impl ColumnLayout {
         let Some(settings) = &self.settings else {
             return;
         };
+
         let old = self.placed();
         let mut columns: Vec<_> = moved
             .order
             .iter()
             .filter_map(|name| old.iter().copied().find(|c| c.name() == *name))
             .collect();
+
         for column in old {
             if !columns.contains(&column) {
                 columns.push(column);
             }
         }
+
         for (rank, column) in columns.into_iter().enumerate() {
             if let Err(err) = settings.order.upsert(column.id(), |_| rank as u32) {
                 tracing::warn!(%err, "could not keep service column order");
@@ -125,14 +130,17 @@ impl ColumnLayout {
         let Some(at) = columns.iter().position(|c| *c == column) else {
             return;
         };
+
         let to = if down {
             at + 1
         } else {
             at.saturating_sub(1)
         };
+
         if at == 0 || to == 0 || to >= columns.len() {
             return;
         }
+
         columns.swap(at, to);
         self.reorder(Reordered {
             order: columns.into_iter().map(|c| c.name()).collect(),
@@ -141,10 +149,12 @@ impl ColumnLayout {
 
     pub(crate) fn reset(&mut self) {
         self.widths = ColumnWidths::default();
+
         if let Some(settings) = &self.settings {
             if let Err(err) = settings.columns.clear() {
                 tracing::warn!(%err, "could not reset service columns");
             }
+
             if let Err(err) = settings.order.clear() {
                 tracing::warn!(%err, "could not reset service column order");
             }

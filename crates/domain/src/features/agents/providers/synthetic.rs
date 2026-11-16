@@ -20,6 +20,7 @@ const TOTAL_BYTES: u64 = 32 * 1024 * 1024 * 1024;
 
 pub fn requested() -> Option<usize> {
     let value = std::env::var(VARIABLE).ok()?;
+
     Some(value.parse().unwrap_or(DEFAULT_PROCESSES))
 }
 
@@ -45,8 +46,10 @@ pub fn install(app: &mut FeatureBuilder, processes: usize, store: &Store) -> any
         executables: executables(),
         tick: 0,
     });
+
     app.every(interval, || Tick, actor.clone())
         .named("synthetic-windows-agent");
+
     Ok(())
 }
 
@@ -76,11 +79,13 @@ fn tick(In(this, _, cx): In<SyntheticActor, Tick>) {
     } else {
         this.processes.saturating_sub(this.jitter)
     };
+
     let report = report(&this.executables, count, this.unique, this.tick);
     cx.publish(WindowsAgentRuntimeEvent {
         state: AgentConnectionState::Connected,
         latency_ms: None,
     });
+
     cx.publish(WindowsReportMessage::Report(Arc::new(report)));
 }
 
@@ -96,6 +101,7 @@ fn executables() -> Vec<Arc<str>> {
                 .collect()
         })
         .unwrap_or_default();
+
     if found.is_empty() {
         vec![r"C:\Windows\System32\svchost.exe".into()]
     } else {

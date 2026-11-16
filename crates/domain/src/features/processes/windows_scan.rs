@@ -21,6 +21,7 @@ mod taskbar {
         let mut buffer = [0u16; 256];
         let len = unsafe { GetClassNameW(hwnd, PWSTR(buffer.as_mut_ptr()), buffer.len() as i32) }
             .max(0) as usize;
+
         String::from_utf16_lossy(&buffer[..len])
     }
 
@@ -29,6 +30,7 @@ mod taskbar {
         let len =
             unsafe { InternalGetWindowText(hwnd, PWSTR(buffer.as_mut_ptr()), buffer.len() as i32) }
                 .max(0) as usize;
+
         String::from_utf16_lossy(&buffer[..len])
     }
 
@@ -48,6 +50,7 @@ mod taskbar {
                 size_of::<u32>() as u32,
             )
         };
+
         read.is_ok() && cloaked != 0
     }
 
@@ -55,11 +58,15 @@ mod taskbar {
         if !unsafe { IsWindowVisible(hwnd) }.as_bool() {
             return false;
         }
+
         let owned = !unsafe { GetWindow(hwnd, GW_OWNER as u32) }.0.is_null();
+
         if owned {
             return false;
         }
+
         let extended = unsafe { GetWindowLongW(hwnd, GWL_EXSTYLE) };
+
         if extended & WS_EX_TOOLWINDOW != 0 && extended & WS_EX_APPWINDOW == 0 {
             return false;
         }
@@ -78,8 +85,10 @@ mod taskbar {
                 .title
                 .as_ref()
                 .is_none_or(|title| title_of(hwnd) == *title);
+
         if matches {
             search.pid = Some(pid_of(hwnd));
+
             BOOL(0)
         } else {
             BOOL(1)
@@ -98,14 +107,17 @@ mod taskbar {
                 LPARAM(&mut child as *mut CoreSearch as isize),
             );
         }
+
         if child.pid.is_some() {
             return child.pid;
         }
 
         let title = title_of(frame);
+
         if title.is_empty() {
             return None;
         }
+
         let mut detached = CoreSearch {
             title: Some(title),
             pid: None,
@@ -116,21 +128,25 @@ mod taskbar {
                 LPARAM(&mut detached as *mut CoreSearch as isize),
             );
         }
+
         detached.pid
     }
 
     unsafe extern "system" fn collect(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let windows = unsafe { &mut *(lparam.0 as *mut AppWindows) };
+
         if is_on_taskbar(hwnd) {
             let pid = if class_of(hwnd) == UWP_FRAME {
                 uwp_app_pid(hwnd)
             } else {
                 Some(pid_of(hwnd))
             };
+
             if let Some(pid) = pid.filter(|pid| *pid != 0) {
                 windows.add(pid, hwnd.0 as isize, title_of(hwnd));
             }
         }
+
         BOOL(1)
     }
 

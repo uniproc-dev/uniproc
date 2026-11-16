@@ -96,6 +96,7 @@ impl ProcessesSettingsPage {
             ProcessesSettingsMsg::MoveSection(section, step) => {
                 if let Some(sections) = self.sections.shifted(section, step) {
                     self.sections = sections;
+
                     if let Some(ranks) = &self.section_ranks {
                         self.sections.store(ranks);
                     }
@@ -104,18 +105,21 @@ impl ProcessesSettingsPage {
             ProcessesSettingsMsg::ResetColumns => self.layout.reset(),
             ProcessesSettingsMsg::ResetSections => {
                 self.sections = SectionOrder::default();
+
                 if let Some(ranks) = &self.section_ranks {
                     SectionOrder::forget(ranks);
                 }
             }
             ProcessesSettingsMsg::MemoryAsPercent(percent) => {
                 self.memory_as_percent = percent;
+
                 if let Some(setting) = &self.memory_setting {
                     setting.set(percent);
                 }
             }
             ProcessesSettingsMsg::Expand(group, open) => {
                 self.open.retain(|kept| *kept != group);
+
                 if open {
                     self.open.push(group);
                 }
@@ -152,6 +156,7 @@ impl ProcessesSettingsPage {
                 forward.call(ProcessesSettingsMsg::MemoryAsPercent(percent));
             },
         );
+
         setting_card(
             SettingCard {
                 icon: None,
@@ -176,7 +181,9 @@ impl ProcessesSettingsPage {
                 &forward,
                 move |step| ProcessesSettingsMsg::MoveColumn(column, step),
             );
+
             let switch = shown_switch(column, self.layout.visible(column), l10n, palette, &forward);
+
             row(column, column_label(l10n, column), (moves, Some(switch)))
         });
 
@@ -186,6 +193,7 @@ impl ProcessesSettingsPage {
                 &forward,
                 move |step| ProcessesSettingsMsg::MoveSection(section, step),
             );
+
             row(section, section_label(l10n, section), (moves, None))
         });
 
@@ -207,6 +215,7 @@ impl ProcessesSettingsPage {
             palette,
             &forward,
         );
+
         let sections = expander(
             self.heading(
                 Group::Sections,
@@ -244,6 +253,7 @@ fn crumbs(
     back: Callback<()>,
 ) -> View {
     let forward = forward.clone();
+
     breadcrumb(
         ProcessesSettingsMark::Back,
         Breadcrumb {
@@ -279,10 +289,12 @@ fn expander(
         description,
         open,
     } = heading;
+
     let header = Border::new()
         .margin(Thickness::xy(0.0, setting::ExpanderHeaderInset))
         .content(card_words(title, Some(description), palette));
     let expanded = forward.clone();
+
     setting_expander()
         .mark(group.mark())
         .is_expanded(open)
@@ -310,7 +322,9 @@ fn shown_switch(
     } else {
         l10n.processes_settings_shown_off()
     };
+
     let shown = forward.clone();
+
     setting_switch(
         ProcessesSettingsMark::Shown,
         visible,
@@ -339,6 +353,7 @@ fn reset_row(
             forward.call(message);
         },
     );
+
     Grid::new()
         .columns([GridLength::Star(1.0), GridLength::Auto])
         .children((
@@ -361,6 +376,7 @@ fn move_buttons(
     let button = |mark: ProcessesSettingsMark, step: Step, icon: View| {
         let forward = forward.clone();
         let message = message.clone();
+
         Button::new()
             .mark(mark)
             .style(ButtonStyle::Subtle)
@@ -370,6 +386,7 @@ fn move_buttons(
             })
             .content(icon)
     };
+
     StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Compact)
@@ -402,6 +419,7 @@ fn row(mark: impl Mark, label: String, (moves, control): (View, Option<View>)) -
             .into(),
     ];
     let mut columns = vec![GridLength::Star(1.0), GridLength::Auto];
+
     if let Some(control) = control {
         columns.push(GridLength::Auto);
         cells.push(
@@ -412,6 +430,7 @@ fn row(mark: impl Mark, label: String, (moves, control): (View, Option<View>)) -
                 .into(),
         );
     }
+
     let line = Border::new().mark(mark).content(
         Grid::new()
             .columns(columns)

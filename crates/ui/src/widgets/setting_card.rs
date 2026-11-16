@@ -36,6 +36,7 @@ pub fn setting_switch(
     } else {
         state.foreground(palette.disabled_text)
     };
+
     let trim = (SettingCardSize::WinuiSwitchHeight - SettingCardSize::SwitchHeight) / 2.0;
     let switch = ToggleSwitch::new()
         .mark(mark)
@@ -51,6 +52,7 @@ pub fn setting_switch(
             -trim,
         ))
         .on_toggled(on_toggled);
+
     StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Header)
@@ -67,6 +69,7 @@ pub struct SettingCard {
 
 pub fn card_words(title: impl Into<String>, description: Option<String>, palette: Palette) -> View {
     let mut words: Vec<View> = vec![text(title).into()];
+
     if let Some(description) = description {
         words.push(
             caption(description)
@@ -74,6 +77,7 @@ pub fn card_words(title: impl Into<String>, description: Option<String>, palette
                 .into(),
         );
     }
+
     StackPanel::new()
         .vertical_alignment(VerticalAlignment::Center)
         .children(words)
@@ -120,9 +124,11 @@ fn bands(rows: Vec<(String, View)>, start: f64, end: f64) -> StackPanel {
                         .vertical_alignment(VerticalAlignment::Center)
                         .children((view,)),
                 );
+
             keyed(key, band)
         })
         .collect();
+
     StackPanel::new().keyed_children(bands)
 }
 
@@ -176,6 +182,7 @@ pub fn setting_card(setting: SettingCard, palette: Palette) -> View {
 
     let words = card_words(title, Some(description), palette);
     let mut parts: Vec<View> = Vec::new();
+
     if let Some(icon) = icon {
         parts.push(
             Grid::new()
@@ -186,6 +193,7 @@ pub fn setting_card(setting: SettingCard, palette: Palette) -> View {
                 .into(),
         );
     }
+
     parts.push(
         Grid::new()
             .grid_column(1)
@@ -193,6 +201,7 @@ pub fn setting_card(setting: SettingCard, palette: Palette) -> View {
             .children((words,))
             .into(),
     );
+
     parts.push(
         Grid::new()
             .grid_column(2)

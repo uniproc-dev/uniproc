@@ -5,6 +5,7 @@ pub enum SelectionMark {
 
 pub fn selection_indicator() -> windows_reactor::Border {
     use windows_reactor::{Border, HorizontalAlignment, ThemeBrush, Thickness, VerticalAlignment};
+
     Border::new()
         .opacity(1.0)
         .width(3.0)
@@ -23,10 +24,13 @@ pub fn selection_indicator_for(
     use windows_reactor::{
         Border, CornerRadius, HorizontalAlignment, ThemeBrush, Thickness, VerticalAlignment,
     };
+
     if band.top && band.bottom {
         return selection_indicator().into();
     }
+
     let reach = (height + 16.0) / 2.0;
+
     let bar = Border::new()
         .width(3.0)
         .background(ThemeBrush::Accent)
@@ -54,6 +58,7 @@ pub fn selection_indicator_for(
                 0.0
             },
         ));
+
     match (band.top, band.bottom) {
         (true, false) => bar
             .height(reach)
@@ -72,9 +77,11 @@ pub fn selected_cell(
     use guinea::winui::MarkExt;
     use windows_reactor::{Grid, keyed};
     let mut layers = vec![keyed("content", content.into())];
+
     if selected {
         layers.push(keyed("selection", selection_indicator().mark(mark)));
     }
+
     Grid::new()
         .height(crate::theme::size::ProcessRow)
         .keyed_children(layers)
@@ -91,10 +98,12 @@ pub fn keep_place<T, K: PartialEq>(
     let target = previous
         .filter(|(pinned, _)| *pinned == key)
         .map_or(current, |(_, at)| at.min(items.len() - 1));
+
     if target != current {
         let item = items.remove(current);
         items.insert(target, item);
     }
+
     Some((key, target))
 }
 
@@ -119,6 +128,7 @@ impl<T: Clone, K: PartialEq + Clone> Pinned<T, K> {
             *self = Self::default();
             return placed;
         };
+
         if self
             .place
             .as_ref()
@@ -126,7 +136,9 @@ impl<T: Clone, K: PartialEq + Clone> Pinned<T, K> {
         {
             *self = Self::default();
         }
+
         let holds = |item: &T| key(item) == selected;
+
         if !placed.iter().any(holds)
             && let Some(held) = self.held.clone()
         {
@@ -137,6 +149,7 @@ impl<T: Clone, K: PartialEq + Clone> Pinned<T, K> {
                 .min(placed.len());
             placed.insert(at, held);
         }
+
         self.place = keep_place(&mut placed, selected.clone(), holds, self.place.take());
         self.held = placed.iter().find(|item| holds(item)).cloned();
         placed

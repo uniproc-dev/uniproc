@@ -11,7 +11,9 @@ pub(super) struct Space;
 #[expect(non_upper_case_globals)]
 impl Space {
     pub(super) const MinColumn: f64 = 24.0;
+
     pub(super) const CellInset: f64 = 12.0;
+
     pub(super) const HeaderInset: f64 = 8.0;
 }
 
@@ -135,6 +137,7 @@ impl<T, C: Mark> ColumnSpec<T, C> {
         cell: impl Fn(&T) -> View + 'static,
     ) -> Self {
         let header = header.into();
+
         Self::new_with_header(
             id,
             move || TextBlock::new().text(header.clone()).into(),
@@ -249,6 +252,7 @@ impl Laid {
 
 pub(super) fn placed<T, C: Mark>(columns: &[ColumnSpec<T, C>], order: &ColumnOrder) -> Vec<usize> {
     let mut placed: Vec<usize> = (0..columns.len()).collect();
+
     if let Some((_, rest)) = placed.split_first_mut() {
         rest.sort_by_key(|&at| {
             let name = columns[at].id.name();
@@ -264,6 +268,7 @@ pub(super) fn placed<T, C: Mark>(columns: &[ColumnSpec<T, C>], order: &ColumnOrd
 
 fn slots(placed: &[usize]) -> Vec<usize> {
     let mut slots = vec![0; placed.len()];
+
     for (slot, &at) in placed.iter().enumerate() {
         slots[at] = slot;
     }

@@ -34,5 +34,6 @@ pub fn memory_view(props: &ResourceProps<'_>, section: PerformanceSection, chart
             )))
             .into(),
     };
+
     resource_view(props, body)
 }

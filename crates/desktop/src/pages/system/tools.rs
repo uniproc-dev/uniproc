@@ -26,6 +26,7 @@ impl Page for SystemTools {
         let palette = Palette::of(cx.use_context(scheme_context()));
         let on_back_hover = cx.on(|hovered: bool| hovered);
         let nav = cx.navigate::<SystemRoute>();
+
         ui::pages::system::tools_view(ToolsProps {
             state: &state,
             dispatch: &dispatch,

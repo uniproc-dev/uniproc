@@ -21,11 +21,13 @@ impl Page for Memory {
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (metrics, _) = cx.read::<MetricsState>();
         let (settings, _) = cx.read::<SettingsState>();
         let section = cx.use_context(section_context());
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         memory_view(
             &ResourceProps {
                 state: &metrics.performance,

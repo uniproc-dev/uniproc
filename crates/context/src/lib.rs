@@ -63,16 +63,19 @@ impl IconCache {
                     Some(png) => Slot::Ready(png.into()),
                     None => Slot::Missing,
                 };
+
                 let available = matches!(slot, Slot::Ready(_));
                 filled
                     .lock()
                     .unwrap_or_else(PoisonError::into_inner)
                     .insert(extraction.key, slot);
+
                 if available {
                     completed.fetch_add(1, Ordering::Release);
                 }
             }
         });
+
         if let Err(err) = spawned {
             tracing::warn!(?err, "context: icon extraction thread did not start");
         }
@@ -90,6 +93,7 @@ impl IconCache {
 
     pub fn icon(&self, req: IconRequest) -> Option<Arc<[u8]>> {
         let package = req.package_full_name.filter(|s| !s.is_empty());
+
         match package {
             Some(package) => {
                 self.lookup(package.to_string(), || Source::Package(package.to_string()))
@@ -103,11 +107,13 @@ impl IconCache {
         if handle == 0 {
             return None;
         }
+
         self.lookup(format!("window:{handle}"), || Source::Window(handle))
     }
 
     fn lookup(&self, key: String, source: impl FnOnce() -> Source) -> Option<Arc<[u8]>> {
         let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+
         match slots.get(&key) {
             Some(Slot::Ready(png)) => Some(png.clone()),
             Some(Slot::Pending | Slot::Missing) => None,
@@ -117,6 +123,7 @@ impl IconCache {
                     key: key.clone(),
                     source: source(),
                 });
+
                 if queued.is_err() {
                     slots.insert(key, Slot::Missing);
                 }
@@ -138,6 +145,7 @@ fn extract_png(extraction: &Extraction) -> Option<Vec<u8>> {
         Source::File(path) => extract::extract_icon_rgba(path),
         Source::Window(handle) => extract::extract_window_icon_rgba(*handle),
     }?;
+
     encode::encode_png(image.width, image.height, &image.pixels)
         .inspect_err(|err| {
             tracing::warn!(?err, key = extraction.key, "context: icon did not encode")

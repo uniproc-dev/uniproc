@@ -27,6 +27,7 @@ impl Page for Activity {
         let forward = cx.on(|message: ActivityPageMsg| message);
         let menu = forward.clone();
         let selection = forward.clone();
+
         crate::table_events::watch(
             cx,
             Some(Callback::new(move |()| {
@@ -36,14 +37,17 @@ impl Page for Activity {
                 selection.call(ActivityPageMsg::Deselect)
             })),
         );
+
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (state, dispatch) = cx.read::<ActivityState>();
         let nav = cx.navigate::<ActivityRoute>();
         let manage = Callback::new(move |()| {
             let _ = nav.to(ActivityRoute::Groups);
         });
+
         self.0
             .view(&state, &dispatch, &l10n, palette, forward, manage)
     }

@@ -42,6 +42,7 @@ fn console_owner<'a>(
             .copied()
             .filter(|parent| host.start_time == 0 || parent.start_time <= host.start_time);
     };
+
     let is_client = |pid: u32| clients.iter().any(|c| c.pid == pid);
     clients
         .iter()
@@ -63,7 +64,9 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
     } else {
         HashMap::new()
     };
+
     let mut console_clients: HashMap<u32, Vec<&WindowsProcessStats>> = HashMap::new();
+
     if has_console_hosts {
         for p in report.processes.iter().filter(|p| p.console_host_pid != 0) {
             console_clients
@@ -72,12 +75,15 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
                 .push(p);
         }
     }
+
     let mut known_signatures: HashMap<&str, SignatureStatus> = HashMap::new();
+
     for p in &report.processes {
         if p.signature != SignatureStatus::Unknown && !p.image_path.is_empty() {
             known_signatures.insert(&p.image_path, p.signature);
         }
     }
+
     let signature_of = |p: &WindowsProcessStats| match p.signature {
         SignatureStatus::Unknown => known_signatures
             .get(&*p.image_path)
@@ -85,13 +91,16 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
             .unwrap_or(SignatureStatus::Unknown),
         known => known,
     };
+
     let mut hosted: HashMap<u32, Vec<HostedService>> = HashMap::new();
+
     for service in report.services.iter().filter(|s| s.pid != 0) {
         hosted.entry(service.pid).or_default().push(HostedService {
             name: service.name.clone(),
             display_name: service.display_name.clone(),
         });
     }
+
     let services: HashMap<u32, Arc<[HostedService]>> = hosted
         .into_iter()
         .map(|(pid, mut list)| {
@@ -106,6 +115,7 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
                 others: 0,
             });
         }
+
         if is_service_host(p) {
             return services.get(&p.pid).and_then(|list| {
                 list.first().map(|first| Owner {
@@ -116,6 +126,7 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
         }
         None
     };
+
     let service = report
         .services
         .iter()
@@ -186,6 +197,7 @@ fn gpu_engine(engine: GpuEngineId, gpus: &[WindowsGpu]) -> Option<GpuEngineLabel
         .find(|known| known.ordinal == engine.ordinal)?
         .name
         .clone();
+
     Some(GpuEngineLabel {
         adapter: adapter as u32,
         engine: name,

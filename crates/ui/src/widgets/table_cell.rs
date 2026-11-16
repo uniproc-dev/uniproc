@@ -25,6 +25,7 @@ impl Heat {
 impl Heat {
     pub fn alpha(self) -> u8 {
         let clamped = self.share.clamp(0.0, 1.0);
+
         if clamped < self.threshold {
             return 0;
         }
@@ -54,6 +55,7 @@ pub fn cell_text(content: impl Into<String>) -> TextBlock {
 
 pub fn dimmed(content: impl Into<View>, dim: bool) -> View {
     let content = content.into();
+
     if dim {
         Border::new()
             .opacity(opacity::Stopped)
@@ -80,10 +82,12 @@ pub fn heat_cell(content: impl Into<String>, intensity: f32, accent: Color) -> V
         threshold: Heat::Threshold,
         color: accent,
     };
+
     let wash = Color {
         a: heat.alpha(),
         ..accent
     };
+
     Border::new()
         .background(wash)
         .corner_radius(radius::Control)
@@ -111,6 +115,7 @@ pub fn metric_cell(metric: Metric, palette: Palette) -> View {
     };
 
     let mut layers = Vec::new();
+
     if let Some(heat) = metric.heat.filter(|heat| heat.alpha() > 0) {
         layers.push(keyed(
             "heat",
@@ -123,6 +128,7 @@ pub fn metric_cell(metric: Metric, palette: Palette) -> View {
                 .margin(Thickness::uniform(space::Compact)),
         ));
     }
+
     layers.push(keyed("value", value));
 
     Grid::new()

@@ -60,6 +60,7 @@ fn home_for(homes: &mut Vec<Home>, pid_ns: u64) -> &mut Home {
                 kind: EnvironmentKind::Unknown,
                 processes: Vec::new(),
             });
+
             homes.len() - 1
         }
     };
@@ -68,6 +69,7 @@ fn home_for(homes: &mut Vec<Home>, pid_ns: u64) -> &mut Home {
 
 fn name_home(homes: &mut Vec<Home>, environment: &LinuxEnvironmentInfo) {
     let home = home_for(homes, environment.pid_ns);
+
     if names(environment.kind) && !names(home.kind) {
         home.name = Arc::from(environment.name.as_str());
         home.kind = environment.kind;
@@ -83,15 +85,18 @@ pub fn environments_from_scan(
     rates.apply(&mut rows, now);
 
     let mut homes: Vec<Home> = Vec::new();
+
     for environment in &scan.environments {
         name_home(&mut homes, environment);
     }
+
     for (p, row) in scan.processes.iter().zip(rows) {
         let local_pid = if p.local_pid == 0 {
             p.global_pid
         } else {
             p.local_pid
         };
+
         home_for(&mut homes, p.pid_ns).processes.push(WslProcess {
             global_pid: p.global_pid,
             row: ProcessRow {

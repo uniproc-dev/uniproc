@@ -13,6 +13,7 @@ pub struct SystemArea;
 impl Layout for SystemArea {
     fn install(cx: &Install, deps: SystemDeps) -> anyhow::Result<Self> {
         cx.install::<SystemFeature>(&deps)?;
+
         Ok(Self)
     }
 

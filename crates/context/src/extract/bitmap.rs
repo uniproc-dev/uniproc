@@ -12,13 +12,16 @@ pub struct RgbaImage {
 pub(super) unsafe fn hicon_to_rgba(hicon: HICON) -> Option<RgbaImage> {
     unsafe {
         let mut icon_info = ICONINFO::default();
+
         if !GetIconInfo(hicon, &mut icon_info).as_bool() {
             return None;
         }
+
         let _color_guard = GdiObjectGuard(icon_info.hbmColor);
         let _mask_guard = GdiObjectGuard(icon_info.hbmMask);
 
         let hdc = GetDC(Option::from(HWND(std::ptr::null_mut())));
+
         if hdc.0.is_null() {
             return None;
         }
@@ -32,10 +35,12 @@ pub(super) unsafe fn hicon_to_rgba(hicon: HICON) -> Option<RgbaImage> {
 
         let w = bm.bmWidth;
         let h = bm.bmHeight.abs();
+
         if described == 0 || w <= 0 || h <= 0 {
             let _ = ReleaseDC(Option::from(HWND(std::ptr::null_mut())), hdc);
             return None;
         }
+
         let mut buffer = vec![0u8; w as usize * h as usize * 4];
 
         let mut bmi = BITMAPINFOHEADER {
@@ -57,12 +62,14 @@ pub(super) unsafe fn hicon_to_rgba(hicon: HICON) -> Option<RgbaImage> {
             &mut bmi as *mut _ as *mut _,
             DIB_RGB_COLORS as u32,
         );
+
         if scan_lines == 0 {
             let _ = ReleaseDC(Option::from(HWND(std::ptr::null_mut())), hdc);
             return None;
         }
 
         let has_alpha = bgra_swap_and_detect_alpha(&mut buffer);
+
         if !has_alpha {
             match read_and_mask(hdc, icon_info.hbmMask, w, h) {
                 Some(mask) => apply_and_mask(&mut buffer, &mask, w, h),
@@ -100,6 +107,7 @@ unsafe fn read_and_mask(hdc: HDC, hbmp: HBITMAP, w: i32, h: i32) -> Option<Vec<u
             },
             colors: [RGBQUAD::default(); 2],
         };
+
         let scan_lines = GetDIBits(
             hdc,
             hbmp,
@@ -109,9 +117,11 @@ unsafe fn read_and_mask(hdc: HDC, hbmp: HBITMAP, w: i32, h: i32) -> Option<Vec<u
             &mut bmi as *mut _ as *mut _,
             DIB_RGB_COLORS as u32,
         );
+
         if scan_lines == 0 {
             return None;
         }
+
         Some(buffer)
     }
 }
@@ -124,11 +134,13 @@ struct MonochromeInfo {
 
 fn apply_and_mask(buffer: &mut [u8], mask: &[u8], w: i32, h: i32) {
     let stride = ((w as usize).div_ceil(32)) * 4;
+
     for y in 0..h as usize {
         for x in 0..w as usize {
             let Some(&byte) = mask.get(y * stride + x / 8) else {
                 continue;
             };
+
             let transparent = (byte >> (7 - (x % 8))) & 1 == 1;
             let idx = (y * w as usize + x) * 4;
             buffer[idx + 3] = if transparent {
@@ -143,6 +155,7 @@ fn apply_and_mask(buffer: &mut [u8], mask: &[u8], w: i32, h: i32) {
 pub(super) unsafe fn hbitmap_to_rgba(hbitmap: HBITMAP) -> Option<RgbaImage> {
     unsafe {
         let hdc = GetDC(None);
+
         if hdc.0.is_null() {
             return None;
         }
@@ -153,6 +166,7 @@ pub(super) unsafe fn hbitmap_to_rgba(hbitmap: HBITMAP) -> Option<RgbaImage> {
             std::mem::size_of::<BITMAP>() as i32,
             Some(&mut bm as *mut _ as *mut _),
         );
+
         if res == 0 {
             ReleaseDC(None, hdc);
             return None;
@@ -160,10 +174,12 @@ pub(super) unsafe fn hbitmap_to_rgba(hbitmap: HBITMAP) -> Option<RgbaImage> {
 
         let w = bm.bmWidth;
         let h = bm.bmHeight.abs();
+
         if w <= 0 || h <= 0 {
             ReleaseDC(None, hdc);
             return None;
         }
+
         let mut buffer = vec![0u8; w as usize * h as usize * 4];
 
         let mut bmi = BITMAPINFOHEADER {
@@ -185,17 +201,21 @@ pub(super) unsafe fn hbitmap_to_rgba(hbitmap: HBITMAP) -> Option<RgbaImage> {
             &mut bmi as *mut _ as *mut _,
             DIB_RGB_COLORS as u32,
         );
+
         ReleaseDC(None, hdc);
+
         if scan_lines == 0 {
             return None;
         }
 
         let has_alpha = bgra_swap_and_detect_alpha(&mut buffer);
+
         if !has_alpha {
             for chunk in buffer.chunks_exact_mut(4) {
                 chunk[3] = 255;
             }
         }
+
         Some(RgbaImage {
             pixels: buffer,
             width: w as u32,
@@ -206,8 +226,10 @@ pub(super) unsafe fn hbitmap_to_rgba(hbitmap: HBITMAP) -> Option<RgbaImage> {
 
 fn bgra_swap_and_detect_alpha(buffer: &mut [u8]) -> bool {
     let mut has_alpha = false;
+
     for chunk in buffer.chunks_exact_mut(4) {
         chunk.swap(0, 2);
+
         if chunk[3] > 0 {
             has_alpha = true;
         }

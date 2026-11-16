@@ -72,8 +72,10 @@ struct Span {
 fn spans(rows: &[DisplayRow]) -> Vec<Span> {
     let mut spans: Vec<Span> = Vec::new();
     let mut y = 0.0;
+
     for d in rows {
         let bottom = y + d.height();
+
         match (&d.section, spans.last_mut()) {
             (Some(section), _) => spans.push(Span {
                 id: section.id,
@@ -92,6 +94,7 @@ pub(crate) fn placement(rows: &[DisplayRow], grab: &Grab) -> Option<Placement> {
     if !grab.moved() {
         return None;
     }
+
     let spans = spans(rows);
     let from = spans.iter().position(|span| span.id == grab.section)?;
     let pointer = spans[from].top + grab.offset + (grab.at - grab.from);
@@ -99,6 +102,7 @@ pub(crate) fn placement(rows: &[DisplayRow], grab: &Grab) -> Option<Placement> {
         .iter()
         .position(|span| pointer < span.bottom)
         .unwrap_or(spans.len() - 1);
+
     match over.cmp(&from) {
         Ordering::Equal => None,
         Ordering::Less => Some(Placement {
@@ -114,11 +118,14 @@ pub(crate) fn mark(rows: &mut [DisplayRow], grab: &Grab, placement: Option<Place
     if !grab.moved() || !grab.held {
         return;
     }
+
     let heading =
         |d: &DisplayRow, id: SectionId| d.section.as_ref().is_some_and(|section| section.id == id);
+
     for d in rows.iter_mut() {
         d.lifted = heading(d, grab.section);
     }
+
     let edge = match placement {
         Some(Placement { before: Some(id) }) => rows
             .iter_mut()
@@ -127,6 +134,7 @@ pub(crate) fn mark(rows: &mut [DisplayRow], grab: &Grab, placement: Option<Place
         Some(Placement { before: None }) => rows.last_mut().map(|d| (d, DropEdge::Below)),
         None => None,
     };
+
     if let Some((d, edge)) = edge {
         d.drop_edge = Some(edge);
     }

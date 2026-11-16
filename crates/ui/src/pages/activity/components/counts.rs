@@ -20,6 +20,7 @@ pub fn counts(came: usize, went: usize, l10n: &L10n, palette: Palette) -> View {
             ))
             .tooltip(label)
     };
+
     Grid::new()
         .columns([GridLength::Auto; 2])
         .column_spacing(space::Header)

@@ -29,6 +29,7 @@ fn group_section(props: &ToolsProps<'_>, group: ToolGroup) -> View {
         ..
     } = *props;
     let mut content: Vec<View> = Vec::new();
+
     if group == ToolGroup::Sysinternals {
         content.push(
             caption(l10n.system_sysinternals_hint())
@@ -42,10 +43,12 @@ fn group_section(props: &ToolsProps<'_>, group: ToolGroup) -> View {
                 .into(),
         );
     }
+
     content.extend(
         SystemTool::in_group(group)
             .map(|tool| tool_card(state, dispatch, l10n, palette, tool, CardPlace::Catalog)),
     );
+
     settings_section(group_title(l10n, group), content)
 }
 
@@ -61,7 +64,9 @@ pub fn tools_view(props: ToolsProps<'_>) -> View {
         props.on_back_hover.clone(),
         props.back.clone(),
     );
+
     let [windows, settings, sysinternals] =
         ToolGroup::ALL.map(|group| group_section(&props, group));
+
     settings_column((crumbs, windows, settings, sysinternals))
 }

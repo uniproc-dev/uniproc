@@ -30,10 +30,12 @@ impl Page for Resources {
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (metrics, _) = cx.read::<MetricsState>();
         let (settings, _) = cx.read::<SettingsState>();
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         resources_view(ResourceListProps {
             state: &metrics.performance,
             metrics: &metrics,

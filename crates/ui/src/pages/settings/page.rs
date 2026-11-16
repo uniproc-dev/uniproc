@@ -49,6 +49,7 @@ fn start_page_label(l10n: &L10n, page: StartPage) -> String {
 
 fn theme_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
     let dispatch = dispatch.clone();
+
     setting_card(
         SettingCard {
             icon: Some(icon!(color).size(setting::Icon).build_element()),
@@ -73,6 +74,7 @@ fn start_page_card(
     palette: Palette,
 ) -> View {
     let dispatch = dispatch.clone();
+
     setting_card(
         SettingCard {
             icon: Some(icon!(start_page).size(setting::Icon).build_element()),
@@ -104,6 +106,7 @@ fn byte_units_card(
     palette: Palette,
 ) -> View {
     let dispatch = dispatch.clone();
+
     setting_card(
         SettingCard {
             icon: Some(icon!(byte_units).size(setting::Icon).build_element()),
@@ -135,6 +138,7 @@ fn network_units_card(
     palette: Palette,
 ) -> View {
     let dispatch = dispatch.clone();
+
     setting_card(
         SettingCard {
             icon: Some(icon!(network_units).size(setting::Icon).build_element()),
@@ -182,6 +186,7 @@ fn sidebar_charts_card(
             (chart.id().to_string(), toggle.into())
         })
         .collect();
+
     let header = StackPanel::new()
         .orientation(Orientation::Horizontal)
         .margin(Thickness::xy(0.0, setting::ExpanderHeaderInset))
@@ -196,6 +201,7 @@ fn sidebar_charts_card(
                 palette,
             ),
         ));
+
     setting_expander()
         .mark(SettingsMark::SidebarCharts)
         .header(header)
@@ -224,6 +230,7 @@ fn update_speed_card(
                 typed.emit(SetUpdateInterval(value.round() as u64));
             }
         });
+
     let unit =
         text(l10n.settings_update_speed_unit()).vertical_alignment(VerticalAlignment::Center);
     let slider = Slider::new()
@@ -237,6 +244,7 @@ fn update_speed_card(
         .on_value_changed(move |value: f64| {
             dispatch.emit(SetUpdateInterval(value.round() as u64));
         });
+
     let control = StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Control)
@@ -245,6 +253,7 @@ fn update_speed_card(
             value,
             unit,
         ));
+
     setting_card(
         SettingCard {
             icon: Some(icon!(top_speed).size(setting::Icon).build_element()),
@@ -270,6 +279,7 @@ pub fn settings_view(
             accent_navigation_card(state, dispatch, l10n, palette),
         ),
     );
+
     let general = settings_section(
         l10n.settings_section_general(),
         (
@@ -292,6 +302,7 @@ fn temperature_values_card(
     palette: Palette,
 ) -> View {
     let dispatch = dispatch.clone();
+
     setting_card(
         SettingCard {
             icon: None,
@@ -321,6 +332,7 @@ fn monochrome_navigation_card(
     palette: Palette,
 ) -> View {
     let dispatch = dispatch.clone();
+
     setting_card(
         SettingCard {
             icon: None,
@@ -350,6 +362,7 @@ fn accent_navigation_card(
     palette: Palette,
 ) -> View {
     let dispatch = dispatch.clone();
+
     setting_card(
         SettingCard {
             icon: None,

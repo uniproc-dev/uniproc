@@ -94,6 +94,7 @@ impl ShellNav {
                 Self::Settings => Icon::font("\u{e713}"),
             };
         }
+
         match self {
             Self::Processes => Artwork::Processes.icon(accent),
             Self::Performance => Artwork::Performance.icon(accent),
@@ -126,6 +127,7 @@ pub fn shell_view(props: ShellProps<'_>) -> View {
         width: props.width.clamp(Sidebar::MinWidth, Sidebar::MaxWidth),
         ..props
     };
+
     let title_bar = TitleBar::new()
         .preferred_height(WindowTitleBarHeight::Tall)
         .is_pane_toggle_button_visible(false)
@@ -139,7 +141,9 @@ pub fn shell_view(props: ShellProps<'_>) -> View {
                 .width(Title::SearchWidth)
                 .vertical_alignment(VerticalAlignment::Center),
         );
+
     let handle = sidebar_resize_handle(&props);
+
     let overlay = Border::new()
         .grid_row(0)
         .grid_row_span(2)
@@ -169,6 +173,7 @@ fn navigation(props: &ShellProps<'_>) -> View {
                 .is_selected(current),
         )
     };
+
     let nav_items: Vec<_> = props
         .menu
         .iter()

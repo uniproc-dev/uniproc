@@ -38,7 +38,9 @@ pub(super) fn sort_rows(rows: &mut [ServiceRow], column: ServiceColumn, descendi
             ServiceColumn::Account => folded(&a.account).cmp(folded(&b.account)),
             ServiceColumn::ServiceType => a.service_type.cmp(&b.service_type),
         };
+
         let ord = ord.then_with(|| a.name.cmp(&b.name));
+
         if descending {
             ord.reverse()
         } else {

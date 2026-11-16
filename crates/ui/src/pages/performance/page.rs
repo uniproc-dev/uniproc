@@ -75,6 +75,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
                 select_section.call(section);
             }
         });
+
     Grid::new()
         .rows([GridLength::Pixel(size::PageHeader), GridLength::Star(1.0)])
         .columns([GridLength::Pixel(Layout::Resources), GridLength::Star(1.0)])

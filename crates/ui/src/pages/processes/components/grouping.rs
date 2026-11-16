@@ -48,12 +48,14 @@ fn group_key(row: &ProcessRow) -> GroupKey {
 pub(crate) fn group_by_name(rows: &[ProcessRow], leader_pid: Option<u32>) -> Vec<ProcessGroup> {
     let mut order: Vec<GroupKey> = Vec::new();
     let mut groups: HashMap<GroupKey, Vec<ProcessRow>> = HashMap::new();
+
     for row in rows {
         let key = group_key(row);
         groups
             .entry(key.clone())
             .or_insert_with(|| {
                 order.push(key);
+
                 Vec::new()
             })
             .push(row.clone());
@@ -63,9 +65,11 @@ pub(crate) fn group_by_name(rows: &[ProcessRow], leader_pid: Option<u32>) -> Vec
         .into_iter()
         .filter_map(|name| {
             let mut members = groups.remove(&name)?;
+
             if members.is_empty() {
                 return None;
             }
+
             members.sort_unstable_by_key(|r| r.pid);
             let leader_idx = leader_pid
                 .and_then(|pid| members.iter().position(|r| r.pid == pid))
@@ -117,6 +121,7 @@ impl SectionId {
         if id == Self::PINNED {
             return Some(Self::Pinned);
         }
+
         ProcessCategory::from_id(id).map(Self::Category)
     }
 }
@@ -142,6 +147,7 @@ impl SectionOrder {
             .chain(ProcessCategory::ORDER.map(SectionId::Category))
             .collect();
         ids.sort_by_key(|id| rank(*id).unwrap_or(u32::MAX));
+
         Self(ids)
     }
 
@@ -166,6 +172,7 @@ impl SectionOrder {
             Step::Down if at + 1 < self.0.len() => self.0.get(at + 2).copied(),
             Step::Down => return None,
         };
+
         Some(self.moved(section, before))
     }
 
@@ -189,6 +196,7 @@ impl SectionOrder {
             .and_then(|before| ids.iter().position(|id| *id == before))
             .unwrap_or(ids.len());
         ids.insert(at, section);
+
         Self(ids)
     }
 }
@@ -333,6 +341,7 @@ fn one_section(groups: Vec<ProcessGroup>, pins: &Pins, wsl: &[WslEnvironment]) -
     .flatten()
     .collect();
     let environments = environments_of(wsl);
+
     if !environments.is_empty() {
         let host = sections.iter().enumerate().find_map(|(at, section)| {
             section
@@ -341,6 +350,7 @@ fn one_section(groups: Vec<ProcessGroup>, pins: &Pins, wsl: &[WslEnvironment]) -
                 .find(|group| is_wsl_host(group) && group.members.len() == 1)
                 .map(|group| (at, group.leader.pid))
         });
+
         let section = match host {
             Some((at, pid)) => {
                 sections[at].environments_under = Some(pid);
@@ -350,11 +360,14 @@ fn one_section(groups: Vec<ProcessGroup>, pins: &Pins, wsl: &[WslEnvironment]) -
                 if !sections.last().is_some_and(|section| section.id == rest_id) {
                     sections.push(Section::empty(rest_id, false));
                 }
+
                 sections.last_mut().expect("the rest was just made sure of")
             }
         };
+
         section.environments = environments;
     }
+
     if let [pinned, _] = sections.as_mut_slice() {
         pinned.ruled = true;
     }
@@ -372,6 +385,7 @@ fn split_keeping(
     let (hosts, groups): (Vec<_>, Vec<_>) = groups.into_iter().partition(is_wsl_host);
     let mut wsl_section = Section::wsl(hosts.into_iter().next(), environments_of(wsl));
     let mut by_section: HashMap<SectionId, Vec<ProcessGroup>> = HashMap::new();
+
     for group in groups {
         let id = if is_pinned(&group, pins) {
             SectionId::Pinned
@@ -385,6 +399,7 @@ fn split_keeping(
                 _ => SectionId::Category(group_category(&group)),
             }
         };
+
         by_section.entry(id).or_default().push(group);
     }
 
@@ -410,6 +425,7 @@ pub(crate) fn detach_consoles(
     let present: HashSet<u32> = rows.iter().map(|r| r.pid).collect();
     let mut rest = Vec::with_capacity(rows.len());
     let mut consoles: HashMap<u32, Vec<ProcessRow>> = HashMap::new();
+
     for row in rows {
         match row
             .owner_pid
@@ -419,6 +435,7 @@ pub(crate) fn detach_consoles(
             None => rest.push(row.clone()),
         }
     }
+
     for list in consoles.values_mut() {
         list.sort_unstable_by_key(|r| r.pid);
     }
@@ -479,6 +496,7 @@ impl SectionTotals {
 
     fn of(section: &Section) -> Self {
         let mut totals = Self::default();
+
         for group in &section.groups {
             totals.add(&group.leader);
             totals.group_count += 1;
@@ -487,21 +505,26 @@ impl SectionTotals {
                 totals.idle_cpu_percent += group.leader.cpu_percent;
             }
         }
+
         for console in section.consoles.values().flatten() {
             totals.add(console);
         }
+
         if !section.groups.iter().any(is_wsl_host) {
             for environment in &section.environments {
                 totals.add(&environment.leader);
             }
         }
+
         totals.group_count += section.absent.len() + section.environments.len();
+
         if let Some(host) = &section.host {
             let group_count = totals.group_count;
             totals = Self {
                 group_count,
                 ..Self::default()
             };
+
             totals.add(&host.leader);
         }
         totals
@@ -605,9 +628,11 @@ fn push_environment(
         }),
         ..plain_row(&environment.leader, depth)
     });
+
     if !is_expanded {
         return;
     }
+
     for process in &environment.processes {
         out.push(DisplayRow {
             wsl: Some(WslRow::Process {
@@ -628,15 +653,19 @@ fn push_with_details(
     let depth = host.depth.saturating_add(1);
     let row = host.row.clone();
     out.push(host);
+
     if !open {
         return;
     }
+
     for child in children_of(&row) {
         out.push(child_row(&row, depth, child));
     }
+
     for console in section.consoles.get(&row.pid).into_iter().flatten() {
         out.push(child_row(console, depth, Child::Console));
     }
+
     if section.hosts_environments(row.pid) {
         for environment in &section.environments {
             push_environment(out, environment, expanded, depth - 1);
@@ -659,6 +688,7 @@ pub(crate) fn flatten_for_display(
                 SectionTotals::of(section),
                 section_expanded,
             ));
+
             if !section_expanded {
                 continue;
             }
@@ -732,6 +762,7 @@ fn individual_sections(
 ) -> Vec<Section> {
     let absent = absent_pins(&groups, pins);
     let mut sections: Vec<Section> = Vec::new();
+
     for group in groups {
         let id = if is_pinned(&group, pins) {
             SectionId::Pinned
@@ -740,6 +771,7 @@ fn individual_sections(
         } else {
             SectionId::Category(ProcessCategory::ORDER[0])
         };
+
         let at = sections
             .iter()
             .position(|section| section.id == id)
@@ -749,6 +781,7 @@ fn individual_sections(
             });
         sections[at].groups.push(group);
     }
+
     if !absent.is_empty() {
         let at = sections
             .iter()
@@ -759,6 +792,7 @@ fn individual_sections(
             });
         sections[at].absent = absent;
     }
+
     if !wsl.is_empty() {
         let host = sections.iter().enumerate().find_map(|(at, section)| {
             section
@@ -767,6 +801,7 @@ fn individual_sections(
                 .find(|group| is_wsl_host(group))
                 .map(|group| (at, group.leader.pid))
         });
+
         let at = match host {
             Some((at, pid)) => {
                 sections[at].environments_under = Some(pid);
@@ -785,6 +820,7 @@ fn individual_sections(
         };
         sections[at].environments = environments_of(wsl);
     }
+
     sections.sort_by_key(|section| {
         order
             .ids()
@@ -792,6 +828,7 @@ fn individual_sections(
             .position(|id| *id == section.id)
             .unwrap_or(usize::MAX)
     });
+
     if !by_type && sections.len() > 1 && sections[0].id == SectionId::Pinned {
         sections[0].ruled = true;
     }
@@ -802,8 +839,10 @@ pub(crate) fn ancestor_pids(rows: &[ProcessRow], wanted: &[u32]) -> Vec<u32> {
     let index: HashMap<_, _> = rows.iter().map(|row| (row.pid, row)).collect();
     let mut seen: HashSet<_> = wanted.iter().copied().collect();
     let mut out = Vec::new();
+
     for pid in wanted {
         let mut current = index.get(pid).copied();
+
         while let Some(row) = current {
             let parent = row
                 .details
@@ -812,12 +851,15 @@ pub(crate) fn ancestor_pids(rows: &[ProcessRow], wanted: &[u32]) -> Vec<u32> {
             let Some(parent) = parent else {
                 break;
             };
+
             if row.details.started_at != 0 && parent.details.started_at > row.details.started_at {
                 break;
             }
+
             if !seen.insert(parent.pid) {
                 break;
             }
+
             out.push(parent.pid);
             current = Some(parent);
         }
@@ -847,13 +889,16 @@ fn forest(rows: &[&ProcessRow]) -> (Vec<usize>, Vec<Vec<usize>>) {
         })
         .collect();
     let mut state = vec![0u8; rows.len()];
+
     for start in 0..rows.len() {
         let mut path = Vec::new();
         let mut next = Some(start);
+
         while let Some(at) = next {
             if state[at] == 2 {
                 break;
             }
+
             if state[at] == 1 {
                 parents[at] = None;
                 break;
@@ -862,12 +907,15 @@ fn forest(rows: &[&ProcessRow]) -> (Vec<usize>, Vec<Vec<usize>>) {
             path.push(at);
             next = parents[at];
         }
+
         for at in path {
             state[at] = 2;
         }
     }
+
     let mut roots = Vec::new();
     let mut children = vec![Vec::new(); rows.len()];
+
     for (at, parent) in parents.into_iter().enumerate() {
         match parent {
             Some(parent) => children[parent].push(at),
@@ -885,7 +933,9 @@ pub(crate) fn flatten_for_mode(
     if mode == ProcessView::Apps {
         return flatten_for_display(sections, expanded);
     }
+
     let mut out = Vec::new();
+
     for section in sections {
         if section.headed {
             let open = !expanded.collapsed_sections.contains(&section.id);
@@ -894,17 +944,21 @@ pub(crate) fn flatten_for_mode(
                 SectionTotals::of(section),
                 open,
             ));
+
             if !open {
                 continue;
             }
         }
+
         let rows: Vec<_> = section.groups.iter().map(|group| &group.leader).collect();
         let (roots, children) = if mode == ProcessView::Tree {
             forest(&rows)
         } else {
             ((0..rows.len()).collect(), vec![Vec::new(); rows.len()])
         };
+
         let mut pending: Vec<_> = roots.into_iter().rev().map(|at| (at, 1u8)).collect();
+
         while let Some((at, depth)) = pending.pop() {
             let row = rows[at];
             let mut displayed = process_row(row, depth, expanded, section);
@@ -912,7 +966,9 @@ pub(crate) fn flatten_for_mode(
             displayed.has_children = !children[at].is_empty();
             displayed.is_expanded = expanded.processes.contains(&row.pid);
             let open = displayed.is_expanded;
+
             push_with_details(&mut out, displayed, section, expanded);
+
             if open {
                 pending.extend(
                     children[at]
@@ -922,17 +978,20 @@ pub(crate) fn flatten_for_mode(
                 );
             }
         }
+
         if section.environments_under.is_none() {
             for environment in &section.environments {
                 push_environment(&mut out, environment, expanded, 1);
             }
         }
+
         out.extend(
             section
                 .absent
                 .iter()
                 .map(|(name, pin)| DisplayRow::absent(name, pin)),
         );
+
         if section.ruled
             && let Some(last) = out.last_mut()
         {
@@ -1004,6 +1063,7 @@ fn compare_by(column: ProcessColumn, a: &ProcessRow, b: &ProcessRow) -> Ordering
                     .as_ref()
                     .map(|label| (label.adapter, label.engine.clone()))
             };
+
             key(a).cmp(&key(b))
         }
         ProcessColumn::Platform => a.details.architecture.cmp(&b.details.architecture),
@@ -1030,6 +1090,7 @@ fn compare_rows(
     } else {
         compare_by(order.column, a, b)
     };
+
     let primary = if order.descending {
         primary.reverse()
     } else {
@@ -1071,8 +1132,10 @@ impl CpuSort {
                 Some(false) => cpu >= 0.4,
                 None => cpu >= 0.3,
             };
+
             next.insert(key, active);
         }
+
         if order.column == ProcessColumn::Cpu {
             let key = |item: &T| {
                 let row = row(item);
@@ -1083,6 +1146,7 @@ impl CpuSort {
                         0
                     }
                 });
+
                 let name: String = row
                     .display_name
                     .chars()
@@ -1090,6 +1154,7 @@ impl CpuSort {
                     .collect();
                 (cpu, name, row.name.clone(), row.pid)
             };
+
             if order.descending {
                 rows.sort_by_cached_key(|item| {
                     let (cpu, name, raw, pid) = key(item);
@@ -1112,6 +1177,7 @@ fn sort_groups(sections: &mut [Section], order: &Order) {
 #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.sort")]
 fn sort_groups_with_cpu(sections: &mut [Section], order: &Order, cpu: &mut CpuSort) {
     let mut next = HashMap::new();
+
     for section in sections {
         cpu.sort(
             &mut next,
@@ -1120,6 +1186,7 @@ fn sort_groups_with_cpu(sections: &mut [Section], order: &Order, cpu: &mut CpuSo
             |g| &g.leader,
             |g| CpuIdentity::Group(group_key(&g.leader)),
         );
+
         for group in &mut section.groups {
             cpu.sort(
                 &mut next,
@@ -1129,6 +1196,7 @@ fn sort_groups_with_cpu(sections: &mut [Section], order: &Order, cpu: &mut CpuSo
                 |r| CpuIdentity::Process(r.pid, r.name.clone()),
             );
         }
+
         cpu.sort(
             &mut next,
             &mut section.environments,
@@ -1136,6 +1204,7 @@ fn sort_groups_with_cpu(sections: &mut [Section], order: &Order, cpu: &mut CpuSo
             |e| &e.leader,
             |e| CpuIdentity::Environment(e.pid_ns),
         );
+
         for environment in &mut section.environments {
             let ns = environment.pid_ns;
             cpu.sort(
@@ -1147,6 +1216,7 @@ fn sort_groups_with_cpu(sections: &mut [Section], order: &Order, cpu: &mut CpuSo
             );
         }
     }
+
     cpu.active = next;
 }
 
@@ -1196,6 +1266,7 @@ impl ProcessGroup {
         for member in &mut self.members {
             member.clone_from(latest[&member.pid]);
         }
+
         self.members.sort_unstable_by_key(|row| row.pid);
         self.leader = group_leader(&self.members, latest[&self.leader.pid]);
     }
@@ -1206,9 +1277,11 @@ fn refresh_groups(sections: &mut [Section], latest: &HashMap<u32, &ProcessRow>) 
         for group in &mut section.groups {
             group.refresh(latest);
         }
+
         for console in section.consoles.values_mut().flatten() {
             console.clone_from(latest[&console.pid]);
         }
+
         if let Some(host) = &mut section.host {
             host.refresh(latest);
         }
@@ -1280,6 +1353,7 @@ impl GroupsCache {
             || self.by_type != by_type
             || self.pins != *pins
             || self.section_order != *section_order;
+
         if !same(&self.rows, rows) || !same(&self.wsl, wsl) || layout_changed {
             let same_wsl = same(&self.wsl, wsl)
                 || self
@@ -1295,11 +1369,13 @@ impl GroupsCache {
                 .wsl
                 .as_ref()
                 .is_some_and(|before| before.is_empty() == wsl.is_empty());
+
             if !layout_changed && exited.is_empty() && same_wsl && same_rows {
                 self.rows = Some(rows.clone());
                 self.wsl = Some(wsl.clone());
                 return &mut self.sections;
             }
+
             let reusable = !layout_changed
                 && exited.is_empty()
                 && same_wsl_layout
@@ -1312,10 +1388,12 @@ impl GroupsCache {
             } else {
                 HashMap::new()
             };
+
             if reusable && (same_rows || latest.len() == rows.len()) {
                 if !same_rows {
                     refresh_groups(&mut self.sections, &latest);
                 }
+
                 if !same_wsl {
                     for section in &mut self.sections {
                         if !section.environments.is_empty() {
@@ -1329,6 +1407,7 @@ impl GroupsCache {
                 } else {
                     (rows.to_vec(), HashMap::new())
                 };
+
                 rest.extend(exited.iter().cloned());
                 let groups = if mode == ProcessView::Apps {
                     group_by_name(&rest, selected)
@@ -1340,6 +1419,7 @@ impl GroupsCache {
                         })
                         .collect()
                 };
+
                 self.sections = if mode != ProcessView::Apps {
                     individual_sections(groups, pins, wsl, by_type, section_order)
                 } else if by_type {
@@ -1347,10 +1427,13 @@ impl GroupsCache {
                 } else {
                     one_section(groups, pins, wsl)
                 };
+
                 attach_consoles(&mut self.sections, consoles);
             }
+
             self.pins.clone_from(pins);
             self.section_order.clone_from(section_order);
+
             sort_groups_with_cpu(&mut self.sections, order, &mut self.cpu);
             self.rows = Some(rows.clone());
             self.wsl = Some(wsl.clone());
@@ -1414,6 +1497,7 @@ pub(crate) fn selected_rows(sections: &[Section], selection: Option<Selection>) 
     let Some(selection) = selection else {
         return Vec::new();
     };
+
     for section in sections {
         for group in &section.groups {
             match selection {
@@ -1428,12 +1512,14 @@ pub(crate) fn selected_rows(sections: &[Section], selection: Option<Selection>) 
                 Selection::Linux(_) => return Vec::new(),
             }
         }
+
         if let Selection::Process(pid) = selection
             && let Some(console) = section.consoles.values().flatten().find(|c| c.pid == pid)
         {
             return vec![console.clone()];
         }
     }
+
     Vec::new()
 }
 
@@ -1446,12 +1532,14 @@ pub(crate) fn resolve_selections(
     keys: &HashSet<Selection>,
 ) -> HashMap<Selection, (SectionId, Vec<ProcessRow>)> {
     let mut found = HashMap::new();
+
     for section in sections {
         for group in &section.groups {
             for row in &group.members {
                 if keys.contains(&Selection::Process(row.pid)) {
                     found.insert(Selection::Process(row.pid), (section.id, vec![row.clone()]));
                 }
+
                 if keys.contains(&Selection::Group(row.pid)) {
                     found.insert(
                         Selection::Group(row.pid),
@@ -1460,6 +1548,7 @@ pub(crate) fn resolve_selections(
                 }
             }
         }
+
         for row in section.consoles.values().flatten() {
             if keys.contains(&Selection::Process(row.pid)) {
                 found.insert(Selection::Process(row.pid), (section.id, vec![row.clone()]));
@@ -1471,12 +1560,14 @@ pub(crate) fn resolve_selections(
 
 pub(crate) fn group_member_ids(sections: &[Section]) -> HashMap<u32, Rc<[u32]>> {
     let mut groups = HashMap::new();
+
     for group in sections
         .iter()
         .flat_map(|section| &section.groups)
         .filter(|group| group.members.len() > 1)
     {
         let pids: Rc<[u32]> = group.members.iter().map(|row| row.pid).collect();
+
         for row in &group.members {
             groups.insert(row.pid, pids.clone());
         }
@@ -1521,6 +1612,7 @@ impl Held {
         if selection.is_none() || self.selection != selection {
             return Vec::new();
         }
+
         self.rows
             .iter()
             .filter(|gone| !rows.iter().any(|row| row.pid == gone.pid))
@@ -1532,6 +1624,7 @@ impl Held {
         if self.selection != selection {
             self.section = section_of(sections, selection);
         }
+
         self.selection = selection;
         self.rows = selected_rows(sections, selection);
     }
@@ -1545,6 +1638,7 @@ impl Held {
         if self.selection != Some(selection) {
             self.section = section;
         }
+
         self.selection = Some(selection);
         self.rows = rows;
     }
@@ -1572,6 +1666,7 @@ fn exited_copy(row: &ProcessRow) -> ProcessRow {
 
 fn paint_block(block: &mut [DisplayRow]) {
     let last = block.len() - 1;
+
     for (i, d) in block.iter_mut().enumerate() {
         d.highlight = Some(Highlight {
             top: i == 0,
@@ -1587,6 +1682,7 @@ fn highlight_process(rows: &mut [DisplayRow], pid: u32) {
     else {
         return;
     };
+
     let details = if rows[host].details_expanded {
         let depth = rows[host].depth;
         rows[host + 1..]
@@ -1596,6 +1692,7 @@ fn highlight_process(rows: &mut [DisplayRow], pid: u32) {
     } else {
         0
     };
+
     paint_block(&mut rows[host..=host + details]);
 }
 
@@ -1603,18 +1700,24 @@ pub(crate) fn highlight(rows: &mut [DisplayRow], selection: Option<Selection>) {
     let Some(selection) = selection else {
         return;
     };
+
     if let Selection::Process(pid) = selection {
         highlight_process(rows, pid);
         return;
     }
+
     if let Selection::Linux(global_pid) = selection {
         let wanted = Some(WslRow::Process { global_pid });
+
         if let Some(at) = rows.iter().position(|d| d.wsl == wanted) {
             paint_block(&mut rows[at..=at]);
         }
+
         return;
     }
+
     let mut at = 0;
+
     while at < rows.len() {
         let heading = &rows[at];
         let members = if heading.section.is_none() && heading.depth == 1 && heading.is_expanded {
@@ -1622,7 +1725,9 @@ pub(crate) fn highlight(rows: &mut [DisplayRow], selection: Option<Selection>) {
         } else {
             0
         };
+
         let span = &mut rows[at..=at + members];
+
         if let Selection::Group(pid) = selection
             && span[0].section.is_none()
             && !span[0].absent
@@ -1637,6 +1742,7 @@ pub(crate) fn highlight(rows: &mut [DisplayRow], selection: Option<Selection>) {
 
 pub(crate) fn highlight_many(rows: &mut [DisplayRow], keys: &HashSet<Selection>) {
     let mut at = 0;
+
     while at < rows.len() {
         let row = &rows[at];
         let group = row.section.is_none()
@@ -1650,10 +1756,12 @@ pub(crate) fn highlight_many(rows: &mut [DisplayRow], keys: &HashSet<Selection>)
             Some(WslRow::Process { global_pid }) => keys.contains(&Selection::Linux(global_pid)),
             _ => false,
         };
+
         if !group && !process && !linux {
             at += 1;
             continue;
         }
+
         let depth = row.depth;
         let children = if group && row.depth == 1 && row.is_expanded {
             rows[at + 1..]
@@ -1668,6 +1776,7 @@ pub(crate) fn highlight_many(rows: &mut [DisplayRow], keys: &HashSet<Selection>)
         } else {
             0
         };
+
         paint_block(&mut rows[at..=at + children]);
         at += children + 1;
     }
@@ -1678,6 +1787,7 @@ impl DisplayRow {
         if let Some(section) = &self.section {
             return format!("section/{}", section.id.id()).into();
         }
+
         if let Some(wsl) = &self.wsl {
             return match wsl {
                 WslRow::Environment { pid_ns, .. } => format!("wsl/environment/{pid_ns}"),
@@ -1685,11 +1795,14 @@ impl DisplayRow {
             }
             .into();
         }
+
         if self.absent {
             return format!("absent/{}", self.row.name).into();
         }
+
         let pid = self.row.pid;
         let started = self.row.details.started_at;
+
         match &self.child {
             Some(Child::Window(window)) => format!("window/{pid}/{started}/{}", window.handle),
             Some(Child::Service(service)) => format!("service/{pid}/{started}/{}", service.name),
@@ -1818,6 +1931,7 @@ pub(crate) fn keep_member_place(
         .find(|group| {
             group.members.len() > 1 && group.members.iter().any(|member| member.pid == pid)
         })?;
+
     keep_place(
         &mut group.members,
         pid,
@@ -1836,29 +1950,36 @@ pub(crate) fn keep_group_place(
     let section = sections
         .iter()
         .position(|section| section.groups.iter().any(holds))?;
+
     keep_place(&mut sections[section].groups, pid, holds, previous)
 }
 
 fn hold_positions<T>(items: &mut Vec<T>, destination: impl Fn(usize, &T) -> Option<usize>) {
     let mut fixed = Vec::new();
     let mut moving = Vec::new();
+
     for (at, item) in items.drain(..).enumerate() {
         match destination(at, &item) {
             Some(at) => fixed.push((at, item)),
             None => moving.push(item),
         }
     }
+
     fixed.sort_by_key(|(at, _)| *at);
     let mut moving = moving.into_iter();
+
     for (at, item) in fixed {
         while items.len() < at {
             let Some(next) = moving.next() else {
                 break;
             };
+
             items.push(next);
         }
+
         items.push(item);
     }
+
     items.extend(moving);
 }
 
@@ -1869,6 +1990,7 @@ pub(crate) fn keep_many_places(
 ) {
     let selected: HashSet<_> = pids.iter().copied().collect();
     previous.retain(|pid, _| selected.contains(pid));
+
     for section in sections {
         hold_positions(&mut section.groups, |at, group| {
             group
@@ -1877,12 +1999,14 @@ pub(crate) fn keep_many_places(
                 .find(|row| selected.contains(&row.pid))
                 .map(|row| previous.get(&row.pid).map(|place| place.0).unwrap_or(at))
         });
+
         for (at, group) in section.groups.iter_mut().enumerate() {
             hold_positions(&mut group.members, |index, row| {
                 selected
                     .contains(&row.pid)
                     .then(|| previous.get(&row.pid).map(|place| place.1).unwrap_or(index))
             });
+
             for (index, row) in group
                 .members
                 .iter()

@@ -17,6 +17,7 @@ use windows_reactor::{Callback, View};
 
 pub(super) fn open_settings(store: &Store) -> anyhow::Result<ServicesSettingsMaps> {
     let settings = store.try_settings::<ServicesSettings>()?;
+
     Ok(ServicesSettingsMaps {
         columns: settings.columns().clone(),
         order: settings.order().clone(),
@@ -43,19 +44,23 @@ impl Page for Services {
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ServicesMsg| message);
         let menu = forward.clone();
+
         crate::table_events::watch(
             cx,
             Some(Callback::new(move |()| menu.call(ServicesMsg::MenuDismiss))),
             None,
         );
+
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (state, dispatch) = cx.read::<ServicesState>();
         let nav = cx.navigate::<ServicesRoute>();
         let settings = windows_reactor::Callback::new(move |()| {
             let _ = nav.to(ServicesRoute::Settings);
         });
+
         let operations = windows_reactor::component::<ServiceOperations>(
             "services-operations",
             OperationsProps {
@@ -63,6 +68,7 @@ impl Page for Services {
             },
         )
         .into();
+
         self.0.view(
             &state, &dispatch, &l10n, palette, forward, settings, operations,
         )

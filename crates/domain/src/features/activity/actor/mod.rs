@@ -111,6 +111,7 @@ impl ActivityActor {
         if self.heard.is_empty() && !self.wanted && self.hovering.is_none() {
             return None;
         }
+
         let log = self.log.take()?;
         let heard = std::mem::take(&mut self.heard);
         let asked = (self.wanted && self.presented).then(|| Asked {
@@ -121,12 +122,16 @@ impl ActivityActor {
             groups: self.groups.clone(),
             area: self.area,
         });
+
         self.wanted = false;
+
         if asked.is_some() {
             self.stale = false;
         }
+
         let hover = self.hovering.take().map(|key| (key, self.groups.clone()));
         let clock = self.deps.clock;
+
         Some(tasks::work(log, heard, asked, hover, clock))
     }
 
@@ -143,9 +148,11 @@ impl ActivityActor {
 
     fn regroup(&mut self, change: impl FnOnce(&mut Vec<Group>)) {
         change(&mut self.groups);
+
         if let Err(err) = remember_groups(&self.settings, &self.groups) {
             tracing::warn!(?err, "could not keep the activity groups");
         }
+
         self.push.send(ActivityMsg::Groups(self.groups.clone()));
         self.reask();
     }

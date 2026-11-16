@@ -96,9 +96,11 @@ impl ProcessCpuChart {
         let composition = &props.state.composition;
         let palette = props.palette;
         let selected = props.state.selected_period;
+
         if selected.is_none() && !self.brushing.get() {
             self.dismissed.set(false);
         }
+
         let points: Vec<_> = props
             .metrics
             .cpu_history
@@ -106,6 +108,7 @@ impl ProcessCpuChart {
             .map(|h| h.iter().copied().collect())
             .unwrap_or_default();
         *self.latest.borrow_mut() = points.clone();
+
         if selected.is_some() && self.frozen.borrow().is_none() && !self.dismissed.get() {
             *self.frozen.borrow_mut() = Some(
                 composition
@@ -114,22 +117,27 @@ impl ProcessCpuChart {
                     .flat_map(|p| p.iter().copied())
                     .collect(),
             );
+
             if let Some(window) = composition.window {
                 self.chart
                     .set_x_range(Some((window.from as f64, window.to as f64)));
             }
         }
+
         if selected.is_none() && self.applied.get().is_some() && !self.brushing.get() {
             self.frozen.borrow_mut().take();
             self.chart.set_x_range(None);
         }
+
         let points = self.frozen.borrow().clone().unwrap_or(points);
         let clip = selected.filter(|_| !self.dismissed.get());
         self.chart.set_series_x_clip(0, None);
+
         for index in 1..=composition.layers.len() {
             self.chart
                 .set_series_x_clip(index, clip.map(|p| (p.from, p.to)));
         }
+
         let overlays = if self.dismissed.get() {
             Vec::new()
         } else {
@@ -138,6 +146,7 @@ impl ProcessCpuChart {
                 .iter()
                 .map(|layer| {
                     let mut color = color_f(layer_color(composition, layer.id, palette));
+
                     if props.hovered.is_some_and(|id| id != layer.id) {
                         color.a *= 0.25;
                     }
@@ -154,6 +163,7 @@ impl ProcessCpuChart {
                 })
                 .collect()
         };
+
         publish_chart(
             &self.chart,
             SidebarChart::Cpu,
@@ -165,6 +175,7 @@ impl ProcessCpuChart {
             false,
             overlays,
         );
+
         let changed =
             self.published
                 .borrow()
@@ -172,6 +183,7 @@ impl ProcessCpuChart {
                 .is_none_or(|(before, colors, before_clip)| {
                     !Arc::ptr_eq(before, composition) || *colors != palette || *before_clip != clip
                 });
+
         if changed && !self.dismissed.get() {
             self.chart.set_bands(
                 composition
@@ -189,16 +201,19 @@ impl ProcessCpuChart {
                     .collect(),
                 clip.map(|p| (p.from, p.to)),
             );
+
             self.chart
                 .set_band_interpolation(BandInterpolation::Monotone);
             *self.published.borrow_mut() = Some((composition.clone(), palette, clip));
         }
+
         self.sync_selection(selected);
         self.chart.set_highlighted_band(props.hovered);
     }
 
     fn sync_selection(&self, period: Option<CpuPeriod>) {
         self.chart.set_x_selection_enabled(true);
+
         if !self.dismissed.get() && self.applied.get() != period {
             self.applied.set(period);
             self.brushing.set(false);
@@ -221,8 +236,10 @@ impl Drop for PageLease {
 impl Component for PageLease {
     type Input = LeaseInput;
     type Message = ();
+
     fn create(input: &LeaseInput, _: &ComponentContext<Self>) -> Self {
         input.presented.call(true);
+
         Self(input.presented.clone())
     }
     fn input_changed(&mut self, input: &LeaseInput, _: &ComponentContext<Self>) {
@@ -274,6 +291,7 @@ fn percentage_column(
     let cell_maximum = maximum.clone();
     let missing = l10n.performance_unavailable();
     let l10n = l10n.clone();
+
     ColumnSpec::new_with_header(
         id,
         move || {
@@ -296,6 +314,7 @@ fn percentage_column(
                     }
                 })
                 .unwrap_or_else(|| missing.clone());
+
             percentage_cell(
                 cell_text(value)
                     .foreground(palette.primary_text)
@@ -335,6 +354,7 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
             } else {
                 row.name.to_string()
             };
+
             Border::new()
                 .content(
                     Grid::new()
@@ -381,12 +401,14 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
                     }
                 })
                 .unwrap_or_else(|| missing.clone());
+
             cell_text(value)
                 .foreground(palette.primary_text)
                 .horizontal_alignment(HorizontalAlignment::Right)
                 .into()
         },
     );
+
     let average = percentage_column(
         Column::Average,
         props.l10n.performance_process_chart_average(),
@@ -395,6 +417,7 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
         palette,
         |row| row.average,
     );
+
     let peak = percentage_column(
         Column::Peak,
         props.l10n.performance_process_chart_peak(),
@@ -403,9 +426,11 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
         palette,
         |row| row.peak,
     );
+
     let layers: Vec<_> = rows.iter().map(|row| row.layer).collect();
     let targets: Vec<_> = rows.iter().map(|row| row.id).collect();
     let context = props.context.clone();
+
     table(rows, vec![process, cpu, average, peak])
         .look(Look {
             selected: palette.row_hovered,
@@ -446,9 +471,11 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> OverviewChart {
                 move |event: XSelectionEvent| match event {
                     XSelectionEvent::Began(_) => {
                         brushing.set(true);
+
                         if frozen.borrow().is_none() {
                             *frozen.borrow_mut() = Some(latest.borrow().clone());
                         }
+
                         if let Some((from, to)) = painted
                             .painted_x_range()
                             .filter(|(a, b)| a.is_finite() && b.is_finite() && a < b && *b > 0.0)
@@ -481,6 +508,7 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> OverviewChart {
             format!("{:.1}", end.saturating_sub(period.to) as f64 / 1000.0),
         )
     });
+
     let information = (props.state.persistent || composition.period.is_some()).then(|| {
         Border::new()
             .mark(PerformanceMark::ProcessInspection)

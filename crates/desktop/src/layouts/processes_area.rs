@@ -13,6 +13,7 @@ pub struct ProcessesArea;
 impl Layout for ProcessesArea {
     fn install(cx: &Install, deps: ProcessesDeps) -> anyhow::Result<Self> {
         cx.install::<ProcessesFeature>(&deps)?;
+
         Ok(Self)
     }
 

@@ -23,6 +23,7 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
         ),
     };
     anyhow::ensure!(winmd.is_dir(), "no WinUI metadata at {}", winmd.display());
+
     for (filter, output) in TARGETS {
         let mut builder = windows_bindgen::builder();
         builder
@@ -35,6 +36,7 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
         builder.write();
         println!("{output}");
     }
+
     Ok(())
 }
 

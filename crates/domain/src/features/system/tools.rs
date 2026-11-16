@@ -38,6 +38,7 @@ impl EnvironmentEditor {
 fn target(tool: SystemTool) -> Target {
     let program = |file, args| Target::Program { file, args };
     let sysinternals = |names, page| Target::Sysinternals { names, page };
+
     match tool {
         SystemTool::TaskManager => program("taskmgr.exe", ""),
         SystemTool::ResourceMonitor => program("resmon.exe", ""),
@@ -118,6 +119,7 @@ fn runnable(path: &Path) -> bool {
     if path.metadata().is_ok_and(|meta| meta.is_file()) {
         return true;
     }
+
     path.symlink_metadata()
         .is_ok_and(|meta| !meta.file_type().is_symlink() && !meta.is_dir())
 }
@@ -134,6 +136,7 @@ fn search_dirs() -> Vec<PathBuf> {
     .into_iter()
     .flatten()
     .collect();
+
     for (root, key) in [
         (HKEY_CURRENT_USER, "Environment"),
         (
@@ -159,6 +162,7 @@ fn registry_path(root: HKEY, key: &str) -> Option<String> {
     let key = HSTRING::from(key);
     let value = HSTRING::from("Path");
     let mut buffer: Vec<u16> = Vec::new();
+
     for _ in 0..3 {
         let mut size = (buffer.len() * 2) as u32;
         let data = (!buffer.is_empty()).then(|| buffer.as_mut_ptr().cast());
@@ -173,6 +177,7 @@ fn registry_path(root: HKEY, key: &str) -> Option<String> {
                 Some(&mut size),
             )
         };
+
         match status.0 {
             0 if data.is_some() => {
                 let len = (size as usize / 2).min(buffer.len());

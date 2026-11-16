@@ -18,6 +18,7 @@ pub(crate) fn disconnected_overlay(
         AgentConnectionState::Outdated => l10n.processes_agent_outdated(),
         _ => l10n.processes_connecting(),
     };
+
     Border::new()
         .background(palette.layer_fill)
         .corner_radius(radius::Overlay)

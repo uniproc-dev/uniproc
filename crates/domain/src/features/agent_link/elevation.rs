@@ -56,9 +56,11 @@ pub fn wait_for_the_copy_it_replaces() {
     };
     unsafe {
         let process = OpenProcess(SYNCHRONIZE as u32, false, pid);
+
         if process.0.is_null() {
             return;
         }
+
         let _ = WaitForSingleObject(process, Handover::Wait.as_millis() as u32);
         let _ = CloseHandle(process);
     }
@@ -71,9 +73,11 @@ fn asked_at_start() -> bool {
 fn is_elevated() -> bool {
     unsafe {
         let mut token = HANDLE::default();
+
         if !OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY as u32, &mut token).as_bool() {
             return false;
         }
+
         let mut elevation = TOKEN_ELEVATION::default();
         let mut returned = 0;
         let read = GetTokenInformation(
@@ -83,6 +87,7 @@ fn is_elevated() -> bool {
             size_of::<TOKEN_ELEVATION>() as u32,
             &mut returned,
         );
+
         let _ = CloseHandle(token);
         read.as_bool() && elevation.TokenIsElevated != 0
     }
@@ -95,6 +100,7 @@ fn relaunch() -> BoxFuture<'static, Result<(), RelaunchError>> {
         .spawn(move || {
             let _ = answer.send(run_as_administrator());
         });
+
     Box::pin(async move {
         spawned.map_err(|error| RelaunchError::Failed(error.to_string()))?;
         answered.await.unwrap_or_else(|_| {
@@ -132,11 +138,14 @@ fn run_as_administrator() -> Result<(), RelaunchError> {
     };
     unsafe {
         let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED as u32);
+
         if ShellExecuteExW(&mut info).as_bool() {
             return Ok(());
         }
     }
+
     let error = WIN32_ERROR::from_thread();
+
     if error.0 == ERROR_CANCELLED as u32 {
         Err(RelaunchError::Refused)
     } else {
@@ -150,12 +159,15 @@ fn close_own_windows() {
     unsafe extern "system" fn close_if_ours(hwnd: HWND, _: LPARAM) -> BOOL {
         unsafe {
             let mut pid = 0;
+
             GetWindowThreadProcessId(hwnd, Some(&mut pid));
             let top_level = GetWindow(hwnd, GW_OWNER as u32).0.is_null();
+
             if pid == GetCurrentProcessId() && top_level && IsWindowVisible(hwnd).as_bool() {
                 let _ = PostMessageW(Some(hwnd), WM_CLOSE as u32, WPARAM(0), LPARAM(0));
             }
         }
+
         true.into()
     }
     unsafe {

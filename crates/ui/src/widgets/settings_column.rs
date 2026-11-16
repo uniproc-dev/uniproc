@@ -16,9 +16,11 @@ impl SettingsColumn {
 
 pub fn settings_section(title: impl Into<String>, cards: impl IntoViews) -> View {
     let header = body_strong(title).margin(SettingsColumn::section_header());
+
     let cards = StackPanel::new()
         .spacing(setting::CardSpacing)
         .children(cards);
+
     StackPanel::new().children((header, cards)).into()
 }
 
@@ -32,6 +34,7 @@ pub fn settings_column(children: impl IntoViews) -> View {
             space::Page,
         ))
         .children(children);
+
     ScrollViewer::new()
         .content(Grid::new().children((column,)))
         .into()

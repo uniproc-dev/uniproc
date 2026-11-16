@@ -35,6 +35,7 @@ pub(crate) fn context_menu(
             } else {
                 Border::new().width(size::Icon).height(size::Icon).into()
             };
+
             MenuLine::entry(
                 MenuMark(column.name()),
                 image,
@@ -51,6 +52,7 @@ pub(crate) fn context_menu(
         l10n.services_menu_more_columns(),
         None,
     ));
+
     popup_menu(PopupMenu {
         x,
         y,

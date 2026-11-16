@@ -31,6 +31,7 @@ impl<T> Pool<T> {
                 return self.spare.swap_remove(at);
             }
         }
+
         Arc::default()
     }
 }
@@ -43,11 +44,13 @@ pub struct Numbers {
 impl Numbers {
     pub fn put<const N: usize>(&mut self, values: [u64; N]) -> u32 {
         let at = self.bytes.len() as u32;
+
         for mut value in values {
             while value >= 0x80 {
                 self.bytes.push(value as u8 | 0x80);
                 value >>= 7;
             }
+
             self.bytes.push(value as u8);
         }
         at
@@ -56,11 +59,14 @@ impl Numbers {
     pub fn get<const N: usize>(&self, at: u32) -> [u64; N] {
         let mut values = [0; N];
         let mut bytes = self.bytes[at as usize..].iter();
+
         for value in &mut values {
             let mut shift = 0;
+
             for &byte in bytes.by_ref() {
                 *value |= u64::from(byte & 0x7f) << shift;
                 shift += 7;
+
                 if byte & 0x80 == 0 {
                     break;
                 }

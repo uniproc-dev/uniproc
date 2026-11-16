@@ -9,12 +9,14 @@ async fn main() -> anyhow::Result<()> {
 
     if probe_wsl {
         println!();
+
         wsl::probe().await?;
     } else {
         println!("\n(skipping the WSL agent; pass --wsl to include it)");
     }
 
     println!("\nall probes passed");
+
     Ok(())
 }
 
@@ -46,12 +48,17 @@ mod windows {
             "  first sample: {} / {} MHz",
             first.machine.cpu_current_mhz, first.machine.cpu_max_mhz
         );
+
         let report = get_report(&handle).await?;
+
         print_report(&report);
 
         concurrency_probe(&handle).await?;
+
         action_probe(&handle).await?;
+
         process_events_probe(&handle).await?;
+
         teardown_probe(handle).await?;
 
         Ok(())
@@ -70,6 +77,7 @@ mod windows {
             history.events.len(),
             history.lost
         );
+
         if history.history_from.is_none() {
             bail!("the first batch did not say where history starts");
         }
@@ -80,10 +88,12 @@ mod windows {
         let pid = child.id();
         let deadline = Instant::now() + Duration::from_secs(15);
         let (mut came, mut went) = (None, None);
+
         while Instant::now() < deadline && (came.is_none() || went.is_none()) {
             let batch = tokio::time::timeout(Duration::from_secs(5), handle.process_events())
                 .await
                 .context("no batch within 5 s")??;
+
             for event in batch.events.iter() {
                 match event {
                     ProcessEvent::Came(started)
@@ -92,6 +102,7 @@ mod windows {
                     {
                         came = Some(started.clone())
                     }
+
                     ProcessEvent::Went(ended)
                         if came
                             .as_ref()
@@ -103,6 +114,7 @@ mod windows {
                 }
             }
         }
+
         let came = came.with_context(|| format!("no start of cmd {pid}"))?;
         let went = went.with_context(|| format!("no exit of cmd {pid}"))?;
         println!(
@@ -113,9 +125,11 @@ mod windows {
             went.exit_code,
             went.at.saturating_sub(came.at) / 10_000
         );
+
         if went.exit_code != 7 {
             bail!("the exit does not match the start: {came:?} / {went:?}");
         }
+
         Ok(())
     }
 
@@ -136,9 +150,11 @@ mod windows {
         println!("action: setPriority(BelowNormal) on throwaway pid {pid} -> code {priority}");
 
         let kill = handle.act(WindowsAction::Kill { pid }).await;
+
         tokio::time::sleep(Duration::from_millis(300)).await;
         let exited = child.try_wait()?.is_some();
         println!("action: kill on throwaway pid {pid} -> code {kill}, exited: {exited}");
+
         if !exited {
             let _ = child.kill();
             bail!("the agent answered kill with {kill} but the process is still running");
@@ -146,6 +162,7 @@ mod windows {
 
         let missing = handle.act(WindowsAction::Kill { pid }).await;
         println!("action: kill on the same, now gone pid -> code {missing}");
+
         Ok(())
     }
 
@@ -159,6 +176,7 @@ mod windows {
             report.processes.len(),
             started.elapsed().as_millis()
         );
+
         Ok(report)
     }
 
@@ -222,11 +240,14 @@ mod windows {
         let ping_handle = handle.clone();
         let pings = tokio::spawn(async move {
             let mut worst = Duration::ZERO;
+
             for _ in 0..15 {
                 let started = Instant::now();
+
                 if ping_handle.ping().await.is_ok() {
                     worst = worst.max(started.elapsed());
                 }
+
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
             worst
@@ -238,11 +259,13 @@ mod windows {
             "concurrency: worst ping during getReport {} ms",
             worst.as_millis()
         );
+
         Ok(())
     }
 
     async fn teardown_probe(handle: WindowsClient) -> anyhow::Result<()> {
         let orphan = handle.clone();
+
         drop(handle);
 
         orphan
@@ -251,8 +274,10 @@ mod windows {
             .context("clone stopped working after a sibling dropped")?;
 
         drop(orphan);
+
         tokio::time::sleep(Duration::from_millis(100)).await;
         println!("teardown: session closed on last handle drop");
+
         Ok(())
     }
 
@@ -288,7 +313,9 @@ mod wsl {
                 &distro
             }
         );
+
         let launch = (distro.clone(), agent_path);
+
         domain::features::agents::providers::wsl::set_launch_config(move || launch.clone());
 
         let started = Instant::now();
@@ -328,6 +355,7 @@ mod wsl {
                     with_rss,
                     report.processes.len()
                 );
+
                 for p in top.iter().take(10) {
                     println!(
                         "    pid={:<6} {:<24} cpu={:.1}% rss={} kb",
@@ -338,6 +366,7 @@ mod wsl {
                 let mut busiest: Vec<_> = report.processes.iter().collect();
                 busiest.sort_by(|a, b| b.cpu_percent.total_cmp(&a.cpu_percent));
                 println!("  busiest by cpu:");
+
                 for p in busiest.iter().take(3) {
                     println!(
                         "    pid={:<6} {:<24} cpu={:.1}% rss={} kb",
@@ -346,6 +375,7 @@ mod wsl {
                 }
 
                 println!("  environments:");
+
                 for e in &report.environments {
                     let procs = report
                         .processes
@@ -357,18 +387,21 @@ mod wsl {
                         e.kind, e.mnt_ns, e.pid_ns, procs, e.name
                     );
                 }
+
                 let homeless: Vec<_> = report
                     .processes
                     .iter()
                     .filter(|p| !report.environments.iter().any(|e| e.pid_ns == p.pid_ns))
                     .collect();
                 println!("  in no environment: {}", homeless.len());
+
                 for p in homeless.iter().take(15) {
                     println!(
                         "    pid={:<6} local={:<6} mnt_ns={} pid_ns={} {:?}",
                         p.global_pid, p.local_pid, p.mnt_ns, p.pid_ns, p.name
                     );
                 }
+
                 let unnamed = report
                     .processes
                     .iter()
@@ -434,6 +467,7 @@ rm -f /tmp/uniproc-probe
             },
             label
         );
+
         if !seen {
             missing.push(label.to_string());
         }
@@ -444,9 +478,11 @@ rm -f /tmp/uniproc-probe
         let before = report(handle).await?;
         let began = Instant::now();
         let mut wsl = std::process::Command::new("wsl.exe");
+
         if !distro.is_empty() {
             wsl.args(["-d", distro]);
         }
+
         let mut load = wsl
             .args(["--", "sh", "-c", LOAD])
             .stdout(std::process::Stdio::null())
@@ -455,6 +491,7 @@ rm -f /tmp/uniproc-probe
             .context("wsl.exe did not start the load")?;
 
         let mut early = report(handle).await?;
+
         while ["yes", "python3", "curl"]
             .iter()
             .any(|name| started(&early, &before, name).is_none())
@@ -463,6 +500,7 @@ rm -f /tmp/uniproc-probe
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
             early = report(handle).await?;
         }
+
         tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
         let late = report(handle).await?;
         load.wait()?;
@@ -472,24 +510,29 @@ rm -f /tmp/uniproc-probe
         let mut missing = Vec::new();
         let named = |report, name| started(report, &before, name);
         let cpu = named(&late, "yes").map(|p| p.cpu_percent);
+
         verdict(
             "process cpu (yes)",
             cpu.is_some_and(|cpu| cpu > 1.0),
             format!("cpu_percent={cpu:?}"),
             &mut missing,
         );
+
         let written = named(&early, "python3")
             .zip(named(&late, "python3"))
             .map(|(a, b)| b.disk_write_bytes.saturating_sub(a.disk_write_bytes));
+
         verdict(
             "process disk write (python3)",
             written.is_some_and(|bytes| bytes > 0),
             format!("+{written:?} bytes in 1.5 s"),
             &mut missing,
         );
+
         let fetched = named(&early, "curl")
             .zip(named(&late, "curl"))
             .map(|(a, b)| net(b).saturating_sub(net(a)));
+
         verdict(
             "process net remote (curl)",
             fetched.is_some_and(|bytes| bytes > 0),
@@ -512,6 +555,7 @@ rm -f /tmp/uniproc-probe
             .collect();
         movers.sort_by_key(|(disk, net, _)| std::cmp::Reverse(disk + net));
         println!("  processes whose disk write or remote net grew in those 1.5 s:");
+
         for (disk, net, name) in movers.iter().take(8) {
             println!("    {name:<20} disk_write +{disk:<12} net +{net}");
         }
@@ -519,6 +563,7 @@ rm -f /tmp/uniproc-probe
         let (m0, m1) = (&before.machine, &after.machine);
         let busy = m1.busy_ns.saturating_sub(m0.busy_ns) as f64;
         let cores = f64::from(m1.cpu_count.max(1));
+
         verdict(
             "machine cpu (busy_ns)",
             busy > 0.0,
@@ -529,6 +574,7 @@ rm -f /tmp/uniproc-probe
             ),
             &mut missing,
         );
+
         verdict(
             "machine disk write",
             m1.disk_write_bytes > m0.disk_write_bytes,
@@ -538,6 +584,7 @@ rm -f /tmp/uniproc-probe
             ),
             &mut missing,
         );
+
         verdict(
             "machine net remote rx",
             m1.tcp_rx_remote_bytes > m0.tcp_rx_remote_bytes,

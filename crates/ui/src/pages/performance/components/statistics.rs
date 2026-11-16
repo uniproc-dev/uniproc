@@ -24,6 +24,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
             .foreground(props.palette.secondary_text)
             .into();
     };
+
     let l10n = props.l10n;
     let unavailable = || l10n.performance_unavailable();
     let frequency = |mhz| {
@@ -33,6 +34,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
             l10n.performance_frequency(format::ghz_precise(mhz))
         }
     };
+
     let bytes = |value| {
         if sample.total_bytes == 0 {
             unavailable()
@@ -40,6 +42,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
             format::bytes(props.units, value)
         }
     };
+
     let percent = |value: f32| {
         if value.is_finite() {
             format::percent(value)
@@ -47,6 +50,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
             unavailable()
         }
     };
+
     if props.selected == Resource::Cpu {
         let primary = Grid::new()
             .columns([GridLength::Auto; 3])
@@ -70,6 +74,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
                     props.palette,
                 )),
             ));
+
         let counts = Grid::new()
             .columns([GridLength::Auto; 3])
             .column_spacing(space::Header)
@@ -102,6 +107,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
                 })
                 .collect::<Vec<View>>(),
             );
+
         let live = StackPanel::new().spacing(space::Header).children((
             primary,
             counts,
@@ -133,6 +139,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
             ))
             .into();
     }
+
     let stats = vec![
         (l10n.performance_in_use(), bytes(sample.used_bytes())),
         (l10n.performance_available(), bytes(sample.available_bytes)),
@@ -151,6 +158,7 @@ pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> Vi
     ];
     let columns = 3;
     let rows = stats.len().div_ceil(columns);
+
     Grid::new()
         .columns(vec![GridLength::Star(1.0); columns])
         .rows(vec![GridLength::Auto; rows])

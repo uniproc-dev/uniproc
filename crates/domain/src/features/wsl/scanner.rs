@@ -43,6 +43,7 @@ fn decode_utf16le(bytes: &[u8]) -> String {
         .chunks_exact(2)
         .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
         .collect();
+
     String::from_utf16_lossy(&units)
 }
 

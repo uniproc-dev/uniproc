@@ -66,6 +66,7 @@ fn application_resources() -> Result<IMap<IInspectable, IInspectable>> {
     let application = unsafe {
         let mut current = ptr::null_mut();
         (Interface::vtable(&statics).Current)(Interface::as_raw(&statics), &mut current).ok()?;
+
         IInspectable::from_raw(current)
     };
 
@@ -77,6 +78,7 @@ fn application_resources() -> Result<IMap<IInspectable, IInspectable>> {
             &mut resources,
         )
         .ok()?;
+
         IInspectable::from_raw(resources)
     };
 
@@ -92,8 +94,10 @@ pub fn set_navigation_icon_size(task_manager_like: bool) -> Result<()> {
     } else {
         NavIcon
     };
+
     let value: IInspectable = IReference::<f64>::from(size).into();
     resources.Insert(&key, &value)?;
+
     Ok(())
 }
 
@@ -102,6 +106,7 @@ fn install() -> Result<()> {
     let transparent =
         windows_core::factory::<SolidColorBrush, windows_core::imp::IGenericFactory>()?
             .ActivateInstance::<IInspectable>()?;
+
     for name in TRANSPARENT_KEYS {
         let key: IInspectable = IReference::<HSTRING>::from(name).into();
         resources.Insert(&key, &transparent)?;

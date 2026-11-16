@@ -18,5 +18,6 @@ pub fn distro_icon(name: &str) -> View {
     } else {
         icon!(linux)
     };
+
     icon.size(size::Icon).build_element()
 }

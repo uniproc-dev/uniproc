@@ -89,9 +89,11 @@ impl ProcessChartActor {
 
     fn stop(&mut self) {
         self.epoch += 1;
+
         if let Some(watching) = self.watching.take() {
             watching.abort();
         }
+
         self.report_at = None;
     }
 
@@ -116,6 +118,7 @@ impl ProcessChartActor {
         if self.inspecting || !self.wanted {
             return None;
         }
+
         self.wanted = false;
         self.inspecting = true;
         let book = self.frozen.as_ref().unwrap_or(&self.book).clone();
@@ -127,9 +130,11 @@ impl ProcessChartActor {
                 None
             }
         });
+
         let period = self.period.or(window.filter(|_| persistent));
         let epoch = self.inspection_epoch;
         let top = self.top.clone();
+
         Some(async move {
             let mut composition = book.compose_at(period, window, &top);
             book.align_reference(&mut composition, window);

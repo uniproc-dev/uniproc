@@ -27,6 +27,7 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
             130.0
         },
     );
+
     let reading = if power {
         props
             .state
@@ -62,6 +63,7 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
             PerformanceMark::TemperatureChart,
         )
     };
+
     let content = if history.ready().is_some() {
         view
     } else {
@@ -72,6 +74,7 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
                 .horizontal_alignment(HorizontalAlignment::Center),))
             .into()
     };
+
     Grid::new()
         .rows([
             GridLength::Auto,
@@ -147,6 +150,7 @@ pub(in crate::pages::performance) fn details(
             ))
             .into()
     };
+
     Border::new()
         .mark(PerformanceMark::DetailBody)
         .vertical_alignment(VerticalAlignment::Top)

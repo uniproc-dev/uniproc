@@ -58,6 +58,7 @@ fn main() -> anyhow::Result<()> {
     })?;
 
     tracing_init::init()?;
+
     domain::features::agent_link::wait_for_the_copy_it_replaces();
 
     let recording = Rc::new(RefCell::new(None));
@@ -65,8 +66,10 @@ fn main() -> anyhow::Result<()> {
     let app_result = run(move |cx| {
         let sink = trace::current_sink().context("Guinea application trace sink is unavailable")?;
         *started.borrow_mut() = trace::perfetto::from_env(&sink)?;
+
         app::app(cx)
     });
+
     let trace_result = recording
         .borrow_mut()
         .take()
@@ -74,5 +77,6 @@ fn main() -> anyhow::Result<()> {
         .transpose();
     app_result?;
     trace_result?;
+
     Ok(())
 }

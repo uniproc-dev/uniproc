@@ -45,7 +45,9 @@ impl Component for ServiceOperations {
         if !input.operations.is_empty() {
             self.shown = input.clone();
         }
+
         let target = operations_height(input.operations.len());
+
         if self.target != target {
             self.from = self.height;
             self.target = target;
@@ -62,6 +64,7 @@ impl Component for ServiceOperations {
         } else {
             1.0 - 4.0 * (1.0 - progress).powi(3)
         };
+
         self.height = self.from + (self.target - self.from) * eased;
         self.timer =
             (self.frame < Motion::Frames).then(|| cx.set_timeout(Motion::Frame, Message::Frame));
@@ -71,6 +74,7 @@ impl Component for ServiceOperations {
         if self.height == 0.0 && self.target == 0.0 {
             return Grid::new().into();
         }
+
         operations(&self.shown, self.target > 0.0, self.height)
     }
 }

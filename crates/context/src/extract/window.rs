@@ -32,6 +32,7 @@ pub fn extract_window_icon_rgba(handle: isize) -> Option<RgbaImage> {
     if handle == 0 {
         return None;
     }
+
     let hwnd = HWND(handle as *mut _);
     let icon = asked(hwnd, ICON_SMALL2 as u32)
         .or_else(|| asked(hwnd, ICON_SMALL as u32))

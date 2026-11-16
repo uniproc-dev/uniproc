@@ -26,6 +26,7 @@ fn agent_service() -> String {
     if let Some(service) = std::env::var_os("UNIPROC_AGENT_PIPE") {
         return service.to_string_lossy().into_owned();
     }
+
     WINDOWS_AGENT_SERVICE.to_string()
 }
 
@@ -46,9 +47,11 @@ impl WindowsClient {
         interval: impl Fn() -> Duration + Send + Sync + 'static,
     ) -> anyhow::Result<Self> {
         let remote = Remote::connect_to(&agent_service(), give_up_after).await?;
+
         if !remote.can_watch() {
             return Err(Outdated(remote.agent_version().to_string()).into());
         }
+
         Ok(Self::over(Agent::Remote(remote), interval))
     }
 
@@ -92,6 +95,7 @@ impl WindowsClient {
             WindowsAction::ServicePause { name } => (name.clone(), ServiceState::Paused),
             _ => return self.feed.act(action).await,
         };
+
         tokio::time::timeout(Duration::from_secs(55), async {
             let mut watch = match self.feed.agent().watch_service(&name).await {
                 Ok(watch) => watch,
@@ -100,13 +104,17 @@ impl WindowsClient {
                     return u32::MAX;
                 }
             };
+
             if watch.next().await.is_none() {
                 return u32::MAX;
             }
+
             let code = self.feed.act(action).await;
+
             if code != 0 {
                 return code;
             }
+
             service_result(watch, desired, restarting).await
         })
         .await
@@ -125,11 +133,14 @@ async fn service_result(
 ) -> u32 {
     use uniproc_windows_agent::api::ServiceState;
     let mut saw_start = false;
+
     while let Some(status) = watch.next().await {
         saw_start |= status.state == ServiceState::StartPending;
+
         if status.state == desired {
             return 0;
         }
+
         if status.state == ServiceState::Stopped
             && desired != ServiceState::Stopped
             && (!restarting || saw_start)
@@ -177,6 +188,7 @@ mod service_operation_tests {
 impl ActsOnWindows for WindowsClient {
     fn act(&self, action: WindowsAction) -> BoxFuture<'static, u32> {
         let client = self.clone();
+
         Box::pin(async move { client.act(action).await })
     }
 }
@@ -224,6 +236,7 @@ impl AgentBackend for WindowsBackend {
     async fn ping(client: &Self::Client) -> anyhow::Result<i32> {
         let start = Instant::now();
         client.ping().await?;
+
         Ok(start.elapsed().as_millis() as i32)
     }
 
@@ -238,6 +251,7 @@ impl AgentBackend for WindowsBackend {
                 tracing::debug!("process list kept moving under the metrics, skipping this update")
             }
         }
+
         Ok(())
     }
 
@@ -246,6 +260,7 @@ impl AgentBackend for WindowsBackend {
         cx: &AsyncContext<GenericAgentActor<Self>>,
     ) -> anyhow::Result<()> {
         cx.publish(client.machine().await?);
+
         Ok(())
     }
 
@@ -254,6 +269,7 @@ impl AgentBackend for WindowsBackend {
         cx: &AsyncContext<GenericAgentActor<Self>>,
     ) -> anyhow::Result<()> {
         cx.publish(client.process_events().await?);
+
         Ok(())
     }
 
@@ -264,6 +280,7 @@ impl AgentBackend for WindowsBackend {
             }
             None => crate::features::agents::cpu::CpuTransport::Lost,
         });
+
         cx.publish(match client {
             Some(client) => WindowsTransport::Connected(Arc::new(client.clone())),
             None => WindowsTransport::Lost,

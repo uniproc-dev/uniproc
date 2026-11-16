@@ -56,6 +56,7 @@ struct Item {
 
 fn item_view(item: &Item) -> View {
     let mut layers: Vec<View> = Vec::new();
+
     if item.selected {
         layers.push(
             Border::new()
@@ -80,7 +81,9 @@ fn item_view(item: &Item) -> View {
                 .into(),
         );
     }
+
     layers.push(row_view(item));
+
     crate::widgets::table::row_surface(
         Grid::new().children(layers),
         Look::standard(item.palette),
@@ -97,6 +100,7 @@ fn key(instance: ProcessInstance) -> String {
 pub fn rows(list: Rows) -> View {
     let count = list.rows.len() + usize::from(list.earlier > 0);
     let mut revision = DefaultHasher::new();
+
     for row in list.rows.iter() {
         row.key().hash(&mut revision);
     }
@@ -120,6 +124,7 @@ pub fn rows(list: Rows) -> View {
                     .margin(Thickness::uniform(space::Cell))
                     .into();
             };
+
             item_view(&Item {
                 row: row.clone(),
                 open: list.expanded.contains(&row.key()),
@@ -130,6 +135,7 @@ pub fn rows(list: Rows) -> View {
             })
         },
     );
+
     ItemsRepeater::new()
         .mark(ActivityMark::Rows)
         .horizontal_alignment(HorizontalAlignment::Stretch)
@@ -200,6 +206,7 @@ fn pressed(
     on_press: &Callback<ProcessInstance>,
 ) -> View {
     let on_press = on_press.clone();
+
     Border::new()
         .mark(ActivityMark::Row)
         .background(Color::transparent())
@@ -228,9 +235,11 @@ pub fn launcher_text(came: &Came, l10n: &L10n) -> Option<String> {
 
 fn came_main(came: &Came, l10n: &L10n, palette: Palette) -> View {
     let mut parts = vec![keyed("name", centered(came.name.to_string()))];
+
     if let Some(from) = launcher_text(came, l10n) {
         parts.push(keyed("from", secondary(from, palette)));
     }
+
     if came.first_seen {
         parts.push(keyed(
             "first-seen",
@@ -239,6 +248,7 @@ fn came_main(came: &Came, l10n: &L10n, palette: Palette) -> View {
                 .vertical_alignment(VerticalAlignment::Center),
         ));
     }
+
     spaced(parts)
 }
 
@@ -253,6 +263,7 @@ fn came_view(item: &Item, came: &Came) -> View {
         Some(exit) => lasted(l10n, exit.lived),
         None => l10n.activity_still_running(),
     };
+
     let head = line(
         format::clock(came.at),
         icon!(came).size(size::Icon).build_element(),
@@ -260,6 +271,7 @@ fn came_view(item: &Item, came: &Came) -> View {
         secondary(trailing, *palette),
         *palette,
     );
+
     let body = if item.open {
         StackPanel::new()
             .children((head, facts(came, l10n, *palette, Line::Indent)))
@@ -267,6 +279,7 @@ fn came_view(item: &Item, came: &Came) -> View {
     } else {
         head
     };
+
     pressed(body, came.key, on_press)
 }
 
@@ -290,6 +303,7 @@ fn went_view(item: &Item, went: &Went) -> View {
             ),
         ],
     };
+
     let head = line(
         format::clock(went.exit.at),
         icon!(went).size(size::Icon).build_element(),
@@ -302,6 +316,7 @@ fn went_view(item: &Item, went: &Went) -> View {
         ),
         *palette,
     );
+
     let body = if item.open {
         StackPanel::new()
             .children((head, went_facts(went, l10n, *palette, Line::Indent)))
@@ -309,6 +324,7 @@ fn went_view(item: &Item, went: &Went) -> View {
     } else {
         head
     };
+
     pressed(body, went.key, on_press)
 }
 
@@ -326,6 +342,7 @@ fn member_view(came: &Came, l10n: &L10n, palette: Palette) -> View {
         Some(exit) => lasted(l10n, exit.lived),
         None => l10n.activity_still_running(),
     };
+
     Border::new()
         .margin(Thickness::new(Line::Icon, 0.0, 0.0, 0.0))
         .content(line(
@@ -354,6 +371,7 @@ fn series_view(item: &Item, series: &Series) -> View {
             .size(size::Icon)
             .build_element()
     };
+
     let head = line(
         format::clock(series.at),
         icon!(burst).size(size::Icon).build_element(),
@@ -365,18 +383,21 @@ fn series_view(item: &Item, series: &Series) -> View {
         super::counts::counts(series.count, series.went, l10n, *palette),
         *palette,
     );
+
     let body = if open {
         let members: Vec<KeyedView> = series
             .members
             .iter()
             .map(|came| keyed(key(came.key), member_view(came, l10n, *palette)))
             .collect();
+
         StackPanel::new()
             .children((head, StackPanel::new().keyed_children(members)))
             .into()
     } else {
         head
     };
+
     pressed(body, series.key, on_press)
 }
 

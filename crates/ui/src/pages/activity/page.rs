@@ -117,17 +117,21 @@ impl ActivityPage {
             }
             ActivityPageMsg::Press(row) => {
                 self.selected.set(Some(row));
+
                 if let Some((x, y)) = self.anchor.take() {
                     self.menu = Some(RowMenu { x, y, row });
                     return;
                 }
+
                 let expanded = Rc::make_mut(&mut self.expanded);
+
                 if !expanded.remove(&row) {
                     expanded.insert(row);
                 }
             }
             ActivityPageMsg::Pick(command) => {
                 self.menu = None;
+
                 match command {
                     PickCommand::Only(pick) => dispatch.emit(Only(Some(pick))),
                     PickCommand::Hide(pick) => dispatch.emit(Hide(pick)),
@@ -145,11 +149,13 @@ impl ActivityPage {
 
     fn on_press(&self, forward: &Callback<ActivityPageMsg>) -> Callback<ProcessInstance> {
         let mut pressing = self.pressing.borrow_mut();
+
         if let Some((source, on_press)) = &*pressing
             && source == forward
         {
             return on_press.clone();
         }
+
         let pressed = forward.clone();
         let on_press =
             Callback::new(move |row: ProcessInstance| pressed.call(ActivityPageMsg::Press(row)));
@@ -168,10 +174,13 @@ impl ActivityPage {
         let menu = self.menu.as_ref()?;
         let row = rows.iter().find(|row| row.key() == menu.row)?;
         let lines = pick_lines(row.picks(), groups, l10n, palette);
+
         if lines.is_empty() {
             return None;
         }
+
         let (picked, dismissed) = (forward.clone(), forward.clone());
+
         Some(popup_menu(PopupMenu {
             x: menu.x,
             y: menu.y,
@@ -200,10 +209,12 @@ impl ActivityPage {
             dispatch.clone(),
             dispatch.clone(),
         );
+
         let spans: Vec<KeyedView> = Span::ALL
             .into_iter()
             .map(|span| {
                 let dispatch = dispatch.clone();
+
                 keyed(
                     span.name(),
                     RadioButton::new()
@@ -215,6 +226,7 @@ impl ActivityPage {
                 )
             })
             .collect();
+
         let choices = StackPanel::new().children((
             shown(
                 ActivityMark::Came,
@@ -249,6 +261,7 @@ impl ActivityPage {
                 .on_click(move || manage.call(()))
                 .content(text(l10n.activity_menu_manage_groups())),
         ));
+
         Button::new()
             .mark(ActivityMark::Menu)
             .style(ButtonStyle::Subtle)
@@ -311,6 +324,7 @@ impl ActivityPage {
             .vertical_alignment(VerticalAlignment::Center)
             .into(),
         };
+
         Grid::new()
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .margin(Thickness::xy(space::Cell, space::Control))
@@ -348,9 +362,11 @@ impl ActivityPage {
             .horizontal_alignment(HorizontalAlignment::Center)
             .vertical_alignment(VerticalAlignment::Center)
             .into();
+
         let plot = super::components::deferred::deferred(placeholder, move || {
             let plotted = {
                 let mut kept = kept.borrow_mut();
+
                 match &*kept {
                     Some(plotted) if plotted.holds(&scatter, palette) => plotted.clone(),
                     _ => {
@@ -360,6 +376,7 @@ impl ActivityPage {
                     }
                 }
             };
+
             chart.publish(plotted, options(&scatter, &l10n, palette));
             let dispatch = dispatch.clone();
             let scatter = scatter.clone();
@@ -373,6 +390,7 @@ impl ActivityPage {
                 }
             })
         });
+
         Border::new()
             .mark(ActivityMark::Scatter)
             .height(Plot::Height)
@@ -382,10 +400,12 @@ impl ActivityPage {
 
     fn hover_card(&self, state: &ActivityState, l10n: &L10n, palette: Palette) -> Option<View> {
         let (row, hit) = (state.hovered.as_ref()?, self.chart.hovered()?);
+
         let placed = Border::new()
             .canvas_left(f64::from(hit.x) + Plot::CardGap)
             .canvas_top(f64::from(hit.y) + Plot::CardGap)
             .content(card(row, l10n, palette));
+
         Some(Canvas::new().children((placed,)).into())
     }
 
@@ -414,11 +434,14 @@ impl ActivityPage {
             l10n,
             Callback::new(move |()| all.emit(Only(None))),
         );
+
         let asked = Some((state.span, state.filter.clone()));
+
         if *self.asked.borrow() != asked {
             self.selected.set(None);
             self.asked.replace(asked);
         }
+
         let placed =
             self.pinned
                 .borrow_mut()
@@ -433,6 +456,7 @@ impl ActivityPage {
             let menu = self.row_menu(&placed, &state.groups, l10n, palette, &forward);
             let on_press = self.on_press(&forward);
             let anchored = forward;
+
             let scroller = ScrollViewer::new()
                 .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
                 .horizontal_alignment(HorizontalAlignment::Stretch)
@@ -461,6 +485,7 @@ impl ActivityPage {
                     .into(),
             ];
             layers.push(popup_layer(menu));
+
             Grid::new()
                 .mark(SelectionMark::Keeper)
                 .children(layers)
@@ -495,6 +520,7 @@ impl ActivityPage {
                 .into(),
             Border::new().grid_row(4).content(list).into(),
         ];
+
         if let Some(card) = self.hover_card(state, l10n, palette) {
             layers.push(
                 Border::new()
@@ -504,6 +530,7 @@ impl ActivityPage {
                     .into(),
             );
         }
+
         let body = Grid::new()
             .rows([
                 GridLength::Auto,
@@ -523,6 +550,7 @@ impl ActivityPage {
                 .into(),
             super::components::counts::counts(view.came, view.went, l10n, palette),
         ];
+
         if view.lost > 0 {
             parts.push(
                 caption(l10n.activity_missed(view.lost as i64))
@@ -530,10 +558,12 @@ impl ActivityPage {
                     .into(),
             );
         }
+
         let status = StackPanel::new()
             .orientation(Orientation::Horizontal)
             .spacing(space::Control)
             .children(parts);
+
         page_frame(header, body, status, palette)
     }
 }

@@ -46,6 +46,7 @@ pub fn action_failure(
         ),
         None => (String::new(), String::new()),
     };
+
     TeachingTip::new()
         .mark(ActionFailureMark::Tip)
         .is_open(failure.is_some())

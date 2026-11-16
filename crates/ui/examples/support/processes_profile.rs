@@ -52,6 +52,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Measurements {
 impl Measurements {
     pub fn install() -> Self {
         let samples = Self::default();
+
         if std::env::var("UNIPROC_PROFILE_SPANS").is_ok_and(|value| value == "1") {
             tracing_subscriber::registry()
                 .with(
@@ -73,6 +74,7 @@ impl Measurements {
     pub fn report(&self, case: &str) -> String {
         let samples = std::mem::take(&mut *self.0.lock().unwrap());
         let mut output = String::new();
+
         for (name, mut values) in samples {
             values.sort_by(f64::total_cmp);
             output.push_str(&format!(

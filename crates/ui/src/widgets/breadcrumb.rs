@@ -44,6 +44,7 @@ pub fn breadcrumb(
     } else {
         parent_text.foreground(palette.secondary_text)
     };
+
     let parent = Border::new()
         .mark(back_mark)
         .background(Color::transparent())
@@ -58,6 +59,7 @@ pub fn breadcrumb(
             back.call(());
         })
         .content(parent_text);
+
     let chevron = Grid::new()
         .margin(Thickness::new(
             Crumb::ChevronLead,
@@ -69,6 +71,7 @@ pub fn breadcrumb(
         .children((icon!(chevron_right_regular)
             .size(Crumb::ChevronSize)
             .build_element(),));
+
     StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Compact)

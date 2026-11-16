@@ -25,10 +25,13 @@ fn log_path() -> Option<PathBuf> {
     if cfg!(debug_assertions) {
         return Some(PathBuf::from(LOG_FILE));
     }
+
     let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
         .join(APP_NAME)
         .join("logs");
+
     std::fs::create_dir_all(&dir).ok()?;
+
     Some(dir.join(LOG_FILE))
 }
 
@@ -52,5 +55,6 @@ pub fn init() -> anyhow::Result<()> {
         .with(file)
         .with(guinea::observability::layer().with_filter(observed))
         .try_init()?;
+
     Ok(())
 }

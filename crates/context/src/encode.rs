@@ -2,6 +2,7 @@ use std::io;
 
 pub fn encode_png(width: u32, height: u32, pixels_rgba: &[u8]) -> io::Result<Vec<u8>> {
     let expected_len = (width as usize) * (height as usize) * 4;
+
     if pixels_rgba.len() != expected_len {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
@@ -22,5 +23,6 @@ pub fn encode_png(width: u32, height: u32, pixels_rgba: &[u8]) -> io::Result<Vec
         .write_image_data(pixels_rgba)
         .map_err(io::Error::other)?;
     writer.finish().map_err(io::Error::other)?;
+
     Ok(bytes)
 }

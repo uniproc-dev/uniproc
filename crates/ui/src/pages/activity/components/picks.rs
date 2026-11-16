@@ -41,6 +41,7 @@ fn group_lines(
     palette: Palette,
 ) -> Vec<MenuLine<ActivityMark, PickCommand>> {
     let mut lines = vec![MenuLine::Separator, MenuLine::Caption(heading)];
+
     for group in groups {
         lines.push(MenuLine::entry(
             ActivityMark::PutIn,
@@ -52,6 +53,7 @@ fn group_lines(
             },
         ));
     }
+
     lines.push(MenuLine::entry(
         ActivityMark::NewGroup,
         icon!(plus).size(size::Icon).build_element(),
@@ -68,6 +70,7 @@ pub fn pick_lines(
     palette: Palette,
 ) -> Vec<MenuLine<ActivityMark, PickCommand>> {
     let mut lines = hide_lines(picks, l10n);
+
     for pick in picks {
         match pick {
             Pick::Exe(name) => lines.extend(group_lines(
@@ -93,8 +96,10 @@ pub fn pick_lines(
 fn hide_lines(picks: &[Pick], l10n: &L10n) -> Vec<MenuLine<ActivityMark, PickCommand>> {
     let hide = || icon!(eye_off).size(size::Icon).build_element();
     let mut lines = Vec::new();
+
     for pick in picks {
         let hidden = PickCommand::Hide(pick.clone());
+
         match pick {
             Pick::Exe(_) => {
                 lines.push(MenuLine::entry(
@@ -136,6 +141,7 @@ pub fn picked(filter: &Filter, l10n: &L10n, on_all: Callback<()>) -> Option<View
         true,
         move || on_all.call(()),
     );
+
     Some(row(
         vec![keyed("only", chip)],
         Thickness::xy(space::Cell, 0.0),

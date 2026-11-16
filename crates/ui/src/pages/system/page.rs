@@ -36,6 +36,7 @@ fn favourites(state: &SystemState, dispatch: &Dispatch, l10n: &L10n, palette: Pa
             .keyed_children(cards)
             .into()
     };
+
     settings_section(l10n.system_section_favourites(), (content,))
 }
 
@@ -60,6 +61,7 @@ pub fn system_view(
             open_tools.call(());
         },
     );
+
     settings_column((
         subtitle(l10n.system_title()),
         StackPanel::new()

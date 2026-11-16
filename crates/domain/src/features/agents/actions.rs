@@ -83,6 +83,7 @@ fn act(
     let Some(transport) = this.transport.clone() else {
         return Reply::now(ActionOutcome::NotConnected);
     };
+
     Reply::later(async move { outcome(transport.act(action).await) })
 }
 

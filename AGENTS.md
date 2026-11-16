@@ -549,5 +549,8 @@ This standing instruction was explicitly clarified on 2026-11-13.
 - Import types and functions used in bodies instead of repeating fully qualified paths.
   Keep qualification where it resolves a real name collision or identifies a derive macro.
 - Follow `rustfmt.toml`; expand branches and keep separate operations on separate lines.
+- Separate semantic blocks with blank lines: subscriptions, state reads, calculations,
+  view construction and context wrapping. Keep related short operations together;
+  `rustfmt` alone does not establish these boundaries.
 - Destructure messages in a handler's signature.
 - Constants that belong together live in a namespace (`impl Pace { const Report: .. }`).

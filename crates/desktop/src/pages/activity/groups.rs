@@ -27,6 +27,7 @@ impl Page for ActivityGroups {
         let back = Callback::new(move |()| {
             let _ = nav.to(ActivityRoute::Overview);
         });
+
         self.0
             .view(&state, &dispatch, &l10n, palette, forward, back)
     }

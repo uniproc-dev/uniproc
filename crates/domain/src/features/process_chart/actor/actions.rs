@@ -5,14 +5,17 @@ fn period(In(this, SelectCpuPeriod(period), cx): In<ProcessChartActor, SelectCpu
     this.period = period.filter(|p| p.from < p.to);
     this.top.clear();
     this.push.send(ProcessChartMsg::Selected(this.period));
+
     if this.period.is_none() {
         this.frozen = None;
         this.frozen_window = None;
     } else if this.frozen.is_none() {
         this.frozen = Some(this.book.clone());
     }
+
     this.inspection_epoch += 1;
     this.inspect();
+
     if let Some(work) = this.work() {
         cx.task().spawn(work);
     }
@@ -30,6 +33,7 @@ fn persistent(
     this.push.send(ProcessChartMsg::Persistent(value));
     this.inspection_epoch += 1;
     this.inspect();
+
     if let Some(work) = this.work() {
         cx.task().spawn(work);
     }
@@ -42,6 +46,7 @@ fn freeze(In(this, FreezeCpuWindow(window), cx): In<ProcessChartActor, FreezeCpu
         this.frozen_window = Some(window);
         this.inspection_epoch += 1;
         this.inspect();
+
         if let Some(work) = this.work() {
             cx.task().spawn(work);
         }
@@ -51,6 +56,7 @@ fn freeze(In(this, FreezeCpuWindow(window), cx): In<ProcessChartActor, FreezeCpu
 #[handler]
 fn interval(In(this, SetCpuInterval(interval), cx): In<ProcessChartActor, SetCpuInterval>) {
     let interval = interval.clamp(100, 60_000);
+
     if interval != this.interval {
         this.interval = interval;
         this.settings.interval_ms().set(interval);
@@ -64,16 +70,20 @@ fn present(In(this, PresentProcessChart(active), cx): In<ProcessChartActor, Pres
     if this.active != active {
         this.active = active;
         this.push.send(ProcessChartMsg::Active(active));
+
         if !active && this.period.is_none() {
             this.frozen = None;
             this.frozen_window = None;
         }
+
         if active {
             this.inspect();
+
             if let Some(work) = this.work() {
                 cx.task().spawn(work);
             }
         }
+
         cx.send(Restart);
     }
 }
@@ -88,6 +98,7 @@ fn retry(In(this, Retry(epoch), cx): In<ProcessChartActor, Retry>) {
 #[handler]
 fn restart(In(this, _, cx): In<ProcessChartActor, Restart>) {
     this.stop();
+
     if this.active
         && this.presented
         && let Some(agent) = this.transport.clone()

@@ -98,6 +98,7 @@ fn main() {
 
     let first = state(rows(&exes, processes, 0));
     let started = Instant::now();
+
     drop(page.view(
         &first,
         &dispatch,
@@ -111,10 +112,12 @@ fn main() {
         false,
     ));
     println!("first view (cold icon cache): {:?}", started.elapsed());
+
     std::thread::sleep(Duration::from_secs(3));
 
     let mut total = Duration::ZERO;
     let mut worst = Duration::ZERO;
+
     for tick in 1..=ITERATIONS {
         let next = state(rows(&exes, processes, tick));
         let started = Instant::now();
@@ -130,7 +133,9 @@ fn main() {
             &dispatch,
             false,
         );
+
         let took = started.elapsed();
+
         drop(view);
         total += took;
         worst = worst.max(took);

@@ -3,6 +3,7 @@ use anyhow::{Result, bail};
 fn main() -> Result<()> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     let executable = std::env::current_exe()?;
+
     match args.first().map(String::as_str) {
         Some("run") => service_fixture::run(
             args.get(1)
@@ -14,6 +15,7 @@ fn main() -> Result<()> {
                 "Installed {} (Manual, LocalService, stopped)",
                 service_fixture::NAME
             );
+
             Ok(())
         }
         Some("remove") => service_fixture::remove_installed(&executable),

@@ -19,7 +19,9 @@ pub(in crate::pages::performance) fn temperatures(props: &ResourceProps<'_>) -> 
         Resource::Cpu => TemperatureCategory::Cpu,
         Resource::Memory => TemperatureCategory::Memory,
     };
+
     let mut content = Vec::<View>::new();
+
     if let Some(sample) = props.state.sample.as_ref() {
         if props.selected != Resource::Cpu
             && sample.temperatures.status == TemperatureStatus::Available
@@ -35,6 +37,7 @@ pub(in crate::pages::performance) fn temperatures(props: &ResourceProps<'_>) -> 
                     let Some(value) = sensor.celsius.filter(|value| value.is_finite()) else {
                         continue;
                     };
+
                     content.push(
                         Grid::new()
                             .columns([GridLength::Star(1.0), GridLength::Auto])
@@ -56,6 +59,7 @@ pub(in crate::pages::performance) fn temperatures(props: &ResourceProps<'_>) -> 
             }
         }
     }
+
     if content.is_empty() {
         content.push(
             caption(props.l10n.performance_temperature_unavailable())
@@ -63,6 +67,7 @@ pub(in crate::pages::performance) fn temperatures(props: &ResourceProps<'_>) -> 
                 .into(),
         );
     }
+
     StackPanel::new()
         .spacing(space::Control)
         .children(content)

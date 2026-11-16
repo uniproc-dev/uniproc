@@ -52,6 +52,7 @@ pub(super) fn header_cell<T, C: Mark + Clone + PartialEq + 'static>(
                 .into(),
         ),
     });
+
     let content = match indicator {
         Some(indicator) => Grid::new()
             .columns([GridLength::Star(1.0), GridLength::Auto])
@@ -64,8 +65,8 @@ pub(super) fn header_cell<T, C: Mark + Clone + PartialEq + 'static>(
     };
 
     let padding = Thickness::xy(column.inset(), Space::HeaderInset);
-
     let sorts = on_sort.filter(|_| column.sortable).cloned();
+
     if sorts.is_none() && moving.is_none() {
         return Border::new()
             .automation_id(column.id.name())
@@ -115,6 +116,7 @@ impl Moving {
 
         let mut order = self.order.clone();
         order.swap(self.at, to);
+
         Some((order, shift))
     }
 }
@@ -159,6 +161,7 @@ impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
         } else {
             Color::transparent()
         };
+
         let (left, right) = heading.rounded;
         let rail = if heading.railed {
             1.0
@@ -185,9 +188,11 @@ impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
             .on_pointer_exited(cx.callback(|_: PointerEventInfo| Pointer::Exited))
             .on_pointer_released(Callback::new(move |_: PointerEventInfo| {
                 released.anchor.set(None);
+
                 if released.moved.replace(false) {
                     return;
                 }
+
                 if let Some(on_sort) = &on_sort {
                     on_sort.call(column.clone());
                 }
@@ -212,13 +217,17 @@ impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
                 else {
                     return;
                 };
+
                 let delta = info.window_x - anchor;
+
                 if delta.abs() > Drag::Threshold {
                     dragged.moved.set(true);
                 }
+
                 if !dragged.moved.get() || dragged.sent_from.get() == Some(moving.at) {
                     return;
                 }
+
                 if let Some((order, shift)) = moving.step(delta) {
                     moving.on_reorder.call(Reordered { order });
                     dragged.anchor.set(Some(anchor + shift));
@@ -237,6 +246,7 @@ pub(super) fn handle<T, C: Mark>(
     on_resize: Callback<Resized>,
 ) -> View {
     let id = column.id.name();
+
     resize_handle(width, move |width| {
         on_resize.call(Resized { column: id, width });
     })

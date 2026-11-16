@@ -21,6 +21,7 @@ impl History {
         if self.0.len() == Self::Points {
             self.0.pop_front();
         }
+
         self.0.push_back(point);
     }
 
@@ -68,6 +69,7 @@ fn ready<T: Default>(load: &mut Load<T>) -> &mut T {
     if !matches!(load, Load::Ready(_)) {
         *load = Load::Ready(T::default());
     }
+
     match load {
         Load::Ready(value) => value,
         _ => unreachable!(),
@@ -87,6 +89,7 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
             performance,
         } => {
             let kernel = performance.kernel_percent;
+
             if let Some(value) = performance
                 .cpu_package_power_watts
                 .filter(|value| value.is_finite() && *value >= 0.0)
@@ -97,6 +100,7 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
             } else {
                 this.cpu_power_history = Load::Loading;
             }
+
             if let Some(value) = performance
                 .temperature(Resource::Cpu)
                 .map(|value| value as f32)
@@ -106,10 +110,12 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
             } else {
                 this.cpu_temperature_history = Load::Loading;
             }
+
             this.performance = PerformanceState {
                 sample: Some(performance),
                 connected: true,
             };
+
             for (history, value) in [
                 (&mut this.cpu_history, cpu),
                 (&mut this.kernel_history, kernel),
@@ -119,11 +125,13 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
                     ready(history).push((at, value.clamp(0.0, 100.0)));
                 }
             }
+
             if memory.is_finite() {
                 ready(&mut this.memory_history).push((at, memory.clamp(0.0, 100.0)));
             } else {
                 this.memory_history = Load::Loading;
             }
+
             let shown = ready(&mut this.machine);
             *shown = MachineSummary {
                 disk_bytes_per_sec: shown.disk_bytes_per_sec,
@@ -133,6 +141,7 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
         }
         MetricsMsg::Rates { at, disk, network } => {
             ready(&mut this.disk_history).push((at, disk as f32));
+
             ready(&mut this.network_history).push((at, network as f32));
             let shown = ready(&mut this.machine);
             shown.disk_bytes_per_sec = disk;

@@ -89,6 +89,7 @@ pub(super) fn view(
             leader: leader.clone(),
         },
     };
+
     context_menu(
         &OpenMenu {
             x: menu.x,
@@ -118,6 +119,7 @@ pub(super) fn execute(
 ) {
     let members = members(menu, state);
     let pids = members.iter().map(|row| row.pid).collect();
+
     match command {
         MenuCommand::TogglePin => {
             let name = menu.row.name.to_string();
@@ -134,6 +136,7 @@ pub(super) fn execute(
                     },
                 )
             };
+
             if let Err(error) = result {
                 tracing::warn!(%error, "could not update the CPU process pin");
             }
@@ -164,8 +167,10 @@ impl Page for CpuFeedback {
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (state, dispatch) = cx.read::<ProcessesState>();
         let l10n = use_tr(cx);
+
         ui::widgets::action_failure::action_failure(state.failure.as_ref(), &l10n, move || {
             dispatch.emit(DismissFailure)
         })

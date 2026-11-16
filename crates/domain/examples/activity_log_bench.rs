@@ -59,6 +59,7 @@ impl World {
             pid: self.next,
             sequence: u64::from(self.next),
         };
+
         let name = image.rsplit('\\').next().unwrap_or(image);
         self.events.push(ProcessEvent::Came(ProcessCame {
             instance,
@@ -73,6 +74,7 @@ impl World {
             scheduled_task: None,
             parent_services: Arc::from([]),
         }));
+
         if let Some(lives) = lives {
             self.events.push(ProcessEvent::Went(ProcessWent {
                 instance,
@@ -92,6 +94,7 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
         events: Vec::new(),
         next: 100,
     };
+
     let root = ProcessInstance::default();
     let services = world.spawn(BASE, root, r"C:\Windows\System32\services.exe", None);
     let schedule = world.spawn(BASE, services, r"C:\Windows\System32\svchost.exe", None);
@@ -102,9 +105,11 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
         r"C:\Users\someone\AppData\Local\claude\claude.exe",
         None,
     );
+
     let ms = Ticks::Second / 1_000;
     let end = BASE + 3_600 * Ticks::Second;
     let mut at = BASE + Ticks::Second;
+
     while at < end {
         world.spawn(
             at,
@@ -114,7 +119,9 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
         );
         at += storm_every * ms;
     }
+
     let mut at = BASE + Ticks::Second;
+
     while at < end {
         let shell = world.spawn(
             at,
@@ -122,6 +129,7 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
             r"C:\Program Files\PowerShell\7\pwsh.exe",
             Some(400 * ms),
         );
+
         world.spawn(
             at + 10 * ms,
             shell,
@@ -130,7 +138,9 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
         );
         at += 2 * Ticks::Second;
     }
+
     let mut at = BASE + 5 * Ticks::Second;
+
     while at < end {
         let cargo = world.spawn(
             at,
@@ -138,6 +148,7 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
             r"C:\Users\someone\.cargo\bin\cargo.exe",
             Some(8 * Ticks::Second),
         );
+
         for n in 0..20 {
             world.spawn(
                 at + n * 200 * ms,
@@ -148,6 +159,7 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
         }
         at += 60 * Ticks::Second;
     }
+
     world.events.sort_by_key(ProcessEvent::at);
     world.events
 }
@@ -202,11 +214,14 @@ impl Took {
             ALLOCATIONS.load(Ordering::Relaxed),
             BYTES.load(Ordering::Relaxed),
         );
+
         let started = Instant::now();
         let built = view(log, ask);
         let took = started.elapsed();
         self.dots = built.scatter.dots().count();
+
         drop(built);
+
         if self.views == 0 {
             self.first = took;
         } else {
@@ -215,6 +230,7 @@ impl Took {
             self.total += took;
             self.worst = self.worst.max(took);
         }
+
         self.views += 1;
     }
 
@@ -234,9 +250,11 @@ impl Took {
 
 fn measure(label: &str, log: &Log, ask: &Ask<'_>) {
     let mut took = Took::new();
+
     for _ in 0..ITERATIONS {
         took.view(log, ask);
     }
+
     took.print(label);
 }
 
@@ -245,13 +263,16 @@ fn live(events: &[ProcessEvent], groups: &[Group]) {
     let from = BASE + 59 * 60 * Ticks::Second;
     let (before, after) = events.split_at(events.partition_point(|event| event.at() < from));
     let mut log = Log::default();
+
     for batch in before.chunks(64) {
         log.record(batch);
     }
+
     let filter = Filter::default();
     let mut took = Took::new();
     let mut fed = 0;
     let mut now = from;
+
     while fed < after.len() {
         now += 250 * ms;
         let due = after[fed..].partition_point(|event| event.at() < now);
@@ -265,8 +286,10 @@ fn live(events: &[ProcessEvent], groups: &[Group]) {
             area: None,
             clock: utc,
         };
+
         took.view(&log, &ask);
     }
+
     took.print("live, Hour");
 }
 
@@ -288,9 +311,11 @@ fn main() {
     let held = LIVE.load(Ordering::Relaxed);
     let mut log = Log::default();
     let started = Instant::now();
+
     for batch in events.chunks(64) {
         log.record(batch);
     }
+
     let kept = LIVE.load(Ordering::Relaxed) - held;
     println!(
         "record: {:?} for the hour, the log holds {:.1} MiB, {} bytes a start",
@@ -301,7 +326,9 @@ fn main() {
 
     let now = BASE + 3_600 * Ticks::Second;
     let groups = groups();
+
     live(&events, &groups);
+
     drop(events);
     let plain = Filter::default();
     let hiding = Filter {
@@ -311,10 +338,12 @@ fn main() {
         ],
         ..Filter::default()
     };
+
     let searching = Filter {
         text: "rustc".into(),
         ..Filter::default()
     };
+
     for (name, filter) in [
         ("plain", &plain),
         ("hiding", &hiding),
@@ -329,6 +358,7 @@ fn main() {
                 area: None,
                 clock: utc,
             };
+
             measure(&format!("{name}, {span:?}"), &log, &ask);
         }
     }

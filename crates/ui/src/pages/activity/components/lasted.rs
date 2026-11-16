@@ -13,6 +13,7 @@ impl Ticks {
 
 pub fn lasted(l10n: &L10n, ticks: u64) -> String {
     let count = |unit: u64| (ticks / unit) as i64;
+
     if ticks < Ticks::Second {
         l10n.activity_milliseconds(count(Ticks::Milli))
     } else if ticks < Ticks::Minute {

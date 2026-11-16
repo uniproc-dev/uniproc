@@ -1,5 +1,8 @@
-use crate::route_memory::RouteSettings;
+use std::cell::RefCell;
+
+use crate::route_memory::{self, RouteSettings};
 use crate::routes::ServicesRoute;
+use crate::xaml_resources::set_navigation_icon_size;
 use amethystate::Store;
 use app_contracts::features::settings::SettingsState;
 use app_contracts::features::sidebar::{SetOpen, SetWidth, SidebarState};
@@ -7,10 +10,8 @@ use domain::features::metrics::MetricsFeature;
 use domain::features::sidebar::SidebarFeature;
 use guinea::feature::Install;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout, mount};
-use std::cell::RefCell;
-use ui::ShellNav;
-use ui::ShellProps;
 use ui::l10n::use_tr;
+use ui::{ShellNav, ShellProps, shell_view};
 use windows_reactor::{Callback, View};
 
 use crate::layouts::{ActivityArea, ProcessesArea, ServicesArea, SystemArea};
@@ -48,8 +49,9 @@ impl Layout for Shell {
     fn install(cx: &Install, store: Store) -> anyhow::Result<Self> {
         cx.install::<SidebarFeature>(&())?;
         cx.install::<MetricsFeature>(&())?;
+
         Ok(Self {
-            routes: Some(crate::route_memory::open(&store)?),
+            routes: Some(route_memory::open(&store)?),
             ..Self::default()
         })
     }
@@ -62,6 +64,7 @@ impl Layout for Shell {
             }
             ShellMsg::OpenChanged(open) => {
                 let (sidebar, dispatch) = cx.read::<SidebarState>();
+
                 if sidebar.open != open {
                     dispatch.emit(SetOpen(open));
                 }
@@ -72,35 +75,42 @@ impl Layout for Shell {
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let (sidebar, _) = cx.read::<SidebarState>();
         let (settings, _) = cx.read::<SettingsState>();
+
         let task_manager_like = settings.monochrome_navigation;
         cx.use_effect(
             "uniproc::navigation_icon_size",
             task_manager_like,
             move || {
-                if let Err(err) = crate::xaml_resources::set_navigation_icon_size(task_manager_like)
-                {
+                if let Err(err) = set_navigation_icon_size(task_manager_like) {
                     tracing::warn!(%err, "could not set NavigationView icon size");
                 }
+
                 None
             },
         );
+
         let l10n = use_tr(cx);
+
         let navigate = cx.navigate::<Route>();
         let route = navigate.current();
         let routes = self.routes.clone();
         let remembered_route = route.clone();
         cx.use_effect("uniproc::remember_route", route.clone(), move || {
             if let (Some(routes), Some(current)) = (&routes, &remembered_route) {
-                crate::route_memory::remember(routes, current);
+                route_memory::remember(routes, current);
             }
+
             None
         });
+
         let current = route.as_ref().map(nav);
+
         if let Some(route) = route {
             let mut last = self.last.borrow_mut();
             last.retain(|saved| nav(saved) != nav(&route));
             last.push(route);
         }
+
         let targets: Vec<_> = [
             (
                 ShellNav::Processes,
@@ -121,6 +131,7 @@ impl Layout for Shell {
                 .iter()
                 .find(|saved| nav(saved) == item)
                 .cloned();
+
             (item, remembered.unwrap_or(route))
         })
         .collect();
@@ -134,8 +145,10 @@ impl Layout for Shell {
                 let _ = to.to(route.clone());
             }
         });
+
         let pane_footer = cx.mount::<SidebarCharts>(&()).into();
         let overlay = cx.mount::<Connecting>(&()).into();
+
         let content = cx
             .outlet::<Route>(|route| match route {
                 Route::Processes(_) => mount::<ProcessesArea>(()).keep(),
@@ -148,7 +161,7 @@ impl Layout for Shell {
             })
             .into();
 
-        ui::shell_view(ShellProps {
+        shell_view(ShellProps {
             l10n: &l10n,
             open: sidebar.open,
             monochrome_navigation: settings.monochrome_navigation,

@@ -34,6 +34,7 @@ impl IoRates {
                 self.seen.pop_front();
             }
         }
+
         let current: Counters = rows
             .iter()
             .map(|row| (row.pid, (row.disk_bytes, row.net_bytes)))
@@ -47,6 +48,7 @@ impl IoRates {
                     .filter(|_| seconds > 0.0)
                     .map(|&before| (before, seconds))
             });
+
             let (disk, net) = match since {
                 Some(((disk, net), seconds)) => (
                     per_second(row.disk_bytes, disk, seconds),
@@ -54,6 +56,7 @@ impl IoRates {
                 ),
                 None => (0, 0),
             };
+
             row.disk_bytes = disk;
             row.net_bytes = net;
         }
@@ -61,6 +64,7 @@ impl IoRates {
         for (_, counters) in &mut self.seen {
             counters.retain(|pid, _| current.contains_key(pid));
         }
+
         self.seen.push_back((now, current));
     }
 

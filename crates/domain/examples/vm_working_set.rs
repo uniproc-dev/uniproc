@@ -11,6 +11,7 @@ async fn main() -> anyhow::Result<()> {
         .parse()?;
     let client = WindowsClient::connect(Duration::from_secs(5), || Duration::from_secs(1)).await?;
     let mut available = 0;
+
     for _ in 0..10 {
         let report = tokio::time::timeout(Duration::from_secs(5), client.report())
             .await
@@ -33,6 +34,7 @@ async fn main() -> anyhow::Result<()> {
             row.commit_bytes,
             row.memory_bytes()
         );
+
         if let Some(corrected) = row.vm_working_set_bytes {
             ensure!(
                 row.memory_bytes() == corrected,
@@ -42,5 +44,6 @@ async fn main() -> anyhow::Result<()> {
         }
     }
     ensure!(available > 0, "no VM working set estimate arrived");
+
     Ok(())
 }

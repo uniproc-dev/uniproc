@@ -39,6 +39,7 @@ impl<T: PartialEq + 'static> RowCache<T> {
         let mut next = HashMap::with_capacity(rows.len());
         let mut ordered = Vec::with_capacity(rows.len());
         let mut keys = Vec::with_capacity(rows.len());
+
         for row in rows {
             let key = key(&row);
             let row = match self.rows.get(&key) {
@@ -49,9 +50,11 @@ impl<T: PartialEq + 'static> RowCache<T> {
                 next.insert(key.clone(), row.clone()).is_none(),
                 "duplicate table row key: {key:?}"
             );
+
             keys.push(key);
             ordered.push(row);
         }
+
         if self.keys.as_ref() != keys {
             self.keys = keys.into();
             self.revision = self
@@ -59,6 +62,7 @@ impl<T: PartialEq + 'static> RowCache<T> {
                 .checked_add(1)
                 .expect("table row revision overflow");
         }
+
         self.rows = next;
         RowViews {
             keys: self.keys.clone(),

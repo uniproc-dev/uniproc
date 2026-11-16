@@ -11,6 +11,7 @@ fn run_in_process<B: AgentBackend>(
         "[{}] monitoring in process instead of through the service",
         B::NAME
     );
+
     this.switch_to(Source::InProcess, &cx.async_ctx());
     cx.send(StartConnect);
 }

@@ -22,6 +22,7 @@ impl SelectionSet {
     pub(crate) fn individuals(&self) -> Self {
         let mut entries = Vec::new();
         let mut seen = HashSet::new();
+
         for (key, pids) in &self.entries {
             if let Selection::Linux(pid) = key {
                 if seen.insert(Selection::Linux(*pid)) {
@@ -35,6 +36,7 @@ impl SelectionSet {
                 }
             }
         }
+
         let individual = |key| match key {
             Selection::Group(pid) => Selection::Process(pid),
             key => key,
@@ -82,16 +84,20 @@ impl SelectionSet {
         let Some(clicked) = order.iter().find(|(candidate, _)| *candidate == key) else {
             return self.clone();
         };
+
         let selected: HashSet<_> = self.pids().into_iter().collect();
         let contains = if matches!(key, Selection::Linux(_)) {
             self.entries.iter().any(|(candidate, _)| *candidate == key)
         } else {
             !clicked.1.is_empty() && clicked.1.iter().all(|pid| selected.contains(pid))
         };
+
         if right && contains {
             return self.clone();
         }
+
         let control = modifiers.contains(InputModifiers::CONTROL);
+
         if modifiers.contains(InputModifiers::SHIFT) {
             if let Some(start) = order
                 .iter()
@@ -110,22 +116,28 @@ impl SelectionSet {
                         focus: Some(key),
                     }
                 };
+
                 next.focus = Some(key);
                 let mut keys: HashSet<_> = next.entries.iter().map(|(key, _)| *key).collect();
+
                 for entry in &order[start.min(end)..=start.max(end)] {
                     if keys.insert(entry.0) {
                         next.entries.push(entry.clone());
                     }
                 }
+
                 return next;
             }
         }
+
         if !control || right {
             return Self::single(key, clicked.1.clone());
         }
+
         let mut next = self.clone();
         next.anchor = Some(key);
         next.focus = Some(key);
+
         if contains {
             let removing: HashSet<_> = clicked.1.iter().copied().collect();
             next.entries = next

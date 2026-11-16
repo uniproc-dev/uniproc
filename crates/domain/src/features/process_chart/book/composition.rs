@@ -35,6 +35,7 @@ impl Book {
             .back()
             .map(|sample| sample.at)
             .or_else(|| self.totals.back().map(|sample| sample.to))?;
+
         Some(CpuPeriod {
             from: to.saturating_sub(60_000),
             to,
@@ -49,17 +50,21 @@ impl Book {
         if !total.is_finite() {
             return;
         }
+
         self.take(at, at, readings.clone());
         let values = readings
             .into_iter()
             .filter_map(|r| {
                 let record = self.slots[self.keys[&r.key]].as_ref()?;
+
                 Some((record.cell.id, r.percent.filter(|v| v.is_finite())))
             })
             .collect();
+
         if self.reference.len() == History::Points {
             self.reference.pop_front();
         }
+
         self.reference.push_back(Reference {
             at,
             total: total.clamp(0.0, 100.0),
@@ -71,17 +76,22 @@ impl Book {
         let Some(last) = self.reference.back() else {
             return;
         };
+
         let window = frozen.unwrap_or(CpuPeriod {
             from: last.at.saturating_sub(60_000),
             to: last.at,
         });
+
         result.window = Some(window);
         result.total = Arc::from([self.reference.iter().map(|s| (s.at, s.total)).collect()]);
+
         if result.period.is_none() {
             return;
         }
+
         let ids: Vec<_> = result.layers.iter().map(|l| l.id).collect();
         let mut points = vec![Vec::new(); ids.len()];
+
         for sample in &self.reference {
             let known: f32 = sample.values.iter().filter_map(|(_, v)| *v).sum();
             result.exceeds_total |= result
@@ -89,6 +99,7 @@ impl Book {
                 .is_some_and(|p| sample.at >= p.from && sample.at <= p.to)
                 && known > sample.total + 0.05;
             let mut lower: f32 = 0.0;
+
             for (i, &id) in ids.iter().enumerate() {
                 let value = if id == CPU_UNATTRIBUTED_LAYER {
                     (sample.total - known).max(0.0)
@@ -107,6 +118,7 @@ impl Book {
                         .and_then(|(_, v)| *v)
                         .unwrap_or(0.0)
                 };
+
                 let upper = if id == CPU_UNATTRIBUTED_LAYER {
                     lower.max(sample.total)
                 } else {
@@ -116,6 +128,7 @@ impl Book {
                 lower = upper;
             }
         }
+
         result.layers = ids
             .into_iter()
             .zip(points)
@@ -134,12 +147,15 @@ impl Book {
         capacity_ms: Option<f64>,
     ) {
         let clipped = self.totals.back().map_or(from, |last| last.to.max(from));
+
         if to <= clipped {
             return;
         }
+
         if self.totals.len() == Limit::Runs {
             self.totals.pop_front();
         }
+
         self.totals.push_back(Total {
             from: clipped,
             to,
@@ -164,10 +180,12 @@ impl Book {
         let Some(last) = self.totals.back() else {
             return CpuComposition::default();
         };
+
         let window = frozen.unwrap_or(CpuPeriod {
             from: last.to.saturating_sub(60_000),
             to: last.to,
         });
+
         let totals: Vec<_> = self
             .totals
             .iter()
@@ -175,11 +193,14 @@ impl Book {
             .filter(|t| t.to > window.from && t.from < window.to)
             .collect();
         let mut total: Vec<Vec<(u64, f32)>> = Vec::new();
+
         for t in &totals {
             let Some(value) = t.percent else {
                 continue;
             };
+
             let from = t.from.max(window.from);
+
             if total
                 .last()
                 .and_then(|s| s.last())
@@ -192,11 +213,13 @@ impl Book {
                 .unwrap()
                 .extend([(from, value), (t.to.min(window.to), value)]);
         }
+
         let mut result = CpuComposition {
             window: Some(window),
             total: total.into_iter().map(Arc::from).collect(),
             ..Default::default()
         };
+
         let Some(period) = requested
             .map(|p| CpuPeriod {
                 from: p.from.max(window.from),
@@ -206,11 +229,13 @@ impl Book {
         else {
             return result;
         };
+
         result.period = Some(period);
         let records: Vec<_> = self.slots.iter().flatten().collect();
         let mut events = BTreeMap::<u64, Vec<(usize, Presence)>>::new();
         events.entry(period.from).or_default();
         events.entry(period.to).or_default();
+
         for (index, record) in records.iter().enumerate() {
             if record.trimmed && record.runs.front().is_some_and(|r| r.from > period.from) {
                 events
@@ -218,6 +243,7 @@ impl Book {
                     .or_default()
                     .push((index, Presence::Live(None)));
             }
+
             for run in record
                 .runs
                 .iter()
@@ -233,6 +259,7 @@ impl Book {
                     .push((index, Presence::Absent));
             }
         }
+
         for t in &totals {
             for at in [t.from, t.to] {
                 if at > period.from && at < period.to {
@@ -240,6 +267,7 @@ impl Book {
                 }
             }
         }
+
         let times: Vec<_> = events.keys().copied().collect();
         let mut presence = vec![Presence::Absent; records.len()];
         let mut contributions: Vec<Contribution> = (0..records.len())
@@ -250,14 +278,18 @@ impl Book {
         let mut total_area = 0.0;
         let mut total_cpu = Some(0.0);
         let mut covered = 0;
+
         for pair in times.windows(2) {
             let (from, to) = (pair[0], pair[1]);
+
             for &(index, value) in &events[&from] {
                 presence[index] = value;
             }
+
             while total_index < totals.len() && totals[total_index].to <= from {
                 total_index += 1;
             }
+
             let machine = totals
                 .get(total_index)
                 .filter(|t| t.from <= from && t.to >= to);
@@ -265,6 +297,7 @@ impl Book {
             let percent = machine.and_then(|t| t.percent);
             let capacity =
                 machine.and_then(|t| t.capacity_ms.map(|v| v * dt / (t.to - t.from) as f64));
+
             if let Some(percent) = percent {
                 total_area += percent as f64 * dt;
                 total_cpu = total_cpu
@@ -274,15 +307,19 @@ impl Book {
             } else {
                 total_cpu = None;
             }
+
             for (presence, contribution) in presence.iter().zip(&mut contributions) {
                 let Presence::Live(value) = presence else {
                     continue;
                 };
+
                 contribution.active_ms += to - from;
+
                 if let Some(value) = value {
                     contribution.peak =
                         Some(contribution.peak.map_or(*value, |peak| peak.max(*value)));
                     contribution.area += *value as f64 * dt;
+
                     if let Some(capacity) = capacity {
                         contribution.cpu_ms += *value as f64 * capacity / 100.0;
                     } else if *value > 0.0 {
@@ -292,6 +329,7 @@ impl Book {
                     contribution.missing = true;
                 }
             }
+
             let values = presence
                 .iter()
                 .map(|p| match p {
@@ -301,6 +339,7 @@ impl Book {
                 .collect::<Vec<_>>();
             intervals.push((from, to, percent, values));
         }
+
         let duration = (period.to - period.from) as f64;
         result.incomplete =
             covered != period.to - period.from || contributions.iter().any(|c| c.missing);
@@ -317,19 +356,23 @@ impl Book {
                 .then_with(|| contributions[b].area.total_cmp(&contributions[a].area))
                 .then_with(|| records[a].key.cmp(&records[b].key))
         });
+
         let mut top: Vec<_> = held
             .iter()
             .filter_map(|id| order.iter().copied().find(|&i| records[i].cell.id == *id))
             .take(4)
             .collect();
+
         for &candidate in &order {
             if top.contains(&candidate) {
                 continue;
             }
+
             if top.len() < 4 {
                 top.push(candidate);
                 continue;
             }
+
             let weakest = (0..top.len())
                 .min_by(|&a, &b| {
                     contributions[top[a]]
@@ -339,16 +382,19 @@ impl Book {
                 .unwrap();
             let previous = contributions[top[weakest]].area;
             let margin = (previous * 0.15).max(duration * 0.3);
+
             if contributions[candidate].area > previous + margin {
                 top[weakest] = candidate;
             }
         }
+
         let mut layer_ids: Vec<_> = top.iter().map(|&i| records[i].cell.id).collect();
         layer_ids.extend([CPU_OTHER_LAYER, CPU_UNATTRIBUTED_LAYER]);
         let mut bands: Vec<Vec<(u64, f32, f32)>> = vec![Vec::new(); layer_ids.len()];
         let mut residual_area = 0.0;
         let mut residual_peak: f32 = 0.0;
         let mut residual_cpu = Some(0.0);
+
         for (from, to, total, values) in intervals {
             let Some(total) = total else {
                 for points in &mut bands {
@@ -356,6 +402,7 @@ impl Book {
                 }
                 continue;
             };
+
             let known: f64 = values.iter().flatten().map(|v| *v as f64).sum();
             result.exceeds_total |= known > total as f64 + 0.05;
             let residual = (total as f64 - known).max(0.0) as f32;
@@ -372,6 +419,7 @@ impl Book {
                 .zip(capacity)
                 .map(|(v, cap)| v + residual as f64 * cap / 100.0);
             let mut lower = 0.0;
+
             for (index, id) in layer_ids.iter().enumerate() {
                 let value = if *id == CPU_UNATTRIBUTED_LAYER {
                     residual
@@ -385,11 +433,13 @@ impl Book {
                 } else {
                     values[top[index]].unwrap_or(0.0)
                 };
+
                 let upper = lower + value;
                 bands[index].extend([(from, lower, upper), (to, lower, upper)]);
                 lower = upper;
             }
         }
+
         result.layers = layer_ids
             .iter()
             .zip(bands)
@@ -415,6 +465,7 @@ impl Book {
                 complete: !contributions[i].missing,
             })
             .collect();
+
         if residual_area > 0.0 {
             rows.push(CpuParticipant {
                 id: CPU_UNATTRIBUTED_LAYER,
@@ -427,6 +478,7 @@ impl Book {
                 complete: covered == period.to - period.from,
             });
         }
+
         result.rows = rows.into();
         result
     }

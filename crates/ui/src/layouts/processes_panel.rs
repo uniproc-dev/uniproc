@@ -51,6 +51,7 @@ pub fn processes_panel(
                         .content(icon!(open_external).size(size::Icon).build_element()),
                 )),
         );
+
     let settings = Button::new()
         .mark(ProcessesPanelMark::Settings)
         .style(ButtonStyle::Subtle)
@@ -74,6 +75,7 @@ pub fn processes_panel(
                 .foreground(palette.primary_text),
         )
         .tooltip(l10n.processes_panel_settings());
+
     Grid::new()
         .rows([GridLength::Star(1.0), GridLength::Auto])
         .children((

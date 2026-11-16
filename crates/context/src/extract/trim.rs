@@ -12,18 +12,22 @@ struct Bounds {
 
 fn content_bounds(image: &RgbaImage) -> Option<Bounds> {
     let mut bounds: Option<Bounds> = None;
+
     for y in 0..image.height {
         for x in 0..image.width {
             let alpha = image.pixels[((y * image.width + x) * 4 + 3) as usize];
+
             if alpha < VISIBLE_ALPHA {
                 continue;
             }
+
             let b = bounds.get_or_insert(Bounds {
                 left: x,
                 top: y,
                 right: x,
                 bottom: y,
             });
+
             b.left = b.left.min(x);
             b.top = b.top.min(y);
             b.right = b.right.max(x);
@@ -37,6 +41,7 @@ fn pixel(image: &RgbaImage, x: i64, y: i64) -> [f32; 4] {
     if x < 0 || y < 0 || x >= image.width as i64 || y >= image.height as i64 {
         return [0.0; 4];
     }
+
     let at = ((y as u32 * image.width + x as u32) * 4) as usize;
     let p = &image.pixels[at..at + 4];
     [p[0] as f32, p[1] as f32, p[2] as f32, p[3] as f32]
@@ -56,14 +61,17 @@ fn resample(image: &RgbaImage, origin: (f32, f32), side: f32, size: u32, inset: 
     for ty in 0..size - 2 * inset {
         let sy0 = origin.1 + ty as f32 * scale;
         let sy1 = sy0 + scale;
+
         for tx in 0..size - 2 * inset {
             let sx0 = origin.0 + tx as f32 * scale;
             let sx1 = sx0 + scale;
 
             let mut sum = [0.0f32; 4];
             let mut weight = 0.0f32;
+
             for sy in sy0.floor() as i64..sy1.ceil() as i64 {
                 let wy = overlap(sy0, sy1, sy);
+
                 for sx in sx0.floor() as i64..sx1.ceil() as i64 {
                     let w = wy * overlap(sx0, sx1, sx);
                     let [r, g, b, a] = pixel(image, sx, sy);
@@ -82,7 +90,9 @@ fn resample(image: &RgbaImage, origin: (f32, f32), side: f32, size: u32, inset: 
             } else {
                 0.0
             };
+
             let coverage = alpha / 255.0 * weight;
+
             if coverage > 0.0 {
                 pixels[at] = (sum[0] / coverage).round().clamp(0.0, 255.0) as u8;
                 pixels[at + 1] = (sum[1] / coverage).round().clamp(0.0, 255.0) as u8;
@@ -109,6 +119,7 @@ pub fn fit_content(image: &RgbaImage, size: u32) -> RgbaImage {
             0,
         );
     };
+
     let width = (b.right - b.left + 1) as f32;
     let height = (b.bottom - b.top + 1) as f32;
     let side = width.max(height);
@@ -116,6 +127,7 @@ pub fn fit_content(image: &RgbaImage, size: u32) -> RgbaImage {
         b.left as f32 - (side - width) / 2.0,
         b.top as f32 - (side - height) / 2.0,
     );
+
     resample(image, origin, side, size, MARGIN)
 }
 

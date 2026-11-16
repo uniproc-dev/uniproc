@@ -65,6 +65,7 @@ mod bench {
         let mut times = Vec::with_capacity(ROUNDS);
         let mut allocations = 0;
         let mut bytes = 0;
+
         for _ in 0..ROUNDS {
             let input = setup();
             let (count_before, bytes_before) = counters();
@@ -72,6 +73,7 @@ mod bench {
             let output = step(input);
             let took = started.elapsed();
             let (count_after, bytes_after) = counters();
+
             drop(output);
             times.push(took);
             allocations += count_after - count_before;
@@ -127,8 +129,11 @@ mod bench {
         );
 
         print("join metrics to passports", &joined);
+
         print("app_windows", &scanned);
+
         print("rows_from_report", &mapped);
+
         print("Rc<[ProcessRow]>::from", &published);
 
         let median: Duration = [&joined, &scanned, &mapped, &published]

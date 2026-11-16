@@ -17,6 +17,7 @@ fn event(told: &Told) -> ProcessEvent {
         pid: told.pid,
         sequence: told.sequence_number,
     };
+
     match &told.kind {
         ProcessEventKind::Started(started) => ProcessEvent::Came(ProcessCame {
             instance,

@@ -58,6 +58,7 @@ impl ProcessesState {
                 .processes
                 .iter()
                 .find(|p| p.global_pid == global_pid)?;
+
             Some((environment, process))
         })
     }

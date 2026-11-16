@@ -104,6 +104,7 @@ fn window_kind() -> View {
 
 fn chevron_slot(content: Option<View>, on_press: Option<Callback<()>>, height: f64) -> View {
     let reach = NameLine::Spacing / 2.0;
+
     let slot = Border::new()
         .width(space::Cell + Chevron::Slot + reach)
         .height(height)
@@ -114,6 +115,7 @@ fn chevron_slot(content: Option<View>, on_press: Option<Callback<()>>, height: f
         Some(content) => slot.content(content),
         None => slot,
     };
+
     match on_press {
         Some(on_press) => slot
             .mark(ProcessesMark::Chevron)
@@ -151,6 +153,7 @@ fn name_line(line: NameLine) -> View {
         line.count
             .map(|count| Border::new().grid_column(1).content(count).into()),
     );
+
     let label_and_count = Grid::new()
         .grid_column(2)
         .columns([GridLength::Star(1.0), GridLength::Auto])
@@ -168,6 +171,7 @@ fn name_line(line: NameLine) -> View {
             .into()
     }));
     parts.push(label_and_count.into());
+
     Grid::new()
         .columns([GridLength::Auto, GridLength::Auto, GridLength::Star(1.0)])
         .margin(Thickness::new(space::Cell + line.indent, 0.0, 0.0, 0.0))
@@ -203,6 +207,7 @@ fn runs_from_package(exe_path: &str, package_full_name: &str) -> bool {
     else {
         return false;
     };
+
     let folder = format!("\\{}_", name.to_ascii_lowercase());
     exe_path.to_ascii_lowercase().contains(&folder)
 }
@@ -211,12 +216,14 @@ fn process_icon(icons: &IconCache, row: &ProcessRow) -> View {
     if is_service_host(row) {
         return table_cell::service_icon();
     }
+
     let package =
         Some(&*row.package_full_name).filter(|package| runs_from_package(&row.exe_path, package));
     let png = icons.icon(IconRequest {
         path: &row.exe_path,
         package_full_name: package,
     });
+
     match png {
         Some(png) => png_icon(png),
         None => fallback_process_icon(),
@@ -249,6 +256,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
     if let Some(section) = &d.section {
         return section_name_cell(cell, d, section);
     }
+
     match &d.child {
         Some(Child::Service(service)) => return service_name_cell(cell, d, service),
         Some(Child::Window(window)) => return window_name_cell(cell, d, window),
@@ -260,6 +268,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
     } else if d.has_children && d.tree {
         let toggle = cell.actions.toggle_process.clone();
         let pid = d.row.pid;
+
         chevron_slot(
             Some(expand_chevron(d.is_expanded)),
             Some(Callback::new(move |()| toggle.call(pid))),
@@ -268,6 +277,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
     } else if d.has_children {
         let toggle = cell.actions.toggle_group.clone();
         let group = d.row.name.to_string();
+
         chevron_slot(
             Some(expand_chevron(d.is_expanded)),
             Some(Callback::new(move |()| toggle.call(group.clone()))),
@@ -276,6 +286,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
     } else if d.details {
         let toggle = cell.actions.toggle_process.clone();
         let pid = d.row.pid;
+
         chevron_slot(
             Some(expand_chevron(d.details_expanded)),
             Some(Callback::new(move |()| toggle.call(pid))),
@@ -293,6 +304,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
             .margin(Thickness::new(space::Control, 0.0, 0.0, 0.0))
             .into()
     };
+
     let count = if d.absent {
         Some(note(
             ProcessesMark::NotRunning,
@@ -305,6 +317,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
     } else {
         None
     };
+
     let label = match (&d.row.owner, &d.wsl) {
         (Some(owner), _) if !d.has_children && d.child.is_none() => cell.l10n.processes_owned_name(
             owner.others as i64,
@@ -316,6 +329,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
         }
         _ => d.row.display_name.to_string(),
     };
+
     let icon = match &d.wsl {
         Some(WslRow::Environment {
             kind: EnvironmentKind::DockerContainer,
@@ -330,6 +344,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
         Some(WslRow::Process { .. }) => d.depth.saturating_sub(1),
         _ => d.depth,
     };
+
     let line = name_line(NameLine {
         indent: indent(depth),
         chevron,
@@ -339,6 +354,7 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
             .into(),
         count,
     });
+
     let line = if d.depth > 1
         && !d.has_children
         && !d.absent
@@ -377,7 +393,9 @@ fn rules(d: &DisplayRow, palette: Palette) -> Option<View> {
     if !has_rules(d) {
         return None;
     }
+
     let mut lines: Vec<View> = Vec::new();
+
     if d.rule_below {
         lines.push(
             separator(palette)
@@ -386,6 +404,7 @@ fn rules(d: &DisplayRow, palette: Palette) -> Option<View> {
                 .into(),
         );
     }
+
     if let Some(edge) = d.drop_edge {
         lines.push(
             Border::new()
@@ -399,6 +418,7 @@ fn rules(d: &DisplayRow, palette: Palette) -> Option<View> {
                 .into(),
         );
     }
+
     Some(Grid::new().children(lines).into())
 }
 
@@ -409,11 +429,13 @@ fn has_rules(d: &DisplayRow) -> bool {
 fn ruled(d: &DisplayRow, palette: Palette, layers: impl IntoIterator<Item = View>) -> View {
     let mut layers: Vec<View> = layers.into_iter().collect();
     layers.extend(rules(d, palette));
+
     Grid::new().height(d.height()).children(layers).into()
 }
 
 fn name_row(d: &DisplayRow, line: View, palette: Palette) -> View {
     let bar = d.highlight.map(|band| selection_bar_for(d.height(), band));
+
     ruled(d, palette, bar.into_iter().chain([line]))
 }
 
@@ -437,6 +459,7 @@ fn window_name_cell(cell: &NameCell<'_>, d: &DisplayRow, window: &ProcessWindow)
     } else {
         window.title.to_string()
     };
+
     let line = name_line(NameLine {
         indent: indent(d.depth),
         chevron: chevron_slot(Some(window_kind()), None, d.height()),
@@ -453,6 +476,7 @@ fn window_name_cell(cell: &NameCell<'_>, d: &DisplayRow, window: &ProcessWindow)
 
 fn wsl_notes(l10n: &L10n) -> Tooltip {
     let note = |line: String| -> View { text(line).text_wrapping(TextWrapping::Wrap).into() };
+
     Tooltip::rich(StackPanel::new().spacing(space::Compact).children((
         note(l10n.processes_wsl_note_heading()),
         note(l10n.processes_wsl_note_rows()),
@@ -472,6 +496,7 @@ fn section_name_cell(cell: &NameCell<'_>, d: &DisplayRow, section: &SectionRow) 
     } else {
         label.into()
     };
+
     let line = name_line(NameLine {
         indent: 0.0,
         chevron: chevron_slot(Some(expand_chevron(d.is_expanded)), None, d.height()),
@@ -479,6 +504,7 @@ fn section_name_cell(cell: &NameCell<'_>, d: &DisplayRow, section: &SectionRow) 
         label,
         count: Some(group_count(d.group_size, cell.l10n, cell.palette)),
     });
+
     let line = table_cell::dimmed(line, d.lifted);
 
     section_grip(&cell.actions.section_gesture, section.id)
@@ -493,6 +519,7 @@ fn section_grip(gesture: &Callback<SectionGesture>, section: SectionId) -> Borde
         gesture.clone(),
         gesture.clone(),
     );
+
     Border::new()
         .mark(ProcessesMark::SectionGrip)
         .background(Color::transparent())
@@ -541,6 +568,7 @@ fn group_by_type_toggle(group_by_type: &GroupByType) -> View {
     } else {
         icon!(group_list_regular)
     };
+
     Button::new()
         .mark(ProcessesMark::GroupByType)
         .style(ButtonStyle::Subtle)
@@ -561,6 +589,7 @@ fn mode_button(
     palette: Palette,
 ) -> View {
     let choose = group.choose.clone();
+
     Button::new()
         .mark(mark)
         .style(ButtonStyle::Subtle)
@@ -589,6 +618,7 @@ fn name_header(
     } else {
         heading_label(label, palette)
     };
+
     let label: View = label
         .vertical_alignment(VerticalAlignment::Bottom)
         .margin(Thickness::new(
@@ -598,9 +628,11 @@ fn name_header(
             0.0,
         ))
         .into();
+
     let Some(group_by_type) = group_by_type else {
         return with_column_menu(&place.menu, header(sorted, [label]));
     };
+
     with_column_menu(
         &place.menu,
         header(
@@ -652,11 +684,13 @@ fn metric_header(label: String, value: String, place: &Place) -> View {
     } else {
         text(value)
     };
+
     let label = if place.panel {
         heading_label(label, palette).foreground(palette.primary_text)
     } else {
         heading_label(label, palette)
     };
+
     with_column_menu(
         &place.menu,
         header(
@@ -712,6 +746,7 @@ fn pid_value(d: &DisplayRow) -> Option<String> {
     if d.section.is_some() || d.absent {
         return None;
     }
+
     match (&d.wsl, &d.child) {
         (Some(WslRow::Environment { .. }), _) => None,
         (Some(WslRow::Process { .. }), _) => Some(d.row.pid.to_string()),
@@ -725,6 +760,7 @@ fn process_name_value(d: &DisplayRow) -> Option<String> {
     if d.section.is_some() {
         return None;
     }
+
     match (&d.wsl, &d.child) {
         (Some(WslRow::Environment { .. }), _) => None,
         (None, Some(Child::Window(_) | Child::Service(_))) => None,
@@ -744,6 +780,7 @@ where
 {
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
     let header = move || text_header(label.clone(), &place, align);
+
     ColumnSpec::new_with_header(id, header, width, move |d: &DisplayRow| {
         let text = value(d).map(|value| {
             table_cell::cell_text(value)
@@ -752,6 +789,7 @@ where
                 .margin(Thickness::xy(space::Cell, 0.0))
                 .into()
         });
+
         ruled(d, palette, text)
     })
     .min_width(min_width)
@@ -769,6 +807,7 @@ fn detail_row(d: &DisplayRow, scope: DetailScope) -> Option<&ProcessRow> {
     if d.section.is_some() || d.absent {
         return None;
     }
+
     match (&d.wsl, &d.child, scope) {
         (Some(WslRow::Environment { .. }), _, _) => None,
         (None, Some(Child::Window(_) | Child::Service(_)), _) => None,
@@ -788,6 +827,7 @@ where
     F: Fn(&L10n, &ProcessRow) -> String + 'static,
 {
     let words = l10n.clone();
+
     text_column(
         id,
         column_label(l10n, id),
@@ -862,12 +902,14 @@ fn name_column(
             group_by_type.as_ref(),
         )
     };
+
     ColumnSpec::new_with_header(ProcessColumn::Name, header, width, move |d: &DisplayRow| {
         let cell = NameCell {
             actions: &actions,
             l10n: &l10n,
             palette,
         };
+
         name_cell(&cell, d)
     })
     .min_width(min_width)
@@ -901,21 +943,25 @@ where
     } = column;
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
     let header = move || metric_header(label.clone(), total.clone(), &place);
+
     ColumnSpec::new_with_header(id, header, width, move |d: &DisplayRow| {
         if d.absent || d.child.as_ref().is_some_and(|child| !child.has_metrics()) {
             return ruled(d, palette, []);
         }
+
         let (text, zero) = value(&d.row);
         let heat = if d.section.is_some() || zero {
             None
         } else {
             let (share, color) = heat(&d.row);
+
             Some(Heat {
                 share,
                 threshold,
                 color,
             })
         };
+
         let cell = metric_cell(
             Metric {
                 text,
@@ -925,6 +971,7 @@ where
             },
             palette,
         );
+
         match rules(d, palette) {
             Some(rules) => Grid::new().children((cell, rules)).into(),
             None => cell,
@@ -1033,6 +1080,7 @@ pub(crate) fn build_columns(
             0.0
         }
     };
+
     let memory_used = match (machine.as_ref(), memory_as_percent) {
         (Some(m), true) if m.memory_total_bytes > 0 => {
             percent(memory_share(m.memory_used_bytes) * 100.0)
@@ -1040,6 +1088,7 @@ pub(crate) fn build_columns(
         (Some(m), false) => format::bytes(units, m.memory_used_bytes),
         _ => String::new(),
     };
+
     let accent = accent_color();
     let visible: Vec<_> = layout
         .columns()
@@ -1078,6 +1127,7 @@ pub(crate) fn build_columns(
         target,
         icons_revision: actions.icons.revision(),
     };
+
     let columns: Vec<Column> = visible
         .into_iter()
         .map(|column| {
@@ -1089,6 +1139,7 @@ pub(crate) fn build_columns(
                 palette,
                 menu: header_menu.clone(),
             };
+
             match column.column {
                 ProcessColumn::Name => {
                     name_column(place, actions.clone(), group_by_type.clone(), l10n.clone())
@@ -1245,6 +1296,7 @@ pub(crate) fn build_columns(
             }
         })
         .collect();
+
     if cache.context.as_ref() != Some(&context) {
         cache.cells = columns.iter().map(|column| column.cell.clone()).collect();
         cache.context = Some(context);

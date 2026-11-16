@@ -55,7 +55,9 @@ fn metric_column(
                     row.running,
                 );
             };
+
             let (text, intensity) = read(metrics);
+
             table_cell::heat_cell(text, intensity, accent_color())
         },
     )
@@ -64,6 +66,7 @@ fn metric_column(
 fn name_column(l10n: &L10n, palette: Palette, selected: Option<&str>) -> Column {
     let selected = selected.map(str::to_owned);
     let header_l10n = l10n.clone();
+
     ColumnSpec::new_with_header(
         WslColumn::Name,
         move || name_header(&header_l10n, palette),
@@ -77,9 +80,11 @@ fn name_column(l10n: &L10n, palette: Palette, selected: Option<&str>) -> Column 
                     distro_icon(&row.name),
                     table_cell::cell_text(row.name.clone()),
                 ));
+
             let content = Border::new()
                 .margin(Thickness::new(space::Cell, 0.0, 0.0, 0.0))
                 .content(dimmed(content, row.running));
+
             crate::widgets::selection::selected_cell(
                 content,
                 selected.as_deref() == Some(row.name.as_str()),
@@ -93,6 +98,7 @@ fn name_column(l10n: &L10n, palette: Palette, selected: Option<&str>) -> Column 
 fn status_column(l10n: &L10n, palette: Palette) -> Column {
     let cell_l10n = l10n.clone();
     let label = l10n.wsl_col_status();
+
     ColumnSpec::new_with_header(
         WslColumn::Status,
         move || column_heading(label.clone(), palette, 0.0),
@@ -103,6 +109,7 @@ fn status_column(l10n: &L10n, palette: Palette) -> Column {
             } else {
                 (cell_l10n.wsl_stopped(), palette.secondary_text)
             };
+
             dimmed(table_cell::cell_text(label).foreground(color), row.running)
         },
     )

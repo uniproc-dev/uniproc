@@ -9,6 +9,7 @@ pub(super) fn stream(agent: Agent, interval: u64, epoch: u64) -> BoxStream<'stat
         Some((agent, None::<Watch>, Rates::default())),
         move |state| async move {
             let (agent, mut watch, mut rates) = state?;
+
             if watch.is_none() {
                 match agent.watch(spec(interval)).await {
                     Ok(opened) => watch = Some(opened),
@@ -23,9 +24,11 @@ pub(super) fn stream(agent: Agent, interval: u64, epoch: u64) -> BoxStream<'stat
                     }
                 }
             }
+
             match watch.as_mut().unwrap().next().await {
                 Ok(update) => {
                     let batch = rates.take(&update, now_ms());
+
                     Some((
                         Streamed::Sample { epoch, batch },
                         Some((agent, watch, rates)),

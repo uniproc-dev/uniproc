@@ -98,6 +98,7 @@ fn scale(chart: SidebarChart, units: Units) -> Scale {
 fn detail(chart: SidebarChart, machine: Option<&MachineSummary>, units: Units) -> Option<String> {
     let units = units.bytes;
     let machine = machine?;
+
     match chart {
         SidebarChart::Memory => Some(format::bytes(units, machine.memory_total_bytes)),
         SidebarChart::Gpu => Some(format::bytes(units, machine.gpu_memory_used_bytes)),
@@ -129,6 +130,7 @@ fn chart_toggle_label(l10n: &L10n, chart: SidebarChart) -> String {
 fn charts_menu(props: &SidebarChartsProps<'_>) -> View {
     let toggles: [View; 5] = SidebarChart::ALL.map(|chart| {
         let on_show = props.on_show_chart.clone();
+
         CheckBox::new()
             .mark(SidebarMark::show(chart))
             .is_checked(props.shown.shows(chart))
@@ -138,6 +140,7 @@ fn charts_menu(props: &SidebarChartsProps<'_>) -> View {
             .content(text(chart_toggle_label(props.l10n, chart)))
             .into()
     });
+
     Button::new()
         .mark(SidebarMark::Charts)
         .style(ButtonStyle::Subtle)
@@ -158,14 +161,17 @@ pub fn sidebar_charts(props: &SidebarChartsProps<'_>) -> View {
         if shown.is_empty() {
             return nothing();
         }
+
         let bars = shown.iter().map(|&chart| {
             let scale = scale(chart, props.units);
             let level = chart_level(history(metrics, chart), scale);
+
             keyed(
                 chart.id(),
                 metric_mini_bar(palette, chart, level, scale.warns()),
             )
         });
+
         let column = std::iter::once(keyed("above", separator(palette)))
             .chain(bars)
             .chain(std::iter::once(keyed("below", separator(palette))));
@@ -216,6 +222,7 @@ pub fn sidebar_charts(props: &SidebarChartsProps<'_>) -> View {
                 })),
         )
     });
+
     let column = std::iter::once(keyed("menu", charts_menu(props))).chain(tiles);
 
     Border::new()

@@ -27,6 +27,7 @@ pub fn swatch(color: Color, filled: bool) -> View {
         .vertical_alignment(VerticalAlignment::Center)
         .border_brush(color)
         .border_thickness(Thickness::uniform(space::Hairline));
+
     if filled {
         dot.background(color)
     } else {

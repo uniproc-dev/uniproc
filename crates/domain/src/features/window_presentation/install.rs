@@ -24,8 +24,10 @@ fn window_presentation(
         .state::<WindowPresentationState>()
         .driven_by(move |push| WindowPresentationActor::new(push, id, application));
     actor.send(Registered);
+
     if matches!(cx.params(), WindowPresentationSource::Native) {
         cx.on_window_presented(move |shown| actor.send(Presented(shown)));
     }
+
     Ok(WindowPresentationFeature(state))
 }

@@ -38,9 +38,11 @@ fn activity(
         groups: remembered_groups(&settings),
         ..ActivityState::default()
     };
+
     let (activity, _) = app
         .state::<ActivityState>()
         .seed(seed.clone())
         .driven_by(move |push| ActivityActor::new(push, deps, settings, &seed));
+
     Ok(ActivityFeature(activity))
 }

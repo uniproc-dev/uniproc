@@ -52,6 +52,7 @@ fn identity(props: &ResourceProps<'_>) -> String {
     let Some(sample) = &props.state.sample else {
         return String::new();
     };
+
     match props.selected {
         Resource::Cpu => sample.cpu_name.as_deref().unwrap_or_default().to_owned(),
         Resource::Memory => {
@@ -93,6 +94,7 @@ pub(super) fn overview(
         Resource::Cpu => props.l10n.performance_cpu_history(),
         Resource::Memory => props.l10n.performance_memory_history(),
     };
+
     let chart = Grid::new()
         .rows([
             GridLength::Auto,
@@ -154,6 +156,7 @@ pub(super) fn overview(
             .children((statistics(props), temperatures(props)))
             .into()
     };
+
     Grid::new()
         .mark(PerformanceMark::OverviewBody)
         .rows([
@@ -192,6 +195,7 @@ pub(super) fn resource_view(props: &ResourceProps<'_>, content: View) -> View {
                 .vertical_alignment(VerticalAlignment::Center)
                 .text_trimming(TextTrimming::CharacterEllipsis),
         ));
+
     Grid::new()
         .mark(PerformanceMark::Details)
         .margin(Thickness::new(0.0, 0.0, space::Card, 0.0))

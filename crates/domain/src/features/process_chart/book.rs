@@ -60,6 +60,7 @@ impl Limit {
 impl Book {
     pub fn restore(saved: Vec<Option<SavedSlot>>, now: u64) -> Self {
         let mut book = Self::default();
+
         for saved in saved {
             let slot = book.slots.len();
             let record = saved
@@ -84,6 +85,7 @@ impl Book {
                         trimmed: false,
                     }
                 });
+
             book.slots.push(record);
         }
         book
@@ -111,10 +113,12 @@ impl Book {
         if to < from {
             return;
         }
+
         for record in self.slots.iter_mut().flatten() {
             record.cell.processes = 0;
             record.cell.percent = None;
         }
+
         for reading in readings {
             let slot = match self.keys.get(&reading.key) {
                 Some(&slot) => slot,
@@ -140,6 +144,7 @@ impl Book {
                         runs: Vector::new(),
                         trimmed: false,
                     };
+
                     if slot == self.slots.len() {
                         self.slots.push(Some(record));
                     } else {
@@ -148,6 +153,7 @@ impl Book {
                     slot
                 }
             };
+
             let record = self.slots[slot].as_mut().unwrap();
             record.cell.name = reading.name;
             record.cell.image = reading.image;
@@ -158,11 +164,14 @@ impl Book {
                 .map(|v| v.clamp(0.0, 100.0));
             record.seen = to;
             let from = record.runs.back().map_or(from, |run| from.max(run.to));
+
             if to <= from {
                 continue;
             }
+
             let value = record.cell.percent;
             let runs = &mut record.runs;
+
             if let Some(last) = runs.back_mut()
                 && last.to == from
                 && last.value == value
@@ -173,9 +182,11 @@ impl Book {
                     runs.pop_front();
                     record.trimmed = true;
                 }
+
                 runs.push_back(Run { from, to, value });
             }
         }
+
         for slot in &mut self.slots {
             if slot.as_ref().is_some_and(|record| {
                 record.cell.processes == 0 && to.saturating_sub(record.seen) >= Limit::RetainMs

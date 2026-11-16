@@ -14,6 +14,7 @@ pub(super) async fn work(
             Heard::Running(report) => log.note_running(&report.processes),
         }
     }
+
     let view = asked.map(|asked| {
         let ask = Ask {
             now: asked.now,
@@ -25,6 +26,7 @@ pub(super) async fn work(
         };
         (asked.asked, view(&log, &ask))
     });
+
     let hovered = hover.map(|(key, groups)| key.and_then(|key| row(&log, &groups, key, clock)));
     Worked { log, view, hovered }
 }

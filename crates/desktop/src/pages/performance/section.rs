@@ -6,5 +6,6 @@ pub(super) fn section_context() -> &'static Context<PerformanceSection> {
         static SECTION: &'static Context<PerformanceSection> =
             Box::leak(Box::new(Context::new(PerformanceSection::Overview)));
     }
+
     SECTION.with(|context| *context)
 }

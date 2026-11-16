@@ -15,6 +15,7 @@ fn on_windows_agent(
     if this.last == Some(state) {
         return;
     }
+
     this.last = Some(state);
     this.push.send(AgentLinkMsg::Windows(state));
 }

@@ -36,12 +36,14 @@ impl Decimal {
 
 fn scaled(mut value: f64, base: f64, steps: &[(&str, usize)]) -> String {
     let mut written = String::new();
+
     for (at, &(suffix, decimals)) in steps.iter().enumerate() {
         written = format!("{value:.decimals$} {suffix}");
         let shown = written
             .split(' ')
             .next()
             .and_then(|number| number.parse::<f64>().ok());
+
         if at + 1 == steps.len() || shown.is_some_and(|shown| shown < base) {
             break;
         }
@@ -109,6 +111,7 @@ pub fn rate_bound(rate: Rate, v: u64) -> String {
         Rate::Bytes(units) => units,
         Rate::Bits => return bits_bound(v.saturating_mul(8)),
     };
+
     let [kilo, mega, giga] = suffixes(units);
     let written = scaled(
         v as f64 / Binary::Kib,
@@ -124,6 +127,7 @@ pub fn clock(at: Clock) -> String {
 
 pub fn bytes(units: ByteUnits, v: u64) -> String {
     let [kilo, mega, giga] = suffixes(units);
+
     scaled(
         v as f64,
         Binary::Kib,

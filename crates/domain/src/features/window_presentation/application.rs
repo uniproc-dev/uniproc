@@ -30,7 +30,9 @@ fn root(
     } else {
         this.visible.remove(&id);
     }
+
     let presented = !this.visible.is_empty();
+
     if presented != this.presented {
         this.presented = presented;
         cx.publish(WindowPresentationChanged(presented));
@@ -56,6 +58,7 @@ fn application_presentation(
         visible: HashSet::new(),
         presented: true,
     });
+
     Ok(ApplicationPresentationPlugin(ApplicationPresentation(
         Rc::new(move |id, shown| {
             actor.send(RootPresented { id, shown });

@@ -21,11 +21,13 @@ impl Page for SidebarCharts {
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (metrics, _) = cx.read::<MetricsState>();
         let (settings, dispatch) = cx.read::<SettingsState>();
         let (sidebar, _) = cx.read::<SidebarState>();
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         ui::sidebar_charts(&SidebarChartsProps {
             l10n: &l10n,
             palette,

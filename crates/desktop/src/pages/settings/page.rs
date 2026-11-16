@@ -17,6 +17,7 @@ impl Page for Settings {
         let (state, dispatch) = cx.read::<SettingsState>();
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         ui::pages::settings::settings_view(&state, &dispatch, &l10n, palette)
     }
 }

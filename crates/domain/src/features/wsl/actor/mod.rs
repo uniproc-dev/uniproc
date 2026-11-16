@@ -70,9 +70,11 @@ impl WslActor {
             .published
             .as_ref()
             .is_some_and(|(distros, machine)| *distros == self.distros && *machine == self.machine);
+
         if unchanged {
             return;
         }
+
         self.published = Some((self.distros.clone(), self.machine.clone()));
         self.push.send(WslMsg::Set {
             distros: self.distros.clone(),
@@ -82,9 +84,11 @@ impl WslActor {
 
     fn agent_distro(&self) -> Option<String> {
         let configured = self.configured.get();
+
         if !configured.is_empty() {
             return Some(configured);
         }
+
         self.distros
             .iter()
             .find(|row| row.is_default)
@@ -98,6 +102,7 @@ impl WslActor {
         };
 
         let mut rows = self.distros.to_vec();
+
         for row in &mut rows {
             if row.name == agent_distro {
                 row.agent = if answering {
@@ -105,11 +110,13 @@ impl WslActor {
                 } else {
                     AgentPresence::Silent
                 };
+
                 if self.machine.is_some() {
                     row.metrics = self.machine.clone();
                 }
             }
         }
+
         self.distros = Rc::from(rows);
     }
 
@@ -132,11 +139,13 @@ impl WslActor {
         };
 
         let mut rows = self.distros.to_vec();
+
         for row in &mut rows {
             if row.name == agent_distro {
                 row.metrics = None;
             }
         }
+
         self.distros = Rc::from(rows);
     }
 }
@@ -160,6 +169,7 @@ fn cpu_percent(previous: Option<CpuSample>, current: CpuSample, cpu_count: u32) 
         .checked_sub(previous.at_ns)
         .filter(|elapsed| *elapsed > 0)? as f64;
     let busy_ns = current.busy_ns.checked_sub(previous.busy_ns)? as f64;
+
     Some(((busy_ns / (elapsed_ns * cores)) * 100.0).clamp(0.0, 100.0) as f32)
 }
 

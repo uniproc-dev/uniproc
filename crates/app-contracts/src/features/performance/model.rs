@@ -44,10 +44,12 @@ impl PerformanceSample {
         if self.temperatures.status != TemperatureStatus::Available {
             return None;
         }
+
         let category = match resource {
             Resource::Cpu => TemperatureCategory::Cpu,
             Resource::Memory => TemperatureCategory::Memory,
         };
+
         self.temperatures
             .devices
             .iter()

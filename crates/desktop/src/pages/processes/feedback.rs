@@ -15,10 +15,12 @@ impl Page for ProcessesFeedback {
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (processes, dispatch) = cx.read::<ProcessesState>();
         let (services, service_dispatch) = cx.read::<ServicesState>();
         let l10n = use_tr(cx);
         let process_failed = processes.failure.is_some();
+
         ui::widgets::action_failure::action_failure(
             processes.failure.as_ref().or(services.failure.as_ref()),
             &l10n,

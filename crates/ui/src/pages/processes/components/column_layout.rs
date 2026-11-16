@@ -42,6 +42,7 @@ fn kept_order(ranks: &ReactiveMap<String, u32>) -> ColumnOrder {
         .filter_map(|column| ranks.get(column.id()).map(|rank| (rank, column)))
         .collect();
     ranked.sort_by_key(|(rank, _)| *rank);
+
     ColumnOrder::new(
         ranked
             .into_iter()
@@ -56,6 +57,7 @@ impl ColumnLayout {
         ranks: Option<ReactiveMap<String, u32>>,
     ) -> Self {
         let mut widths = ColumnWidths::default();
+
         if let Some(configs) = &configs {
             for column in ProcessColumn::ALL {
                 if let Some(config) = configs.get(column.id()) {
@@ -66,6 +68,7 @@ impl ColumnLayout {
                 }
             }
         }
+
         let order = ranks.as_ref().map(kept_order).unwrap_or_default();
         Self {
             configs,
@@ -98,10 +101,12 @@ impl ColumnLayout {
         let Some(ranks) = &self.ranks else {
             return;
         };
+
         for (rank, name) in self.order.names().iter().enumerate() {
             let Some(column) = ProcessColumn::from_mark(name) else {
                 continue;
             };
+
             if let Err(err) = ranks.insert(column.id().to_string(), &(rank as u32)) {
                 tracing::warn!(
                     ?err,
@@ -119,6 +124,7 @@ impl ColumnLayout {
             .iter()
             .filter_map(|name| ProcessColumn::from_mark(name));
         let mut placed = vec![ProcessColumn::Name];
+
         for column in named.chain(ProcessColumn::ALL) {
             if !placed.contains(&column) {
                 placed.push(column);
@@ -148,9 +154,11 @@ impl ColumnLayout {
         let Some(at) = placed.iter().position(|c| *c == column) else {
             return;
         };
+
         let Some(to) = Self::target(at, step, placed.len()) else {
             return;
         };
+
         placed.swap(at, to);
         self.reorder(Reordered {
             order: placed.iter().map(|column| column.name()).collect(),
@@ -166,11 +174,13 @@ impl ColumnLayout {
 
     pub(crate) fn reset(&mut self) {
         self.order = ColumnOrder::default();
+
         if let Some(ranks) = &self.ranks {
             if let Err(err) = ranks.clear() {
                 tracing::warn!(?err, "could not forget the column order");
             }
         }
+
         for column in ProcessColumn::ALL {
             self.show(column, column.default_config().visible);
         }
@@ -182,6 +192,7 @@ impl ColumnLayout {
 
     pub(crate) fn show(&mut self, column: ProcessColumn, visible: bool) {
         let config = self.config(column);
+
         if config.visible != visible {
             self.store(column, ColumnConfig { visible, ..config });
         }
@@ -209,7 +220,9 @@ impl ColumnLayout {
         let Some(configs) = &self.configs else {
             return;
         };
+
         let id = column.id();
+
         if let Err(err) = configs.upsert(id, |_| config) {
             tracing::warn!(?err, column = id, "could not keep the column appearance");
         }
@@ -241,8 +254,10 @@ impl ColumnLayout {
                 column = drag.column,
                 "resize of a column this page does not know"
             );
+
             return;
         };
+
         let width = drag.width.round().max(0.0) as u64;
         self.store(
             column,

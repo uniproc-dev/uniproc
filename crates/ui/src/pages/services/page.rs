@@ -74,6 +74,7 @@ impl ServicesPage {
             }
             ServicesMsg::MenuAnchor { x, y } => {
                 self.menu = None;
+
                 if self.pending_menu {
                     self.menu = Some(Menu::Columns((x, y)));
                     self.pending_menu = false;
@@ -122,6 +123,7 @@ impl ServicesPage {
         let run = dispatch.clone();
         let open = dispatch.clone();
         let settings = open_settings.clone();
+
         let commands = StackPanel::new()
             .orientation(Orientation::Horizontal)
             .grid_column(2)
@@ -210,6 +212,7 @@ impl ServicesPage {
                     move || settings.call(()),
                 ),
             ));
+
         let header = Grid::new()
             .columns([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
             .children((page_title(l10n.services_title()), commands));
@@ -221,6 +224,7 @@ impl ServicesPage {
                     state.selected.as_deref().map(Arc::from),
                     |row| row.name.clone(),
                 );
+
                 let selected = state
                     .selected
                     .as_deref()
@@ -266,11 +270,13 @@ impl ServicesPage {
                     let forward = forward.clone();
                     move |at: Option<usize>| {
                         let name = at.and_then(|at| names.get(at));
+
                         if let Some(name) = name {
                             select.emit(Select(name.to_string()));
                         } else {
                             select.emit(Deselect);
                         }
+
                         forward.call(ServicesMsg::RowMenu(name.map(|name| name.to_string())));
                     }
                 })
@@ -313,16 +319,20 @@ impl ServicesPage {
                                         action.emit(FileProperties(target.clone()));
                                     }
                                 }
+
                                 done.call(ServicesMsg::MenuDismiss);
                             }),
                             Callback::new(move |()| dismiss.call(ServicesMsg::MenuDismiss)),
                         );
                     }
+
                     let Menu::Columns(anchor) = menu else {
                         unreachable!()
                     };
+
                     let selected = forward.clone();
                     let dismiss = forward.clone();
+
                     context_menu(
                         *anchor,
                         &self.layout,
@@ -334,12 +344,15 @@ impl ServicesPage {
                             } else {
                                 open_settings.call(());
                             }
+
                             selected.call(ServicesMsg::MenuDismiss);
                         }),
                         Callback::new(move |()| dismiss.call(ServicesMsg::MenuDismiss)),
                     )
                 });
+
                 layers.push(crate::widgets::popup_menu::popup_layer(menu));
+
                 Grid::new()
                     .mark(SelectionMark::Keeper)
                     .children(layers)
@@ -350,6 +363,7 @@ impl ServicesPage {
         };
 
         let dismiss = dispatch.clone();
+
         Grid::new()
             .rows([GridLength::Star(1.0), GridLength::Auto])
             .children((

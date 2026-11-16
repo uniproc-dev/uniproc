@@ -12,17 +12,20 @@ use guinea::prelude::Dispatch;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use guinea_plugin_store::StoreAccess;
 use ui::l10n::use_tr;
+use ui::pages::processes::content_only_context;
 use ui::pages::processes::{ProcessesMsg, ProcessesPage, ProcessesSettingsMaps};
 use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, Grid, View};
 
 use crate::routes::ProcessesRoute;
+use crate::table_events;
 
 #[derive(Default)]
 pub struct Processes(ProcessesPage);
 
 pub(in crate::pages) fn open_settings(store: &Store) -> anyhow::Result<ProcessesSettingsMaps> {
     let settings = store.try_settings::<ProcessesSettings>()?;
+
     Ok(ProcessesSettingsMaps {
         columns: settings.columns().configs().clone(),
         column_order: settings.columns().order().clone(),
@@ -41,6 +44,7 @@ impl Layout for Processes {
 
     fn install(_ctx: &Install, store: Store, services: ServicesDeps) -> anyhow::Result<Self> {
         _ctx.install::<ServicesFeature>(&services)?;
+
         Ok(Self(ProcessesPage::new(Some(open_settings(&store)?))))
     }
 
@@ -54,15 +58,19 @@ impl Layout for Processes {
         let bus = cx.bus();
         let dismiss_menu = Callback::new(move |()| menu.call(ProcessesMsg::MenuDismiss));
         cx.use_effect_guard("uniproc::table_events", (), move || {
-            crate::table_events::subscribe(bus, Some(dismiss_menu), None)
+            table_events::subscribe(bus, Some(dismiss_menu), None)
         });
+
         let feedback: View = cx.mount::<ProcessesFeedback>(&()).into();
+
         if !cx.read::<WindowPresentationState>().0.presented {
-            return windows_reactor::Grid::new().into();
+            return Grid::new().into();
         }
+
         let (state, dispatch) = cx.read::<ProcessesState>();
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         let dismiss = forward.clone();
         let selected = (state.selected, state.selected_linux);
         cx.use_effect(
@@ -72,19 +80,24 @@ impl Layout for Processes {
                 if selected.0.is_none() {
                     dismiss.call(ProcessesMsg::MenuDismiss);
                 }
+
                 if selected == (None, None) {
                     dismiss.call(ProcessesMsg::ClearSelection);
                 }
+
                 None
             },
         );
+
         let nav = cx.navigate::<ProcessesRoute>();
         let open_settings = Callback::new(move |()| {
             let _ = nav.to(ProcessesRoute::Settings);
         });
+
         let (settings, _) = cx.read::<SettingsState>();
         let units = settings.units;
-        let content_only = cx.use_context(ui::pages::processes::content_only_context());
+        let content_only = cx.use_context(content_only_context());
+
         let draw = |services: &ServicesState, service_dispatch: &Dispatch| {
             self.0.view(
                 &state,
@@ -99,12 +112,15 @@ impl Layout for Processes {
                 content_only,
             )
         };
+
         let table = if self.0.needs_services() {
             let (services, service_dispatch) = cx.read::<ServicesState>();
+
             draw(&services, &service_dispatch)
         } else {
             draw(&Default::default(), &Dispatch::nowhere())
         };
+
         Grid::new().children((table, feedback)).into()
     }
 }

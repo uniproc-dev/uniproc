@@ -78,10 +78,12 @@ fn text_column(
 ) -> Column {
     column(id, header, width, palette, move |row: &ServiceRow| {
         let mut text = String::new();
+
         write(row, &mut text);
         let content = table_cell::cell_text(text.clone())
             .foreground(palette.primary_text)
             .tooltip(text);
+
         table_cell::dimmed(content, !row.is_running())
     })
 }
@@ -123,14 +125,17 @@ pub(crate) fn build_columns(
         .into_iter()
         .filter_map(|id| {
             let config = layout.config(id);
+
             if !config.visible {
                 return None;
             }
+
             let label = column_label(l10n, id);
             let width = config.width as f64;
             let column = match id {
                 ServiceColumn::Name => {
                     let selected = selected.clone();
+
                     column(id, label, width, palette, move |row| {
                         let content = Grid::new()
                             .columns([GridLength::Auto, GridLength::Star(1.0)])
@@ -144,6 +149,7 @@ pub(crate) fn build_columns(
                                     .margin(Thickness::new(space::Control, 0.0, 0.0, 0.0)),
                             ))
                             .tooltip(row.display_name.as_ref());
+
                         let content = Border::new()
                             .opacity(if row.is_running() {
                                 1.0
@@ -151,6 +157,7 @@ pub(crate) fn build_columns(
                                 opacity::Stopped
                             })
                             .content(content);
+
                         selected_cell(
                             content,
                             selected.as_deref() == Some(row.name.as_ref()),
@@ -161,6 +168,7 @@ pub(crate) fn build_columns(
                 }
                 ServiceColumn::Status => {
                     let labels = labels.clone();
+
                     column(id, label, width, palette, move |row| {
                         let label = labels
                             .iter()
@@ -172,6 +180,7 @@ pub(crate) fn build_columns(
                         } else {
                             palette.primary_text
                         };
+
                         table_cell::dimmed(
                             table_cell::cell_text(label.clone())
                                 .foreground(color)
@@ -182,6 +191,7 @@ pub(crate) fn build_columns(
                 }
                 ServiceColumn::StartupType => {
                     let l10n = l10n.clone();
+
                     column(id, label, width, palette, move |row| {
                         let label = match row.startup_type {
                             WindowsServiceStartType::Unknown => l10n.services_state_unknown(),
@@ -194,6 +204,7 @@ pub(crate) fn build_columns(
                             WindowsServiceStartType::Manual => l10n.services_startup_manual(),
                             WindowsServiceStartType::Disabled => l10n.services_startup_disabled(),
                         };
+
                         table_cell::cell_text(label.clone())
                             .foreground(palette.primary_text)
                             .tooltip(label)
@@ -202,6 +213,7 @@ pub(crate) fn build_columns(
                 }
                 ServiceColumn::ServiceType => {
                     let l10n = l10n.clone();
+
                     column(id, label, width, palette, move |row| {
                         let label = if row.service_type & 0x40 != 0 {
                             l10n.services_type_user()
@@ -216,6 +228,7 @@ pub(crate) fn build_columns(
                         } else {
                             l10n.services_state_unknown()
                         };
+
                         table_cell::cell_text(label.clone())
                             .foreground(palette.primary_text)
                             .tooltip(label)
@@ -234,12 +247,14 @@ pub(crate) fn build_columns(
                     _ => {}
                 }),
             };
+
             let mut column = column.sortable();
             let base = column.header.clone();
             let menu = heading.menu.clone();
             let sorted = (id == heading.column).then_some(heading.descending);
             column.header = Rc::new(move || {
                 let mut layers = vec![base()];
+
                 if let Some(descending) = sorted {
                     layers.push(
                         heading_sort(descending)
@@ -247,8 +262,10 @@ pub(crate) fn build_columns(
                             .into(),
                     );
                 }
+
                 heading_menu(&menu, heading_frame().children(layers))
             });
+
             Some(column)
         })
         .collect()

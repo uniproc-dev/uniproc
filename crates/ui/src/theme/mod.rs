@@ -15,5 +15,6 @@ pub fn scheme_context() -> &'static Context<ColorScheme> {
         static SCHEME: &'static Context<ColorScheme> =
             Box::leak(Box::new(Context::new(ColorScheme::default())));
     }
+
     SCHEME.with(|scheme| *scheme)
 }

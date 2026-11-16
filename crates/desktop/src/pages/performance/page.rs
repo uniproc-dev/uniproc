@@ -31,13 +31,16 @@ impl Layout for Performance {
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let select = cx.on(PerformanceMsg::SelectResource);
+
         let resources = cx.mount::<Resources>(&select).into();
         let body: View = match self.selected {
             Resource::Cpu => cx.mount::<Cpu>(&()).keep().into(),
             Resource::Memory => cx.mount::<Memory>(&()).keep().into(),
         };
+
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         performance_view(PerformanceProps {
             section: self.section,
             select_section: cx.on(PerformanceMsg::SelectSection),

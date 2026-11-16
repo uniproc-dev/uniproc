@@ -118,6 +118,7 @@ impl UpdateInterval {
     pub fn clamp(ms: u64) -> Duration {
         let step = Self::Step.as_millis() as u64;
         let rounded = ms.saturating_add(step / 2) / step * step;
+
         Duration::from_millis(rounded).clamp(Self::Min, Self::Max)
     }
 }

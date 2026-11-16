@@ -42,6 +42,7 @@ pub fn operations(props: &OperationsProps, visible: bool, height: f64) -> View {
         .iter()
         .map(|op| keyed(op.name.to_string(), operation_row(op)))
         .collect();
+
     let content = ScrollViewer::new()
         .mark(ServicesMark::OperationsScroll)
         .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
@@ -52,6 +53,7 @@ pub fn operations(props: &OperationsProps, visible: bool, height: f64) -> View {
         })
         .max_height(Panel::Row * 3.0)
         .content(StackPanel::new().keyed_children(rows));
+
     Border::new()
         .mark(SelectionMark::Keeper)
         .height(height)
@@ -103,6 +105,7 @@ fn operation_row(op: &ServiceOperation) -> View {
             .is_indeterminate(true)
             .into(),
     ];
+
     Grid::new()
         .mark(ServicesMark::Operation)
         .height(Panel::Row)

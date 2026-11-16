@@ -43,23 +43,28 @@ pub fn selector_index(id: &str) -> Result<Option<usize>> {
     let Some(root) = root() else {
         return Ok(None);
     };
+
     let mut pending = vec![root.cast::<DependencyObject>()?];
+
     while let Some(node) = pending.pop() {
         if AutomationProperties::GetAutomationId(&node)? == id {
             let selector = node.cast::<bindings::SelectorBar>()?;
             let Ok(selected) = selector.SelectedItem() else {
                 return Ok(None);
             };
+
             let mut index = 0;
             return Ok(selector
                 .Items()?
                 .IndexOf(&selected, &mut index)?
                 .then_some(index as usize));
         }
+
         for index in 0..VisualTreeHelper::GetChildrenCount(&node)? {
             pending.push(VisualTreeHelper::GetChild(&node, index)?);
         }
     }
+
     Ok(None)
 }
 
@@ -78,6 +83,7 @@ fn install_at(
     publish: impl Fn() + 'static,
 ) -> Option<windows_core::EventRevoker> {
     let publish: Rc<dyn Fn()> = Rc::new(publish);
+
     match FocusManager::GotFocus(move |sender, args| {
         if window.is_none_or(|window| unsafe { bindings::GetActiveWindow() } as usize == window) {
             on_focus(sender, args, publish.clone());
@@ -105,6 +111,7 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
     let Ok(element) = args.ok()?.NewFocusedElement()?.cast::<UIElement>() else {
         return Ok(());
     };
+
     let root = element.XamlRoot()?.Content()?;
     let identity = root.as_raw() as usize;
     let window = unsafe { bindings::GetActiveWindow() } as usize;
@@ -114,9 +121,11 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
             .get(&window)
             .is_some_and(|root| root.identity == identity)
     });
+
     if attached {
         return Ok(());
     }
+
     let handler = IInspectable::from(IReference::from(pressed_handler(publish)));
     root.AddHandler(&UIElement::PointerPressedEvent()?, &handler, true)?;
     ROOTS.with_borrow_mut(|roots| {
@@ -131,6 +140,7 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
         );
     });
     tracing::debug!("listening to presses on the window root");
+
     Ok(())
 }
 
@@ -176,11 +186,13 @@ unsafe extern "system" fn invoke_pressed(
 ) -> HRESULT {
     let args = unsafe { PointerRoutedEventArgs::from_raw_borrowed(&args) };
     let handler = unsafe { &*(this as *const PressedBox) };
+
     if let Some(args) = args
         && let Err(err) = on_pressed(args, handler.invoke.as_ref())
     {
         tracing::warn!(%err, "could not read a window press");
     }
+
     HRESULT(0)
 }
 
@@ -191,9 +203,11 @@ fn on_pressed(args: &PointerRoutedEventArgs, publish: &dyn Fn()) -> Result<()> {
         .cast::<DependencyObject>()?;
     let away = is_away(automation_ids(source));
     tracing::debug!(away, "window pressed");
+
     if away {
         publish();
     }
+
     Ok(())
 }
 

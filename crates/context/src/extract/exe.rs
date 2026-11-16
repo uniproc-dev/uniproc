@@ -35,6 +35,7 @@ pub fn extract_icon_rgba(path: &str) -> Option<RgbaImage> {
 
 pub fn has_own_icon(exe_path: &str) -> bool {
     let mut buffer = [0u16; 260];
+
     for (i, wide_char) in exe_path.encode_utf16().enumerate() {
         if i >= 259 {
             break;

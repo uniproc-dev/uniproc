@@ -25,10 +25,12 @@ pub fn subscribe(
         if let Some(menu) = &menu {
             menu.call(());
         }
+
         if let Some(selection) = &selection {
             selection.call(());
         }
     });
+
     let inactive = bus.subscribe_fn(move |_: Deactivated| {
         if let Some(menu) = &inactive {
             menu.call(());

@@ -26,9 +26,11 @@ fn set_update_interval(In(this, SetUpdateInterval(ms), cx): In<SettingsActor, Se
     let before = interval.get();
     interval.set(ms);
     let after = interval.get();
+
     if after == before {
         return;
     }
+
     cx.publish(UpdateIntervalChanged(after));
     this.publish();
 }

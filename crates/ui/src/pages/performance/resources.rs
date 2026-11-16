@@ -44,6 +44,7 @@ fn graph(props: &ResourceListProps<'_>, resource: Resource, index: usize) -> Vie
         Resource::Cpu => (SidebarChart::Cpu, &props.metrics.cpu_history),
         Resource::Memory => (SidebarChart::Memory, &props.metrics.memory_history),
     };
+
     let detail = props
         .state
         .sample
@@ -61,6 +62,7 @@ fn graph(props: &ResourceListProps<'_>, resource: Resource, index: usize) -> Vie
                 )
             }),
         });
+
     metric_chart(MetricChart {
         l10n: props.l10n,
         chart: &props.charts[index],
@@ -89,6 +91,7 @@ fn graph(props: &ResourceListProps<'_>, resource: Resource, index: usize) -> Vie
 fn resource_card(props: &ResourceListProps<'_>, resource: Resource, index: usize) -> View {
     let select = props.select.clone();
     let plot = graph(props, resource, index);
+
     let button = Button::new()
         .mark(match resource {
             Resource::Cpu => PerformanceMark::CpuResource,
@@ -102,6 +105,7 @@ fn resource_card(props: &ResourceListProps<'_>, resource: Resource, index: usize
         .background(Color::argb(0, 0, 0, 0))
         .on_click(move || select.call(resource))
         .content(caption(label(props, resource)).opacity(0.0));
+
     Border::new()
         .height(Layout::ResourceHeight)
         .corner_radius(radius::Control)
@@ -115,6 +119,7 @@ pub fn resources_view(props: ResourceListProps<'_>) -> View {
         .enumerate()
         .map(|(index, resource)| resource_card(&props, resource, index))
         .collect();
+
     for heading in [
         props.l10n.performance_disk(),
         props.l10n.performance_network(),
@@ -131,6 +136,7 @@ pub fn resources_view(props: ResourceListProps<'_>) -> View {
                 .into(),
         );
     }
+
     StackPanel::new()
         .spacing(space::Control)
         .children(resources)

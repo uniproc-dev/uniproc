@@ -61,16 +61,19 @@ impl Component for Pointed {
         } else {
             Color::transparent()
         };
+
         let top = if band.top {
             look.radius
         } else {
             0.0
         };
+
         let bottom = if band.bottom {
             look.radius
         } else {
             0.0
         };
+
         let plate = Border::new()
             .margin(Thickness::new(
                 across,
@@ -93,12 +96,14 @@ impl Component for Pointed {
         } else {
             plate
         };
+
         let row = Border::new()
             .min_height(look.row_height)
             .background(Color::transparent())
             .on_pointer_entered(cx.callback(|_: PointerEventInfo| Pointer::Entered))
             .on_pointer_exited(cx.callback(|_: PointerEventInfo| Pointer::Exited))
             .content(Grid::new().children((plate, input.content.clone())));
+
         match &input.on_press {
             Some(on_press) => {
                 let on_press = on_press.clone();

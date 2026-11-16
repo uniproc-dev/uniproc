@@ -6,6 +6,7 @@ fn on_scan_result(In(this, msg, _): In<WslActor, ScanResult>) {
     let ScanResult::Distros(mut distros) = msg else {
         return;
     };
+
     this.carry_known_metrics(&mut distros);
     this.distros = Rc::from(distros);
     this.apply_presence();
@@ -20,6 +21,7 @@ fn on_remote_scan(In(this, msg, _): In<WslActor, RemoteScanResult>) {
                 busy_ns: scan.machine.busy_ns,
                 at_ns: scan.machine.last_tsc,
             };
+
             let known_percent = this.machine.as_ref().and_then(|m| m.cpu_percent);
             let percent =
                 cpu_percent(this.previous_cpu, sample, scan.machine.cpu_count).or(known_percent);
@@ -45,6 +47,7 @@ fn on_remote_scan(In(this, msg, _): In<WslActor, RemoteScanResult>) {
             this.forget_metrics();
         }
     }
+
     this.apply_presence();
     this.publish();
 }

@@ -16,6 +16,7 @@ pub fn cores(sample: &TemperatureSample) -> Arc<[CoreTemperature]> {
                     .parse::<u32>()
                     .ok()
                     .filter(|core| *core > 0)?;
+
                 Some(CoreTemperature {
                     id: sensor.id.clone(),
                     device: device.name.clone(),

@@ -12,5 +12,6 @@ feature! {
 #[installs]
 fn metrics(cx: &Install) -> anyhow::Result<MetricsFeature> {
     let (metrics, _) = cx.state::<MetricsState>().driven_by(MetricsActor::new);
+
     Ok(MetricsFeature(metrics))
 }

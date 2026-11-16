@@ -46,6 +46,7 @@ fn fill_color(chart: SidebarChart) -> ColorF {
 
 fn bar_color(chart: SidebarChart) -> Color {
     let rgb = rgb(chart);
+
     Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
 }
 
@@ -104,10 +105,12 @@ where
         .map(|&(_, v)| v.max(0.0) as u64)
         .max()
         .unwrap_or(0);
+
     match rate {
         Rate::Bytes(_) => round_up(peak, RateScale::Least, &RateScale::Units),
         Rate::Bits => {
             let bits = peak.saturating_mul(RateScale::BitsInByte);
+
             round_up(bits, RateScale::LeastBits, &RateScale::BitUnits)
                 .div_ceil(RateScale::BitsInByte)
         }
@@ -123,12 +126,14 @@ fn current(history: &Load<History>) -> f32 {
 
 pub fn chart_level(history: &Load<History>, scale: Scale) -> f32 {
     let value = current(history);
+
     match scale {
         Scale::Percent => value,
         Scale::Rate(rate) => {
             let ceiling = history
                 .ready()
                 .map_or(0, |points| rate_ceiling(points.iter(), rate));
+
             if ceiling == 0 {
                 0.0
             } else {
@@ -179,6 +184,7 @@ pub fn metric_mini_bar(palette: Palette, chart: SidebarChart, level: f32, warns:
     } else {
         bar_color(chart)
     };
+
     let track = if warns && level > MiniBar::CriticalAbove {
         MiniBar::TrackCritical
     } else if warns && level > MiniBar::WarningAbove {
@@ -295,6 +301,7 @@ pub fn cpu_percent_plot(
             .collect(),
         plot_options(100.0, cadence_ms, palette, true),
     );
+
     chart.view(|_: Option<HoverInfo>| {})
 }
 
@@ -321,6 +328,7 @@ pub fn scalar_plot(
     } else {
         peak
     };
+
     publish_chart(
         chart,
         SidebarChart::Cpu,
@@ -367,6 +375,7 @@ pub fn cpu_plot_legend(total: String, kernel: String, palette: Palette) -> View 
                                 })
                                 .collect::<Vec<View>>(),
                         );
+
                     StackPanel::new()
                         .orientation(Orientation::Horizontal)
                         .spacing(space::Compact)
@@ -390,6 +399,7 @@ pub fn percent_plot(
         .ready()
         .map(|history| history.iter().copied().collect())
         .unwrap_or_default();
+
     publish_chart(
         chart,
         kind,
@@ -401,6 +411,7 @@ pub fn percent_plot(
         false,
         Vec::new(),
     );
+
     chart.view(|_: Option<HoverInfo>| {})
 }
 
@@ -454,7 +465,9 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         Some(detail) => (l10n.metric_chart_reading_detail(reading, detail), None),
         None => (reading, None),
     };
+
     let mut heading: Vec<View> = vec![caption(chart_title(l10n, kind)).grid_column(0).into()];
+
     if let Some(corner) = bound.or(corner) {
         heading.push(
             caption(corner)
@@ -464,11 +477,13 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
                 .into(),
         );
     }
+
     let title = Grid::new()
         .columns([GridLength::Auto, GridLength::Star(1.0)])
         .children(heading);
     let reading: View = if stacked_detail && matches!(kind, SidebarChart::Cpu) {
         let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
+
         if let Some(frequency) = detail.take() {
             values.push(
                 caption(frequency)
@@ -478,12 +493,14 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
                     .into(),
             );
         }
+
         Grid::new()
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .children(values)
             .into()
     } else if !stacked_detail {
         let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
+
         if let Some(value) = temperature.take() {
             values.push(
                 caption(value)
@@ -493,6 +510,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
                     .into(),
             );
         }
+
         Grid::new()
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .column_spacing(space::Control)
@@ -501,10 +519,13 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
     } else {
         caption(reading).foreground(palette.primary_text).into()
     };
+
     let mut labels: Vec<View> = vec![title.into(), reading];
+
     for value in [detail, temperature].into_iter().flatten() {
         labels.push(caption(value).foreground(palette.primary_text).into());
     }
+
     let label = StackPanel::new()
         .margin(Thickness::xy(space::Header, space::Compact))
         .vertical_alignment(VerticalAlignment::Top)

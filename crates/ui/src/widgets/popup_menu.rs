@@ -86,6 +86,7 @@ fn line_view<M: Mark, C: Clone + 'static>(
         MenuLine::Entry(entry) => {
             let on_command = on_command.clone();
             let command = entry.command;
+
             Button::new()
                 .mark(entry.mark)
                 .style(ButtonStyle::Subtle)
@@ -121,6 +122,7 @@ pub fn menu_material_context() -> &'static Context<Option<MenuMaterialBridge>> {
         static MATERIAL: &'static Context<Option<MenuMaterialBridge>> =
             Box::leak(Box::new(Context::new(None)));
     }
+
     MATERIAL.with(|context| *context)
 }
 
@@ -148,12 +150,14 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
             on_command.call(command);
         }
     });
+
     let items: Vec<View> = lines
         .into_iter()
         .map(|line| line_view(line, &on_command, palette))
         .collect();
 
     let material_id = card.name();
+
     let card = Border::new()
         .mark(card)
         .grid_row(1)
@@ -181,6 +185,7 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
         ));
 
     let receiver_id = backdrop.name();
+
     let backdrop = Border::new()
         .mark(backdrop)
         .background(Color::transparent())
@@ -231,6 +236,7 @@ impl Component for AnimatedPopup {
     fn input_changed(&mut self, input: &Self::Input, cx: &ComponentContext<Self>) {
         if let Some(menu) = input {
             self.held = Some(menu.clone());
+
             if !self.visible {
                 self.epoch += 1;
                 self.timer = Some(
@@ -264,6 +270,7 @@ impl Component for AnimatedPopup {
         let Some(menu) = &self.held else {
             return Grid::new().into();
         };
+
         let material = cx.use_context(menu_material_context());
         let scheme = cx.use_context(crate::theme::scheme_context());
         let id = menu.material_id;
@@ -273,10 +280,13 @@ impl Component for AnimatedPopup {
         cx.use_effect("menu-material", (id, visible, closing, scheme), move || {
             material.and_then(|material| material((id, receiver, scheme, visible, closing)))
         });
+
         let mut layers = Vec::new();
+
         if let Some(menu) = input {
             layers.push(menu.backdrop.clone());
         }
+
         let surface = Border::new()
             .mark(PopupMark::Surface)
             .opacity(if self.visible {
@@ -290,13 +300,16 @@ impl Component for AnimatedPopup {
         } else {
             surface
         };
+
         let surface = Border::new().content(surface);
         let surface = if closing {
             surface.mark(PopupMark::Closing)
         } else {
             surface
         };
+
         layers.push(surface.into());
+
         Grid::new().children(layers).into()
     }
 }

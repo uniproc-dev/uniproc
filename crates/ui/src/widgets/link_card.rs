@@ -17,6 +17,7 @@ impl LinkCardSize {
 
     fn content_margin() -> Thickness {
         let button = Thickness::new(11.0, 5.0, 11.0, 6.0);
+
         Thickness::new(
             space::Card - button.left,
             space::Card - button.top,
@@ -47,6 +48,7 @@ fn trailing_glyph(trailing: Trailing) -> View {
         Trailing::Download => icon!(download_regular),
         Trailing::Chevron => icon!(chevron_right_regular),
     };
+
     glyph.size(LinkCardSize::Glyph).build_element()
 }
 
@@ -76,6 +78,7 @@ pub fn link_card(
 
     let words = card_words(title, description, palette);
     let mut parts: Vec<View> = Vec::new();
+
     if let Some(icon) = icon {
         parts.push(
             Grid::new()
@@ -86,6 +89,7 @@ pub fn link_card(
                 .into(),
         );
     }
+
     parts.push(
         Grid::new()
             .grid_column(1)
@@ -93,6 +97,7 @@ pub fn link_card(
             .children((words,))
             .into(),
     );
+
     if let Some(accessory) = accessory {
         parts.push(
             Grid::new()
@@ -103,6 +108,7 @@ pub fn link_card(
                 .into(),
         );
     }
+
     parts.push(
         Grid::new()
             .grid_column(3)

@@ -34,6 +34,7 @@ impl Page for ProcessesSettings {
         let back = Callback::new(move |()| {
             let _ = nav.to(ProcessesRoute::Overview);
         });
+
         self.0.view(&l10n, palette, forward, back)
     }
 }

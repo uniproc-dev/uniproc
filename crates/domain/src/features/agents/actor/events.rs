@@ -25,19 +25,23 @@ fn on_connect_result<B: AgentBackend>(
     if epoch != this.epoch {
         return;
     }
+
     let event = match result {
         Ok(client) => {
             if this.apply(ConnectionEvent::ConnectSucceeded).is_some() {
                 info!("[{}] Connected ({:?})", B::NAME, this.source);
+
                 if this.source == Source::InProcess {
                     B::in_process_started(Ok(()), &cx.async_ctx());
                 }
+
                 B::announce(Some(&client), &cx.async_ctx());
                 this.client = Some(client);
                 this.connected_at = Some(tokio::time::Instant::now());
                 this.ping_in_flight = false;
                 this.publish_state(None, &cx.async_ctx());
                 cx.send(Ping);
+
                 for (lane, stream) in this.open_stream(cx.async_ctx()).into_iter().enumerate() {
                     cx.task()
                         .latest()
@@ -45,10 +49,12 @@ fn on_connect_result<B: AgentBackend>(
                         .pour(stream, std::convert::identity);
                 }
             }
+
             return;
         }
         Err(Refused::InProcess(error)) => {
             warn!(agent = B::NAME, %error, "back to the service");
+
             B::in_process_started(Err(&error), &cx.async_ctx());
             this.switch_to(Source::Service, &cx.async_ctx());
             cx.send(StartConnect);
@@ -57,10 +63,13 @@ fn on_connect_result<B: AgentBackend>(
         Err(Refused::Failed) => ConnectionEvent::ConnectFailed,
         Err(Refused::Outdated) => ConnectionEvent::ConnectOutdated,
     };
+
     if let Some(t) = this.apply(event) {
         this.client = None;
+
         B::announce(None, &cx.async_ctx());
         this.publish_state(None, &cx.async_ctx());
+
         if t.effect == TransitionEffect::ScheduleRetry {
             let spent = this
                 .attempt_started
@@ -78,9 +87,11 @@ fn ping<B: AgentBackend>(In(this, _msg, cx): In<GenericAgentActor<B>, Ping>) {
     if !matches!(this.connection.state(), AgentConnectionState::Connected) || this.ping_in_flight {
         return;
     }
+
     let Some(client) = this.client.clone() else {
         return;
     };
+
     this.ping_in_flight = true;
     let generation = this.generation;
     cx.task().spawn(async move {
@@ -102,7 +113,9 @@ fn on_ping_result<B: AgentBackend>(
     if !this.ping_in_flight || generation != this.generation {
         return;
     }
+
     this.ping_in_flight = false;
+
     match ms {
         Some(ms) => this.publish_state(Some(ms), &cx.async_ctx()),
         None => cx.send(ConnectionLost),
@@ -121,6 +134,7 @@ fn on_streamed<B: AgentBackend>(
     {
         return;
     }
+
     this.close_stream();
     cx.send(ConnectionLost);
 }
@@ -131,6 +145,7 @@ fn schedule_retry<B: AgentBackend>(
 ) {
     cx.task().spawn(async move {
         tokio::time::sleep(delay).await;
+
         RetryTimerElapsed(epoch)
     });
 }
@@ -142,6 +157,7 @@ fn on_retry_elapsed<B: AgentBackend>(
     if epoch != this.epoch {
         return;
     }
+
     if let Some(t) = this.apply(ConnectionEvent::RetryDelayElapsed)
         && t.to == AgentConnectionState::Connecting
     {
@@ -156,6 +172,7 @@ fn reconnect_after<B: AgentBackend>(
 ) {
     cx.task().spawn(async move {
         tokio::time::sleep(rest).await;
+
         ReconnectDue(epoch)
     });
 }
@@ -178,6 +195,7 @@ fn on_connection_lost<B: AgentBackend>(
     }
     warn!("[{}] Connection lost", B::NAME);
     this.client = None;
+
     B::announce(None, &cx.async_ctx());
     this.ping_in_flight = false;
     this.close_stream();
@@ -186,6 +204,7 @@ fn on_connection_lost<B: AgentBackend>(
         .connected_at
         .take()
         .map_or(Duration::MAX, |at| at.elapsed());
+
     match retry_in(this.attempt_window(), lasted) {
         Duration::ZERO => cx.send(StartConnect),
         rest => {
@@ -193,6 +212,7 @@ fn on_connection_lost<B: AgentBackend>(
                 "[{}] the connection lasted {lasted:?}; reconnecting in {rest:?}",
                 B::NAME
             );
+
             cx.send(ReconnectAfter {
                 rest,
                 epoch: this.epoch,

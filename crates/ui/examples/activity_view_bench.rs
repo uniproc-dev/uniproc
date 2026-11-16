@@ -147,6 +147,7 @@ fn measure(label: &str, page: &ActivityPage, state: &ActivityState, l10n: &L10n,
     let dispatch = Dispatch::nowhere();
     let forward = Callback::new(|_: ActivityPageMsg| {});
     let manage = Callback::new(|()| {});
+
     drop(page.view(
         state,
         &dispatch,
@@ -158,6 +159,7 @@ fn measure(label: &str, page: &ActivityPage, state: &ActivityState, l10n: &L10n,
 
     let mut total = Duration::ZERO;
     let mut worst = Duration::ZERO;
+
     for _ in 0..ITERATIONS {
         let started = Instant::now();
         let view = page.view(
@@ -168,7 +170,9 @@ fn measure(label: &str, page: &ActivityPage, state: &ActivityState, l10n: &L10n,
             forward.clone(),
             manage.clone(),
         );
+
         let took = started.elapsed();
+
         drop(view);
         total += took;
         worst = worst.max(took);
@@ -189,6 +193,7 @@ fn main() {
     let page = ActivityPage::default();
 
     measure("empty", &page, &state(0, 0), &l10n, palette);
+
     measure(
         &format!("{dots} dots, no rows"),
         &page,
@@ -196,6 +201,7 @@ fn main() {
         &l10n,
         palette,
     );
+
     measure(
         &format!("no dots, {ROWS} rows"),
         &page,
@@ -203,6 +209,7 @@ fn main() {
         &l10n,
         palette,
     );
+
     measure(
         &format!("{dots} dots, {ROWS} rows"),
         &page,

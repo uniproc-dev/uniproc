@@ -10,6 +10,7 @@ pub(super) fn hardware(props: &ResourceProps<'_>) -> View {
     let Some(sample) = props.state.sample.as_ref() else {
         return text(props.l10n.performance_waiting()).into();
     };
+
     let l10n = props.l10n;
     let unavailable = || l10n.performance_unavailable();
     let inventory = sample.cpu_inventory.as_deref();
@@ -18,11 +19,13 @@ pub(super) fn hardware(props: &ResourceProps<'_>) -> View {
             .map(|value| value.to_string())
             .unwrap_or_else(unavailable)
     };
+
     let cache = |value: Option<u64>| {
         value
             .map(|value| format::bytes(props.units, value))
             .unwrap_or_else(unavailable)
     };
+
     let virtualization = match inventory {
         Some(value) if value.hypervisor_present == Some(true) => {
             l10n.performance_virtualization_enabled()
@@ -37,6 +40,7 @@ pub(super) fn hardware(props: &ResourceProps<'_>) -> View {
         },
         None => unavailable(),
     };
+
     let hardware = [
         (
             l10n.performance_base_speed(),
@@ -77,6 +81,7 @@ pub(super) fn hardware(props: &ResourceProps<'_>) -> View {
             cache(inventory.and_then(|value| value.l3_cache_bytes)),
         ),
     ];
+
     properties(hardware.into_iter().collect(), props.palette)
 }
 

@@ -18,9 +18,11 @@ fn process_chart(app: &mut FeatureBuilder, store: Store) -> anyhow::Result<Proce
         persistent: settings.persistent().get(),
         ..Default::default()
     };
+
     let (state, _) = app
         .state::<ProcessChartState>()
         .seed(seed)
         .driven_by(move |push| ProcessChartActor::new(push, book, settings, interval));
+
     Ok(ProcessChartFeature(state))
 }

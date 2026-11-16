@@ -82,6 +82,7 @@ impl<S: RpcService> RpcHandle<S> {
 
                     while let Ok(envelope) = rx.recv_async().await {
                         let session = session.clone();
+
                         compio::runtime::spawn(async move {
                             let result = S::dispatch(session, envelope.request).await;
                             let _ = envelope.reply.send(result);

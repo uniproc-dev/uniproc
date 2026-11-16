@@ -67,6 +67,7 @@ impl ServicesActor {
 
     fn resort(&mut self) {
         let mut rows = self.rows.to_vec();
+
         sort_rows(&mut rows, self.sort_column, self.descending);
         self.rows = Rc::from(rows);
     }

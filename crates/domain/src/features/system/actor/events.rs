@@ -25,14 +25,17 @@ fn on_opened(In(this, opened, cx): In<SystemActor, Opened>) {
             return;
         }
     };
+
     let uses = this.settings.uses();
     let before = uses.get(tool.id()).unwrap_or_default();
     let now = ToolUse {
         count: before.count.saturating_add(1),
         last_ms: now_ms(),
     };
+
     if let Err(err) = uses.insert(tool.id().to_string(), &now) {
         tracing::warn!(?err, ?tool, "could not count a use of the tool");
     }
+
     this.publish_favourites();
 }

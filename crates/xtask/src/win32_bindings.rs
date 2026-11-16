@@ -34,6 +34,7 @@ pub fn run(workspace_root: &Path) -> anyhow::Result<()> {
         generate(&filter, &output, shape);
         println!("{}", output.display());
     }
+
     Ok(())
 }
 
@@ -57,9 +58,11 @@ fn generate(filter: &Path, output: &Path, shape: Shape) {
         .flat()
         .filter_file(filter)
         .output(output);
+
     if let Shape::Minimal = shape {
         builder.minimal();
     }
+
     builder.write();
 }
 

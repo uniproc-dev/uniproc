@@ -8,12 +8,14 @@ fn start_in_process(In(this, _, cx): In<AgentLinkActor, StartInProcess>) {
     ) {
         return;
     }
+
     if !this.elevated {
         this.set(InProcess::Elevating);
         let relaunch = this.elevation.relaunch;
         cx.task().spawn(async move { Relaunched(relaunch().await) });
         return;
     }
+
     this.set(InProcess::Starting);
     cx.publish(RunWindowsAgentInProcess);
 }

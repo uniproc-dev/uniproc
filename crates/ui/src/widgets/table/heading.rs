@@ -29,6 +29,7 @@ pub fn heading_sort(descending: bool) -> Border {
     } else {
         icon!(chevron_up_regular)
     };
+
     Border::new()
         .horizontal_alignment(HorizontalAlignment::Center)
         .vertical_alignment(VerticalAlignment::Top)
@@ -38,6 +39,7 @@ pub fn heading_sort(descending: bool) -> Border {
 
 pub fn heading_menu(menu: &Callback<()>, header: impl Into<View>) -> View {
     let menu = menu.clone();
+
     Border::new()
         .background(Color::transparent())
         .on_pointer_pressed(Callback::new(move |pointer: PointerEventInfo| {

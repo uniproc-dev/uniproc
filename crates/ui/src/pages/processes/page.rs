@@ -116,11 +116,13 @@ fn menu_target(d: &DisplayRow) -> Option<MenuTarget> {
     if d.section.is_some() || d.wsl.is_some() {
         return None;
     }
+
     if d.absent {
         return Some(MenuTarget::Absent {
             image: d.row.clone(),
         });
     }
+
     match &d.child {
         Some(Child::Window(window)) => Some(MenuTarget::Window {
             window: window.clone(),
@@ -138,15 +140,19 @@ fn menu_target(d: &DisplayRow) -> Option<MenuTarget> {
 fn selected_spans(rows: &[DisplayRow]) -> Vec<Range<usize>> {
     let mut spans = Vec::new();
     let mut at = 0;
+
     while at < rows.len() {
         if rows[at].highlight.is_none() {
             at += 1;
             continue;
         }
+
         let start = at;
+
         while at < rows.len() && rows[at].highlight.is_some() {
             at += 1;
         }
+
         spans.push(start..at);
     }
     spans
@@ -209,6 +215,7 @@ fn toggle_key(map: Option<&ReactiveMap<String, bool>>, key: String) {
     let Some(map) = map else {
         return;
     };
+
     if map.get(&key).unwrap_or(false) {
         if let Err(err) = map.remove(&key) {
             tracing::warn!(?err, %key, "could not open the section again");
@@ -224,6 +231,7 @@ fn toggle_pin(map: Option<&ReactiveMap<String, PinnedProcess>>, name: String, pi
     let Some(map) = map else {
         return;
     };
+
     if map.get(&name).is_some() {
         if let Err(err) = map.remove(&name) {
             tracing::warn!(?err, %name, "could not unpin the process");
@@ -259,7 +267,9 @@ impl ProcessesPage {
                 ),
                 None => (None, None, None, None, None, None),
             };
+
         let section_order = SectionOrder::kept(section_ranks.as_ref());
+
         Self {
             expanded_groups: HashSet::new(),
             expanded_processes: HashSet::new(),
@@ -317,10 +327,13 @@ impl ProcessesPage {
                 let Some(grab) = self.grab.take() else {
                     return;
                 };
+
                 if !grab.moved() {
                     return;
                 }
+
                 self.dropped = Some(grab.section);
+
                 if let Some(placement) = self.placement.take() {
                     self.move_section(grab.section, placement);
                 }
@@ -335,6 +348,7 @@ impl ProcessesPage {
 
     fn move_section(&mut self, section: SectionId, placement: Placement) {
         self.section_order = self.section_order.moved(section, placement.before);
+
         if let Some(ranks) = &self.section_ranks {
             self.section_order.store(ranks);
         }
@@ -363,6 +377,7 @@ impl ProcessesPage {
             }
             ProcessesMsg::ToggleSection(section) => {
                 let dropped = self.dropped.take() == Some(section);
+
                 if self.menu_anchor.take().is_none() && !dropped {
                     toggle_key(self.collapsed_sections.as_ref(), section.id().to_string())
                 }
@@ -375,18 +390,22 @@ impl ProcessesPage {
             ProcessesMsg::ToggleGroupByType => {
                 self.by_type = !self.by_type;
                 self.reveal_selection();
+
                 if let Some(setting) = &self.by_type_setting {
                     setting.set(self.by_type);
                 }
             }
             ProcessesMsg::ViewMode(mode) => {
                 self.mode = mode;
+
                 if let Some(setting) = &self.mode_setting {
                     setting.set(mode);
                 }
+
                 self.menu = None;
                 self.selected_group = None;
                 self.selection = self.selection.individuals();
+
                 if mode == ProcessView::Tree {
                     self.expanded_processes
                         .extend(self.groups.borrow().ancestors(&self.selection.pids()));
@@ -428,11 +447,13 @@ impl ProcessesPage {
                         } else {
                             map.remove(&name.to_string()).map(|_| ())
                         };
+
                         if let Err(err) = result {
                             tracing::warn!(?err, %name, "could not update the process pin");
                         }
                     }
                 }
+
                 self.reveal_selection();
             }
             ProcessesMsg::SelectGroup(pid) => self.selected_group = pid,
@@ -496,6 +517,7 @@ impl ProcessesPage {
             Load::Failed(err) => text(l10n.processes_failed(err.to_string())).into(),
             _ => loading(),
         };
+
         let body: View = if matches!(state.agent_state, AgentConnectionState::Connected) {
             body
         } else {
@@ -504,6 +526,7 @@ impl ProcessesPage {
                 .children((body, disconnected_overlay(l10n, palette, state.agent_state)))
                 .into()
         };
+
         if content_only {
             return body;
         }
@@ -533,6 +556,7 @@ impl ProcessesPage {
                         } else {
                             environment.name.to_string()
                         };
+
                         Some(l10n.processes_selected_linux(
                             linux.row.name.to_string(),
                             linux.row.pid as i64,
@@ -542,6 +566,7 @@ impl ProcessesPage {
                     .unwrap_or_default(),
             }
         };
+
         let tree: Option<Vec<u32>> = if self.selected_multiple.get() {
             Some(
                 self.selected_rows
@@ -566,6 +591,7 @@ impl ProcessesPage {
                     .collect()
             })
         };
+
         let (end_label, end_enabled) = match &tree {
             Some(pids) if self.selected_multiple.get() => {
                 (l10n.processes_end_selected_tasks(), !pids.is_empty())
@@ -576,6 +602,7 @@ impl ProcessesPage {
                 live.is_some_and(ProcessRow::takes_actions),
             ),
         };
+
         let terminate = dispatch.clone();
         let end = move || match &tree {
             Some(pids) => terminate.emit(RunGroupCommand {
@@ -584,6 +611,7 @@ impl ProcessesPage {
             }),
             None => terminate.emit(Terminate),
         };
+
         let run_new_task = dispatch.clone();
         let header = Grid::new()
             .columns([
@@ -645,6 +673,7 @@ impl ProcessesPage {
                 .filter(|row| wanted.contains(&row.category))
                 .count()
         };
+
         let counts = StatusCounts {
             apps: of(&[ProcessCategory::App]),
             background: of(&[
@@ -659,6 +688,7 @@ impl ProcessesPage {
                 .map(|environment| environment.processes.len())
                 .sum(),
         };
+
         status_bar(&counts, l10n, palette)
     }
 
@@ -695,6 +725,7 @@ impl ProcessesPage {
             column: state.sort_column,
             descending: state.descending,
         };
+
         let selection = state
             .selected
             .map(|pid| {
@@ -715,9 +746,11 @@ impl ProcessesPage {
                 .map(|key| SelectionSet::single(key, state.selected_pids.clone()))
                 .unwrap_or_default()
         };
+
         let keys: HashSet<_> = active.entries.iter().map(|(key, _)| *key).collect();
         let mut exited_rows = self.held.borrow().exited(selection, rows);
         let mut seen: HashSet<_> = exited_rows.iter().map(|row| row.pid).collect();
+
         for (key, held) in self
             .held_many
             .borrow()
@@ -730,6 +763,7 @@ impl ProcessesPage {
                     .filter(|row| seen.insert(row.pid)),
             );
         }
+
         let kept = self.held.borrow().section(selection);
         let exited: HashSet<u32> = exited_rows.iter().map(|row| row.pid).collect();
         let (display_rows, members, choices, active) = {
@@ -748,15 +782,19 @@ impl ProcessesPage {
                 },
                 self.mode,
             );
+
             if self.mode == ProcessView::Tree || active.entries.len() > 1 {
                 let mut stationary = active.pids();
+
                 if self.mode == ProcessView::Tree {
                     stationary.extend(ancestor_pids(rows, &stationary));
                 }
+
                 keep_many_places(sections, &stationary, &mut self.places.borrow_mut());
             } else {
                 self.places.borrow_mut().clear();
             }
+
             if self.mode != ProcessView::Tree && active.entries.len() <= 1 {
                 self.kept_place.set(keep_group_place(
                     sections,
@@ -764,6 +802,7 @@ impl ProcessesPage {
                     self.kept_place.get(),
                 ));
             }
+
             if self.mode != ProcessView::Tree && active.entries.len() <= 1 {
                 self.kept_member.set(keep_member_place(
                     sections,
@@ -773,6 +812,7 @@ impl ProcessesPage {
                     self.kept_member.get(),
                 ));
             }
+
             self.held.borrow_mut().hold(sections, selection);
             let mut display_rows = flatten_for_mode(
                 sections,
@@ -784,12 +824,14 @@ impl ProcessesPage {
                 },
                 self.mode,
             );
+
             let mut active = active;
             let mut held_many = self.held_many.borrow_mut();
             held_many.retain(|key, _| keys.contains(key));
             let mut resolved = resolve_selections(sections, &keys);
             let mut selected = Vec::new();
             let mut seen = HashSet::new();
+
             for (key, pids) in &mut active.entries {
                 let (section, members) = resolved
                     .remove(key)
@@ -802,18 +844,22 @@ impl ProcessesPage {
                     .or_default()
                     .hold_rows(*key, section, members);
             }
+
             if keys.len() == 1 {
                 highlight(&mut display_rows, keys.iter().next().copied());
             } else {
                 highlight_many(&mut display_rows, &keys);
             }
+
             self.selected_multiple.set(active.entries.len() > 1);
             self.selected_count
                 .set(selected.len() + active.linux_pids().len());
             *self.selected_rows.borrow_mut() = selected;
             let spans = selected_spans(&display_rows);
+
             for span in spans {
                 let end = span.end;
+
                 for at in span.clone() {
                     display_rows[at].highlight = Some(Highlight {
                         top: at == span.start,
@@ -821,6 +867,7 @@ impl ProcessesPage {
                     });
                 }
             }
+
             let group_ids = group_member_ids(sections);
             let choices = display_rows
                 .iter()
@@ -843,9 +890,11 @@ impl ProcessesPage {
                 .grab
                 .and_then(|grab| section_drag::placement(&display_rows, &grab));
             self.placement.set(placement);
+
             if let Some(grab) = &self.grab {
                 section_drag::mark(&mut display_rows, grab, placement);
             }
+
             let members = match self.menu.as_ref().map(|menu| &menu.target) {
                 Some(MenuTarget::Many) => self.selected_rows.borrow().clone(),
                 Some(MenuTarget::Group { leader }) => group_members(sections, leader.pid),
@@ -853,6 +902,7 @@ impl ProcessesPage {
             };
             (display_rows, members, choices, active)
         };
+
         if let Some(Selection::Group(pid)) = selection {
             self.selected_group_size.set(
                 display_rows
@@ -875,6 +925,7 @@ impl ProcessesPage {
                 by_type_forward.call(ProcessesMsg::ToggleGroupByType);
             }),
         };
+
         let actions = NameCellActions {
             icons: self.icons.clone(),
             toggle_group: Callback::new(move |name: String| {
@@ -901,7 +952,9 @@ impl ProcessesPage {
                 press_forward.call(ProcessesMsg::SelectGroup(None));
                 select.emit(Deselect);
             }
+
             let mut many = false;
+
             match at.and_then(|at| presses.get(at)) {
                 Some(Press::Toggle(category)) => {
                     press_forward.call(ProcessesMsg::ToggleSection(*category));
@@ -917,10 +970,12 @@ impl ProcessesPage {
                         event.modifiers,
                         event.is_right_button_pressed || right_menu,
                     );
+
                     let primary = next.primary().and_then(|key| match key {
                         Selection::Group(pid) | Selection::Process(pid) => Some(pid),
                         Selection::Linux(_) => None,
                     });
+
                     let group = match next.primary() {
                         Some(Selection::Group(pid)) => Some(pid),
                         _ => None,
@@ -931,16 +986,19 @@ impl ProcessesPage {
                         Some(Selection::Linux(pid)) => Some(pid),
                         _ => None,
                     };
+
                     select.emit(SelectMany {
                         pids: next.pids(),
                         primary,
                         linux_pids: next.linux_pids(),
                         primary_linux,
                     });
+
                     press_forward.call(ProcessesMsg::Selection(next));
                 }
                 Some(Press::Nothing) | None => {}
             }
+
             let target = at
                 .and_then(|at| targets.get(at))
                 .cloned()
@@ -952,6 +1010,7 @@ impl ProcessesPage {
                         target
                     }
                 });
+
             press_forward.call(ProcessesMsg::MenuFor(target));
         });
 
@@ -966,6 +1025,7 @@ impl ProcessesPage {
                 MenuTarget::Service { name } => Some(name.clone()),
                 _ => None,
             };
+
             let command_dispatch = dispatch.clone();
             let command_forward = forward.clone();
             let dismiss_forward = forward.clone();
@@ -973,6 +1033,7 @@ impl ProcessesPage {
             let batch = matches!(menu.target, MenuTarget::Many | MenuTarget::Group { .. });
             let mut batch_pins = Vec::new();
             let mut names = HashSet::new();
+
             for row in &members {
                 if names.insert(row.name.clone()) {
                     if let Some(pin) = MenuTarget::Process(row.clone()).pin() {
@@ -980,17 +1041,20 @@ impl ProcessesPage {
                     }
                 }
             }
+
             let pinned = if batch {
                 !batch_pins.is_empty() && batch_pins.iter().all(|(name, _)| pins.contains_key(name))
             } else {
                 pin.as_ref()
                     .is_some_and(|(name, _)| pins.contains_key(name))
             };
+
             let image = menu
                 .target
                 .image()
                 .map(|image| (image.exe_path.to_string(), image.name.to_string()));
             let group: Vec<u32> = members.iter().map(|row| row.pid).collect();
+
             context_menu(
                 menu,
                 MenuInputs {
@@ -1063,6 +1127,7 @@ impl ProcessesPage {
                                 open_settings.call(());
                             }
                         }
+
                         command_forward.call(ProcessesMsg::MenuDismiss);
                     }),
                     on_dismiss: Callback::new(move |()| {
@@ -1100,12 +1165,14 @@ impl ProcessesPage {
         let resize_forward = forward;
 
         let mut look = Look::standard(palette);
+
         if content_only {
             look.header_fill = palette.panel_footer_fill;
             look.header_height = Some(size::ProcessPanelBar - space::Hairline);
             look.rule = palette.card_stroke;
             look.separator = Color::transparent();
         }
+
         let table = table(display_rows, columns)
             .memoized(&self.row_cache, DisplayRow::key, cells)
             .look(look)
@@ -1139,6 +1206,7 @@ impl ProcessesPage {
                 .into(),
         ];
         layers.push(crate::widgets::popup_menu::popup_layer(menu));
+
         Grid::new()
             .mark(SelectionMark::Keeper)
             .children(layers)
@@ -1151,5 +1219,6 @@ pub fn content_only_context() -> &'static Context<bool> {
         static CONTENT_ONLY: &'static Context<bool> =
             Box::leak(Box::new(Context::new(false)));
     }
+
     CONTENT_ONLY.with(|context| *context)
 }

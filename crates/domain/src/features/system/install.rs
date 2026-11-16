@@ -41,10 +41,12 @@ fn system(cx: &Install<SystemDeps>, store: Store) -> anyhow::Result<SystemFeatur
         frequent,
         ..SystemState::default()
     };
+
     let (system, addr) = cx
         .state::<SystemState>()
         .seed(seed)
         .driven_by(|push| SystemActor::new(push, deps, settings));
     addr.send(Rescan);
+
     Ok(SystemFeature(system))
 }

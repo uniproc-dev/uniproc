@@ -31,6 +31,7 @@ fn on_built(
     ): In<ProcessesActor, Built>,
 ) {
     this.building = false;
+
     if epoch == this.epoch {
         this.io_rates = rates;
         this.agent_state = AgentConnectionState::Connected;
@@ -38,6 +39,7 @@ fn on_built(
         this.rows = Rc::from(rows);
         this.publish_rows();
     }
+
     if let Some(report) = this.pending.take() {
         if let Some(work) = build(this, report) {
             cx.task().spawn(work);
@@ -53,9 +55,11 @@ fn on_linux_scan(In(this, msg, _): In<ProcessesActor, RemoteScanResult>) {
         }
         RemoteScanResult::Unavailable(_) => {
             this.linux_rates = IoRates::default();
+
             Vec::new()
         }
     };
+
     this.publish_wsl(environments);
 }
 

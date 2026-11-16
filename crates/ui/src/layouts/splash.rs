@@ -79,9 +79,11 @@ pub fn splash_view(props: SplashProps<'_>) -> View {
         .margin(Thickness::new(0.0, 0.0, 0.0, Splash::SpinnerFromBottom));
 
     let mut layers: Vec<View> = vec![middle.into()];
+
     if props.in_process_offered {
         let start_in_process = props.on_start_in_process;
         let mut lines: Vec<View> = vec![line(props.l10n.shell_splash_slow(), props.palette).into()];
+
         match props.service_trouble {
             Some(ServiceTrouble::Unreachable(service)) => lines.push(
                 line(
@@ -101,6 +103,7 @@ pub fn splash_view(props: SplashProps<'_>) -> View {
             ),
             None => {}
         }
+
         match props.in_process {
             InProcess::NotElevated => lines.push(
                 line(
@@ -117,6 +120,7 @@ pub fn splash_view(props: SplashProps<'_>) -> View {
             ),
             InProcess::Off | InProcess::Starting | InProcess::Elevating | InProcess::Running => {}
         }
+
         let slow = StackPanel::new()
             .orientation(Orientation::Vertical)
             .spacing(space::Compact)
@@ -129,6 +133,7 @@ pub fn splash_view(props: SplashProps<'_>) -> View {
                 Splash::SpinnerFromBottom + Splash::Spinner + space::Card,
             ))
             .children(lines);
+
         let corner = Border::new()
             .horizontal_alignment(HorizontalAlignment::Right)
             .vertical_alignment(VerticalAlignment::Bottom)

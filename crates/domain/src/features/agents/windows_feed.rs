@@ -45,10 +45,12 @@ impl Sampling {
                 &mut stale.insert((interval, watching)).1
             }
         };
+
         match watch.next().await {
             Ok(update) => Ok((reports, update)),
             Err(error) => {
                 *slot = None;
+
                 Err(error)
             }
         }
@@ -76,6 +78,7 @@ impl WindowsFeed {
         let (reports, update) = sampling
             .next(&self.agent, interval, windows_report::spec)
             .await?;
+
         Ok(Some(reports.report(&update)))
     }
 
@@ -85,6 +88,7 @@ impl WindowsFeed {
         let (reports, update) = sampling
             .next(&self.agent, interval, windows_report::machine_spec)
             .await?;
+
         Ok(WindowsMachineSample {
             machine: Arc::new(reports.machine_sample(&update.sample)),
             clock_100ns: update.sample.sampled_at,
@@ -105,13 +109,16 @@ impl WindowsFeed {
                 {
                     return std::future::pending().await;
                 }
+
                 slot.insert(self.agent.watch_process_events().await?)
             }
         };
+
         match watch.next().await {
             Ok(told) => Ok(process_events::batch(told)),
             Err(error) => {
                 *slot = None;
+
                 Err(error)
             }
         }

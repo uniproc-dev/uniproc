@@ -2,6 +2,7 @@ mod menu;
 
 use super::section::section_context;
 use crate::pages::processes::open_settings;
+use crate::table_events;
 use amethystate::ReactiveMap;
 use amethystate::Store;
 use app_contracts::features::metrics::MetricsState;
@@ -37,11 +38,13 @@ pub(crate) struct Cpu {
 #[layout]
 impl Layout for Cpu {
     type Message = CpuMsg;
+
     fn install(cx: &Install, store: Store, processes: ProcessesDeps) -> anyhow::Result<Self> {
         cx.install::<ProcessesFeature>(&ProcessesDeps {
             windows: AppWindows::default,
             ..processes
         })?;
+
         Ok(Self {
             charts: Default::default(),
             process_chart: Default::default(),
@@ -56,17 +59,20 @@ impl Layout for Cpu {
         match message {
             CpuMsg::SelectCpuPeriod(period) => {
                 let (state, dispatch) = cx.read::<ProcessChartState>();
+
                 if period.is_none()
                     && state.selected_period.is_none()
                     && !self.process_chart.is_frozen()
                 {
                     return;
                 }
+
                 if period.is_none() {
                     self.cpu_menu = None;
                     self.process_chart.clear();
                     self.cpu_hover = None;
                 }
+
                 dispatch.emit(process_chart::SelectCpuPeriod(period));
             }
             CpuMsg::FreezeCpuWindow(window) => {
@@ -85,7 +91,7 @@ impl Layout for Cpu {
                     .find(|row| row.id == id)
                     .filter(|row| row.id != process_chart::CPU_UNATTRIBUTED_LAYER)
                     .cloned()
-                    .map(|row| menu::CpuMenu {
+                    .map(|row| CpuMenu {
                         row,
                         x,
                         y,
@@ -105,6 +111,7 @@ impl Layout for Cpu {
                     menu.x = x;
                     menu.y = y;
                 }
+
                 if let Some(anchor) = &mut self.cpu_chart_menu {
                     *anchor = (x, y);
                 }
@@ -120,11 +127,14 @@ impl Layout for Cpu {
                 let Some(menu) = &mut self.cpu_menu else {
                     return;
                 };
+
                 if command == MenuCommand::ShowPriority {
                     menu.priority = true;
                     return;
                 }
+
                 let (state, dispatch) = cx.read::<ProcessesState>();
+
                 menu::execute(menu, command, &state, &dispatch, &self.pins);
                 self.cpu_menu = None;
             }
@@ -137,25 +147,31 @@ impl Layout for Cpu {
         let bus = cx.bus();
         let close_menu = dismiss.clone();
         cx.use_effect_guard("uniproc::cpu::table_events", (), move || {
-            crate::table_events::subscribe(bus, Some(close_menu), Some(clear))
+            table_events::subscribe(bus, Some(close_menu), Some(clear))
         });
+
         let section = cx.use_context(section_context());
         let close_menu = dismiss.clone();
         cx.use_effect("uniproc::cpu::section", section, move || {
             close_menu.call(());
             None
         });
+
         let feedback: View = cx.mount::<CpuFeedback>(&()).into();
+
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (metrics, _) = cx.read::<MetricsState>();
         let (settings, _) = cx.read::<SettingsState>();
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         let content = match section {
             PerformanceSection::Overview => {
                 let (state, dispatch) = cx.read::<ProcessChartState>();
+
                 CpuContent::Overview(process_chart(ProcessChartProps {
                     state: &state,
                     chart: &self.process_chart,
@@ -183,6 +199,7 @@ impl Layout for Cpu {
             }
             PerformanceSection::Details => CpuContent::Details,
         };
+
         let content = cpu_view(
             &ResourceProps {
                 state: &metrics.performance,
@@ -197,8 +214,10 @@ impl Layout for Cpu {
             content,
             &self.charts,
         );
+
         let menu = self.cpu_menu.as_ref().map(|menu| {
             let (state, _) = cx.read::<ProcessesState>();
+
             menu::view(
                 menu,
                 &state,
@@ -209,9 +228,11 @@ impl Layout for Cpu {
                 dismiss.clone(),
             )
         });
+
         let menu = menu.or_else(|| {
             self.cpu_chart_menu.map(|anchor| {
                 let (state, _) = cx.read::<ProcessChartState>();
+
                 cpu_chart_menu(
                     anchor,
                     state.persistent,
@@ -222,10 +243,12 @@ impl Layout for Cpu {
                 )
             })
         });
+
         let position = cx.on(|point: PointerEventInfo| CpuMsg::PositionCpuMenu {
             x: point.x,
             y: point.y,
         });
+
         Border::new()
             .on_pointer_pressed(move |point: PointerEventInfo| {
                 if point.is_right_button_pressed {

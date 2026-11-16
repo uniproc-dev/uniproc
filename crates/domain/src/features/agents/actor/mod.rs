@@ -116,6 +116,7 @@ impl<B: AgentBackend> GenericAgentActor<B> {
         self.source = source;
         self.epoch += 1;
         self.client = None;
+
         B::announce(None, cx);
         self.ping_in_flight = false;
         self.close_stream();
@@ -127,6 +128,7 @@ impl<B: AgentBackend> GenericAgentActor<B> {
         let Some(client) = self.client.clone() else {
             return Vec::new();
         };
+
         self.close_stream();
         self.generation += 1;
         let generation = self.generation;
@@ -164,6 +166,7 @@ impl<B: AgentBackend> GenericAgentActor<B> {
 
     fn publish_state(&self, latency_ms: Option<i32>, cx: &AsyncContext<Self>) {
         let state = self.connection.state();
+
         Self::publish(B::create_runtime_event(state, latency_ms).into(), cx);
 
         if !matches!(state, AgentConnectionState::Connected) {

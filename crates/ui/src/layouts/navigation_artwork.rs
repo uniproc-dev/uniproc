@@ -59,10 +59,12 @@ impl Artwork {
         CACHE.with(|cache| {
             let mut cache = cache.borrow_mut();
             let entry = &mut cache[self as usize];
+
             if entry.as_ref().is_none_or(|(color, _)| *color != accent) {
                 let svg = self.svg(accent);
                 *entry = Some((accent, EncodedImage::new(svg.into_bytes())));
             }
+
             Icon::image_svg(entry.as_ref().unwrap().1.clone())
         })
     }
@@ -81,11 +83,14 @@ fn recolor(svg: &str, anchor: [u8; 3], accent: Color, preserve_warm: bool) -> St
         let rgb = std::array::from_fn(|index| {
             u8::from_str_radix(&hex[1 + index * 2..3 + index * 2], 16).unwrap()
         });
+
         let mut color = hsl(rgb);
+
         if color.saturation < 0.001 || (preserve_warm && color.hue.into_positive_degrees() <= 90.0)
         {
             return hex.to_owned();
         }
+
         color.hue += rotation;
         let rgb: Srgb<u8> = Srgb::from_color(color).into_format();
         format!("#{:02x}{:02x}{:02x}", rgb.red, rgb.green, rgb.blue)

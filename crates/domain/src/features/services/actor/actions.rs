@@ -35,11 +35,13 @@ fn sort(In(this, Sort(column), _): In<ServicesActor, Sort>) {
         this.sort_column = column;
         this.descending = false;
     }
+
     this.resort();
     this.push.send(ServicesMsg::SetSort {
         column: this.sort_column,
         descending: this.descending,
     });
+
     this.publish_rows();
 }
 
@@ -60,16 +62,20 @@ fn command(In(this, Command(kind), cx): In<ServicesActor, Command>) {
     let Some(name) = this.selected.clone() else {
         return;
     };
+
     if this.operations.iter().any(|op| op.name.as_ref() == name) {
         return;
     }
+
     let stops = matches!(
         kind,
         ServiceActionKind::Stop | ServiceActionKind::Pause | ServiceActionKind::Restart
     );
+
     if stops && *name == *SERVICE_NAME {
         return;
     }
+
     let target = this
         .rows
         .iter()
@@ -82,10 +88,12 @@ fn command(In(this, Command(kind), cx): In<ServicesActor, Command>) {
         ServiceActionKind::Resume => WindowsAction::ServiceResume { name: name.clone() },
         ServiceActionKind::Restart => WindowsAction::ServiceRestart { name: name.clone() },
     };
+
     this.operations.push(ServiceOperation {
         name: name.clone().into(),
         display_name: target.clone(),
     });
+
     this.publish_operations();
     let remote = cx.async_ctx();
     cx.task().spawn(tasks::act(remote, action, name, target));

@@ -9,6 +9,7 @@ fn sort(In(this, Sort(column), _): In<ProcessesActor, Sort>) {
         this.descending = !column.sorts_ascending_first();
         this.sort_column = column;
     }
+
     this.push.send(ProcessesMsg::SetSort {
         column: this.sort_column,
         descending: this.descending,
@@ -48,6 +49,7 @@ fn run_processes_command(
     In(this, RunProcessesCommand { pids, command }, cx): In<ProcessesActor, RunProcessesCommand>,
 ) {
     let pids: HashSet<_> = pids.into_iter().collect();
+
     for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
         if let Some(action) = process_action(command, row.pid) {
             if row.takes_actions() {
@@ -82,6 +84,7 @@ fn deselect(In(this, _msg, _): In<ProcessesActor, Deselect>) {
 #[handler]
 fn terminate(In(this, _msg, cx): In<ProcessesActor, Terminate>) {
     let selected: HashSet<_> = this.selected_pids.iter().copied().collect();
+
     for row in this
         .rows
         .iter()
@@ -100,8 +103,10 @@ fn run_group_command(
     In(this, RunGroupCommand { pids, command }, cx): In<ProcessesActor, RunGroupCommand>,
 ) {
     let pids: HashSet<_> = pids.into_iter().collect();
+
     for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
         let pid = row.pid;
+
         if !row.takes_actions() {
             tracing::debug!(
                 pid,
@@ -110,11 +115,13 @@ fn run_group_command(
             );
             continue;
         }
+
         let action = match command {
             GroupCommand::End => WindowsAction::Kill { pid },
             GroupCommand::Suspend => WindowsAction::Suspend { pid },
             GroupCommand::Resume => WindowsAction::Resume { pid },
         };
+
         cx.task()
             .spawn(act(action, row.display_name.clone(), cx.async_ctx()));
     }
@@ -130,6 +137,7 @@ fn run_process_command(
     In(this, RunProcessCommand(command), cx): In<ProcessesActor, RunProcessCommand>,
 ) {
     let selected: HashSet<_> = this.selected_pids.iter().copied().collect();
+
     for row in this.rows.iter().filter(|row| selected.contains(&row.pid)) {
         if let Some(action) = process_action(command, row.pid) {
             if row.takes_actions() {
@@ -156,6 +164,7 @@ fn run_image_command(
 ) {
     let exe_path: Arc<str> = Arc::from(exe_path);
     let name: Arc<str> = Arc::from(name);
+
     if let Some(request) = image_request(command, &exe_path, &name) {
         (this.shell)(request);
     }

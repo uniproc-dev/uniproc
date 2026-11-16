@@ -55,10 +55,12 @@ fn lists(r: lists_update::Reader<'_>) -> anyhow::Result<Lists> {
             ));
         }
     };
+
     let environments = match r.get_environments().which() {
         Ok(lists_update::environments::Unchanged(())) => None,
         Ok(lists_update::environments::Full(full)) => {
             let full = full?;
+
             Some(Environments {
                 environments: full
                     .get_environments()?
@@ -78,6 +80,7 @@ fn lists(r: lists_update::Reader<'_>) -> anyhow::Result<Lists> {
             ));
         }
     };
+
     Ok(Lists {
         passports,
         passport_etag: r.get_passport_etag(),
@@ -221,6 +224,7 @@ fn machine(r: machine_sample::Reader<'_>) -> anyhow::Result<Machine> {
             + c.get_irq_time()
             + c.get_softirq_time()
             + c.get_steal_time();
+
         Some(MachineCpu {
             busy_time: total.saturating_sub(c.get_idle_time() + c.get_iowait_time()),
             count: c.get_count(),
@@ -228,8 +232,10 @@ fn machine(r: machine_sample::Reader<'_>) -> anyhow::Result<Machine> {
     } else {
         None
     };
+
     let memory = if r.has_memory() {
         let m = r.get_memory()?;
+
         Some(MachineMemory {
             total: m.get_total(),
             free: m.get_free(),
@@ -239,8 +245,10 @@ fn machine(r: machine_sample::Reader<'_>) -> anyhow::Result<Machine> {
     } else {
         None
     };
+
     let disk = if r.has_disk() {
         let d = r.get_disk()?;
+
         Some(MachineDisk {
             read_ops: d.get_read_ops(),
             write_ops: d.get_write_ops(),
@@ -250,11 +258,13 @@ fn machine(r: machine_sample::Reader<'_>) -> anyhow::Result<Machine> {
     } else {
         None
     };
+
     let network = if r.has_network() {
         Some(transport_counts(r.get_network()?.get_transports()?))
     } else {
         None
     };
+
     Ok(Machine {
         sampled_at: r.get_sampled_at(),
         cpu,

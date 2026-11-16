@@ -57,6 +57,7 @@ pub fn remembered_groups(settings: &ActivitySettings) -> Vec<Group> {
             shown: group.shown,
         })
         .collect();
+
     if !groups.iter().any(Group::is_built_in) {
         groups.insert(0, Group::windows_background());
     }
@@ -65,11 +66,13 @@ pub fn remembered_groups(settings: &ActivitySettings) -> Vec<Group> {
 
 pub fn remember_groups(settings: &ActivitySettings, groups: &[Group]) -> anyhow::Result<()> {
     let stored = settings.groups();
+
     for (id, _) in stored.entries() {
         if !groups.iter().any(|group| group.id == id) {
             stored.remove(&id)?;
         }
     }
+
     for (order, group) in groups.iter().enumerate() {
         let kept = StoredGroup {
             order: order as u32,
@@ -78,8 +81,10 @@ pub fn remember_groups(settings: &ActivitySettings, groups: &[Group]) -> anyhow:
             rules: group.rules.iter().map(Pick::id).collect(),
             shown: group.shown,
         };
+
         stored.insert(group.id.clone(), &kept)?;
     }
+
     Ok(())
 }
 
@@ -117,14 +122,17 @@ pub fn remember(settings: &ActivitySettings, span: Span, filter: &Filter) -> any
 
     let hidden = settings.hidden();
     let kept: Vec<String> = filter.hidden.iter().map(Pick::id).collect();
+
     for (id, _) in hidden.entries() {
         if !kept.contains(&id) {
             hidden.remove(&id)?;
         }
     }
+
     for (order, id) in kept.into_iter().enumerate() {
         hidden.insert(id, &(order as u32))?;
     }
+
     Ok(())
 }
 

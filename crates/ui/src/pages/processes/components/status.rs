@@ -61,6 +61,7 @@ fn parts(counts: &StatusCounts, l10n: &L10n, palette: Palette) -> Vec<Part> {
         label: label(count as i64),
         widest_label: label(many),
     };
+
     let mut parts = vec![
         part(counts.apps, palette.share_apps, &|n| {
             l10n.processes_status_apps(n)
@@ -75,6 +76,7 @@ fn parts(counts: &StatusCounts, l10n: &L10n, palette: Palette) -> Vec<Part> {
             l10n.processes_status_kernel(n)
         }),
     ];
+
     if counts.linux > 0 {
         parts.push(part(counts.linux, palette.share_wsl, &|n| {
             l10n.processes_status_wsl(n)
@@ -95,11 +97,13 @@ fn share_bar(parts: &[Part]) -> View {
             } else {
                 0.0
             };
+
             let right = if at == last {
                 Share::Radius
             } else {
                 0.0
             };
+
             Border::new()
                 .mark(ProcessesMark::StatusShare)
                 .grid_column(at as i32)
@@ -108,6 +112,7 @@ fn share_bar(parts: &[Part]) -> View {
                 .into()
         })
         .collect::<Vec<View>>();
+
     Grid::new()
         .height(Share::Height)
         .margin(Thickness::new(0.0, space::Compact, 0.0, space::Compact))
@@ -148,6 +153,7 @@ pub(crate) fn status_bar(counts: &StatusCounts, l10n: &L10n, palette: Palette) -
     let parts = parts(counts, l10n, palette);
     let total = counts.total();
     let most = widest(Share::TotalDigits);
+
     let legend = StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(Share::Between)
@@ -158,6 +164,7 @@ pub(crate) fn status_bar(counts: &StatusCounts, l10n: &L10n, palette: Palette) -
                 .map(|part| legend_item(part, palette))
                 .collect::<Vec<View>>(),
         );
+
     let total = Border::new().grid_column(2).content(reserved(
         l10n.processes_status_processes(total as i64),
         l10n.processes_status_processes(most as i64),

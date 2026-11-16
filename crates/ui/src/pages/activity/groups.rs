@@ -55,6 +55,7 @@ fn rule_label(rule: &Pick, l10n: &L10n) -> View {
         Pick::Folder(_) => (icon!(rule_folder), l10n.activity_groups_kind_folder()),
         Pick::Under(_) => (icon!(rule_under), l10n.activity_groups_kind_under()),
     };
+
     StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Control)
@@ -104,6 +105,7 @@ fn shown_switch(group: &Group, dispatch: &Dispatch, l10n: &L10n, palette: Palett
     } else {
         l10n.activity_groups_shown_off()
     };
+
     setting_switch(
         ActivityGroupsMark::Shown,
         group.shown,
@@ -126,6 +128,7 @@ fn header(group: &Group, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> 
     } else {
         caption(l10n.activity_groups_rules(count))
     };
+
     Grid::new()
         .columns([
             GridLength::Auto,
@@ -191,6 +194,7 @@ fn colours(group: &Group, dispatch: &Dispatch, l10n: &L10n, palette: Palette) ->
         .into_iter()
         .map(|hue| {
             let (dispatch, id) = (dispatch.clone(), group.id.clone());
+
             let ring = Border::new()
                 .width(Layout::Ring)
                 .height(Layout::Ring)
@@ -202,6 +206,7 @@ fn colours(group: &Group, dispatch: &Dispatch, l10n: &L10n, palette: Palette) ->
             } else {
                 ring
             };
+
             keyed(
                 hue.id(),
                 Button::new()
@@ -218,6 +223,7 @@ fn colours(group: &Group, dispatch: &Dispatch, l10n: &L10n, palette: Palette) ->
             )
         })
         .collect();
+
     StackPanel::new()
         .orientation(Orientation::Horizontal)
         .vertical_alignment(VerticalAlignment::Center)
@@ -232,6 +238,7 @@ struct Place {
 
 fn edit(group: &Group, place: Place, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
     let mut parts: Vec<KeyedView> = Vec::new();
+
     if !group.is_built_in() {
         let (renamed, id) = (dispatch.clone(), group.id.clone());
         parts.push(keyed(
@@ -250,6 +257,7 @@ fn edit(group: &Group, place: Place, dispatch: &Dispatch, l10n: &L10n, palette: 
                 }),
         ));
     }
+
     parts.push(keyed("colours", colours(group, dispatch, l10n, palette)));
 
     let mut tools: Vec<KeyedView> = Vec::new();
@@ -262,6 +270,7 @@ fn edit(group: &Group, place: Place, dispatch: &Dispatch, l10n: &L10n, palette: 
             })
         }
     };
+
     if !place.first {
         tools.push(keyed(
             "up",
@@ -273,6 +282,7 @@ fn edit(group: &Group, place: Place, dispatch: &Dispatch, l10n: &L10n, palette: 
             ),
         ));
     }
+
     if !place.last {
         tools.push(keyed(
             "down",
@@ -284,6 +294,7 @@ fn edit(group: &Group, place: Place, dispatch: &Dispatch, l10n: &L10n, palette: 
             ),
         ));
     }
+
     if !group.is_built_in() {
         let (dispatch, id) = (dispatch.clone(), group.id.clone());
         tools.push(keyed(
@@ -296,13 +307,16 @@ fn edit(group: &Group, place: Place, dispatch: &Dispatch, l10n: &L10n, palette: 
             ),
         ));
     }
+
     let main = StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Header)
         .keyed_children(parts);
+
     let tools = StackPanel::new()
         .orientation(Orientation::Horizontal)
         .keyed_children(tools);
+
     line(main.into(), tools.into())
 }
 
@@ -330,14 +344,17 @@ fn hidden_section(
                     l10n.activity_groups_show_again(),
                     move || dispatch.emit(Unhide(shown.clone())),
                 );
+
                 let row = Border::new()
                     .mark(ActivityGroupsMark::Hidden)
                     .content(line(rule_label(pick, l10n), again));
                 (pick.id(), row.into())
             })
             .collect();
+
         card_rows(rows)
     };
+
     settings_section(l10n.activity_groups_hidden(), (body,))
 }
 
@@ -365,6 +382,7 @@ impl ActivityGroupsPage {
         let (named, added, dispatch) = (forward.clone(), forward.clone(), dispatch.clone());
         let name = self.naming.clone();
         let named_enough = !name.trim().is_empty();
+
         let label = StackPanel::new()
             .orientation(Orientation::Horizontal)
             .spacing(space::Header)
@@ -374,6 +392,7 @@ impl ActivityGroupsPage {
                     .content(icon!(plus).size(size::Icon).build_element()),
                 text(l10n.activity_groups_new()).vertical_alignment(VerticalAlignment::Center),
             ));
+
         let add = StackPanel::new()
             .orientation(Orientation::Horizontal)
             .spacing(space::Control)
@@ -398,6 +417,7 @@ impl ActivityGroupsPage {
                     },
                 ),
             ));
+
         card_rows(vec![("new".to_string(), line(label.into(), add.into()))])
     }
 
@@ -416,6 +436,7 @@ impl ActivityGroupsPage {
             edit(group, place, dispatch, l10n, palette),
         ));
         let (expanded, id) = (forward.clone(), group.id.clone());
+
         setting_expander()
             .mark(ActivityGroupsMark::Group)
             .is_expanded(self.expanded.contains(&group.id))
@@ -448,6 +469,7 @@ impl ActivityGroupsPage {
             Callback::new(move |hovered| hover.call(ActivityGroupsMsg::BackHovered(hovered))),
             back,
         );
+
         let last = state.groups.len().saturating_sub(1);
         let cards: Vec<KeyedView> = state
             .groups
@@ -458,12 +480,14 @@ impl ActivityGroupsPage {
                     first: at == 0,
                     last: at == last,
                 };
+
                 keyed(
                     group.id.clone(),
                     self.group(group, place, dispatch, l10n, palette, &forward),
                 )
             })
             .collect();
+
         settings_column((
             crumbs,
             caption(l10n.activity_groups_order())

@@ -13,10 +13,13 @@ fn on_windows_report(In(this, msg, cx): In<MetricsActor, WindowsReportMessage>) 
             return;
         }
     };
+
     let identity = Arc::downgrade(&report);
+
     if Weak::ptr_eq(&this.last_report, &identity) {
         return;
     }
+
     this.last_report = identity;
     let machine = &report.machine;
     let memory_percent = if machine.total_physical_bytes > 0 {
@@ -71,6 +74,7 @@ fn on_windows_report(In(this, msg, cx): In<MetricsActor, WindowsReportMessage>) 
             ..MachineSummary::default()
         },
     });
+
     cx.publish(CpuHistorySample { at, report });
 }
 
@@ -82,6 +86,7 @@ fn on_machine_sample(In(this, sample, _): In<MetricsActor, WindowsMachineSample>
         disk_bytes: machine.disk_read_bytes + machine.disk_write_bytes,
         network_bytes: machine.net_rx_bytes + machine.net_tx_bytes,
     };
+
     let Some((disk, network)) = this.totals.push(totals) else {
         return;
     };

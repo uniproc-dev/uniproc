@@ -1,17 +1,23 @@
+use crate::frame_ready::schedule;
 use crate::layouts::Shell;
+use crate::menu::apply_menu_acrylic;
+#[cfg(not(feature = "panel-preview"))]
+use crate::window_press;
 #[cfg(feature = "panel-preview")]
 use crate::window_press::WindowInput;
+use crate::xaml_resources::override_navigation_view_resources;
 use app_contracts::features::settings::{AppTheme, SettingsState};
 #[cfg(not(feature = "panel-preview"))]
 use app_contracts::features::window::{Deactivated, PressedAway};
 use domain::features::settings::SettingsFeature;
-use domain::features::window_presentation::WindowPresentationFeature;
-use domain::features::window_presentation::WindowPresentationSource;
+use domain::features::window_presentation::{WindowPresentationFeature, WindowPresentationSource};
+use guicons::Theme as IconTheme;
 use guinea::feature::Install;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
-use ui::pages::activity::AfterFrame;
-use ui::widgets::popup_menu::MenuMaterialBridge;
-use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals};
+use ui::pages::activity::{AfterFrame, frame_context};
+use ui::theme::scheme_context;
+use ui::widgets::popup_menu::{MenuMaterialBridge, menu_material_context};
+use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals, provide};
 
 struct Window;
 
@@ -36,10 +42,10 @@ fn window_theme(theme: AppTheme) -> WindowTheme {
     }
 }
 
-pub(super) fn icon_theme(scheme: ColorScheme) -> guicons::Theme {
+pub(super) fn icon_theme(scheme: ColorScheme) -> IconTheme {
     match scheme {
-        ColorScheme::Dark => guicons::Theme::Dark,
-        ColorScheme::Light => guicons::Theme::Light,
+        ColorScheme::Dark => IconTheme::Dark,
+        ColorScheme::Light => IconTheme::Light,
     }
 }
 
@@ -50,11 +56,16 @@ impl Layout for MainWindow {
     fn install(ctx: &Install) -> anyhow::Result<Self> {
         ctx.install::<SettingsFeature>(&())?;
         ctx.install::<WindowPresentationFeature>(&WindowPresentationSource::Native)?;
-        crate::xaml_resources::override_navigation_view_resources();
+
+        override_navigation_view_resources();
+
         let window = Self::default();
+
         #[cfg(feature = "panel-preview")]
         window.input.install(ctx)?;
+
         guicons::set_theme(icon_theme(window.scheme));
+
         Ok(window)
     }
 
@@ -66,19 +77,23 @@ impl Layout for MainWindow {
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         #[cfg(feature = "panel-preview")]
         self.input.connect(cx.bus());
+
         #[cfg(not(feature = "panel-preview"))]
         {
             let bus = cx.bus();
             cx.use_effect_guard("uniproc::window_press", (), move || {
-                crate::window_press::install(move || bus.publish(PressedAway))
+                window_press::install(move || bus.publish(PressedAway))
             });
+
             let bus = cx.bus();
             cx.use_effect_guard("uniproc::window_deactivation", (), move || {
-                crate::window_press::install_deactivation(move || bus.publish(Deactivated))
+                window_press::install_deactivation(move || bus.publish(Deactivated))
             });
         }
+
         let on_scheme = cx.on(|scheme: ColorScheme| scheme);
         cx.on_color_scheme(on_scheme);
+
         let (settings, _) = cx.read::<SettingsState>();
         cx.window_visuals(
             WindowVisuals::new()
@@ -88,16 +103,15 @@ impl Layout for MainWindow {
         );
 
         let shell = cx.mount::<Shell>(&());
-        let shell = windows_reactor::provide(
-            ui::pages::activity::frame_context(),
-            Some(crate::frame_ready::schedule as AfterFrame),
+
+        let shell = provide(frame_context(), Some(schedule as AfterFrame), shell);
+
+        let shell = provide(
+            menu_material_context(),
+            Some(apply_menu_acrylic as MenuMaterialBridge),
             shell,
         );
-        let shell = windows_reactor::provide(
-            ui::widgets::popup_menu::menu_material_context(),
-            Some(crate::menu::apply_menu_acrylic as MenuMaterialBridge),
-            shell,
-        );
-        windows_reactor::provide(ui::theme::scheme_context(), self.scheme, shell)
+
+        provide(scheme_context(), self.scheme, shell)
     }
 }

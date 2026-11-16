@@ -34,17 +34,20 @@ impl Rates {
     pub fn take(&mut self, update: &api::Update, now_ms: u64) -> Batch {
         let sample = &update.sample;
         let clock = sample.sampled_at;
+
         if self.clock.is_some_and(|before| clock <= before) {
             self.previous.clear();
             self.clock = None;
             self.anchor = None;
             self.machine = None;
         }
+
         let (base_clock, base_ms) = *self.anchor.get_or_insert((clock, now_ms));
         let to = base_ms.saturating_add(clock.saturating_sub(base_clock) / 10_000);
         let from = self.clock.map_or(to, |before| {
             base_ms.saturating_add(before.saturating_sub(base_clock) / 10_000)
         });
+
         let elapsed = self
             .machine
             .zip(sample.machine.cpu)
@@ -59,9 +62,11 @@ impl Rates {
             |((before, now), elapsed)| {
                 let idle = now.idle_time.checked_sub(before.idle_time)? as u128;
                 let busy = elapsed.checked_sub(idle)?;
+
                 Some((busy as f64 / elapsed as f64 * 100.0) as f32)
             },
         );
+
         let capacity_ms = elapsed.map(|elapsed| elapsed as f64 / 10_000.0);
         let passports: HashMap<_, _> = update
             .snapshot
@@ -72,6 +77,7 @@ impl Rates {
             .collect();
         let mut next = HashMap::with_capacity(sample.pids.len());
         let mut groups: HashMap<String, Reading> = HashMap::new();
+
         for (row, (&pid, &sequence)) in sample
             .pids
             .iter()
@@ -81,10 +87,12 @@ impl Rates {
             if pid == 0 {
                 continue;
             }
+
             let instance = (pid, sequence);
             let Some(info) = passports.get(&instance) else {
                 continue;
             };
+
             let read = |column: &Option<Arc<[u64]>>| {
                 column
                     .as_deref()
@@ -92,6 +100,7 @@ impl Rates {
                     .copied()
                     .filter(|&v| v != api::NO_DATA_U64)
             };
+
             let times =
                 read(&sample.columns.cpu_user_time).zip(read(&sample.columns.cpu_kernel_time));
             let percent = times
@@ -100,11 +109,14 @@ impl Rates {
                 .and_then(|((now, before), elapsed)| {
                     let used =
                         now.0.checked_sub(before.0)? as u128 + now.1.checked_sub(before.1)? as u128;
+
                     Some(((used as f64 / elapsed as f64) * 100.0).clamp(0.0, 100.0) as f32)
                 });
+
             if let Some(times) = times {
                 next.insert(instance, times);
             }
+
             let name: Arc<str> = info.name.as_str().into();
             let image: Arc<str> = info.image_path.as_str().into();
             let key = if image.is_empty() {
@@ -112,6 +124,7 @@ impl Rates {
             } else {
                 format!("path:{}", image.to_lowercase())
             };
+
             match groups.get_mut(&key) {
                 Some(group) => {
                     group.processes += 1;
@@ -134,6 +147,7 @@ impl Rates {
                 }
             }
         }
+
         self.previous = next;
         self.clock = Some(clock);
         self.machine = sample.machine.cpu;

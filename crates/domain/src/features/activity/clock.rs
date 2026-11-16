@@ -27,12 +27,14 @@ pub fn local(at: u64) -> Clock {
         dwLowDateTime: at as u32,
         dwHighDateTime: (at >> 32) as u32,
     };
+
     let mut universal = SYSTEMTIME::default();
     let mut local = SYSTEMTIME::default();
     let converted = unsafe {
         FileTimeToSystemTime(&file_time, &mut universal).as_bool()
             && SystemTimeToTzSpecificLocalTime(None, &universal, &mut local).as_bool()
     };
+
     if !converted {
         return Clock::default();
     }

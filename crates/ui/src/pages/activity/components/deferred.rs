@@ -8,6 +8,7 @@ pub fn frame_context() -> &'static Context<Option<AfterFrame>> {
     thread_local! {
         static CONTEXT: &'static Context<Option<AfterFrame>> = Box::leak(Box::new(Context::new(None)));
     }
+
     CONTEXT.with(|context| *context)
 }
 
@@ -46,13 +47,16 @@ impl Component for Deferred {
 
     fn view(&self, input: &Content, cx: &mut ViewContext<Self>) -> View {
         let after = cx.use_context(frame_context());
+
         if self.0 || after.is_none() {
             return (input.build)();
         }
+
         let ready = cx.message(());
         cx.use_effect_guard("uniproc::activity::first_frame", (), move || {
             after.unwrap()(ready)
         });
+
         input.placeholder.clone()
     }
 }

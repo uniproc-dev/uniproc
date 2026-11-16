@@ -48,6 +48,7 @@ pub fn run(request: ShellRequest) {
         ShellRequest::SearchOnline(query) => search_online(query),
         ShellRequest::Window { handle, command } => window(*handle, *command),
     };
+
     if let Err(err) = result {
         tracing::warn!(?request, %err, "shell request failed");
     }
@@ -58,6 +59,7 @@ fn run_new_task() -> Result<()> {
         .name("run-new-task".into())
         .spawn(|| unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED as u32);
+
             RunFileDlg(
                 std::ptr::null_mut(),
                 std::ptr::null_mut(),
@@ -67,6 +69,7 @@ fn run_new_task() -> Result<()> {
                 RUN_AS_ADMINISTRATOR_OPTION,
             );
         })?;
+
     Ok(())
 }
 
@@ -74,6 +77,7 @@ fn reveal_file(path: &str) -> Result<()> {
     Command::new("explorer.exe")
         .raw_arg(format!("/select,\"{path}\""))
         .spawn()?;
+
     Ok(())
 }
 
@@ -86,9 +90,11 @@ fn file_properties(path: &str) -> Result<()> {
             PCWSTR::null(),
         )
     };
+
     if !shown.as_bool() {
         bail!("SHObjectProperties refused {path}");
     }
+
     Ok(())
 }
 
@@ -104,9 +110,11 @@ fn search_online(query: &str) -> Result<()> {
             SW_SHOWNORMAL,
         )
     };
+
     if (instance.0 as isize) <= 32 {
         bail!("ShellExecuteW failed with {}", instance.0 as isize);
     }
+
     Ok(())
 }
 
@@ -131,6 +139,7 @@ fn window(handle: isize, command: WindowCommand) -> Result<()> {
                 if IsIconic(hwnd).as_bool() {
                     let _ = ShowWindow(hwnd, SW_RESTORE);
                 }
+
                 if !SetForegroundWindow(hwnd).as_bool() {
                     bail!("SetForegroundWindow refused");
                 }
@@ -148,6 +157,7 @@ fn window(handle: isize, command: WindowCommand) -> Result<()> {
             }
         }
     }
+
     Ok(())
 }
 

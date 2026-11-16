@@ -16,6 +16,7 @@ impl Temperature {
         if !value.is_finite() {
             return None;
         }
+
         let (start, end, ratio) = if value <= Self::Warm {
             (
                 Self::Yellow,
@@ -29,8 +30,10 @@ impl Temperature {
                 ((value - Self::Warm) / (Self::Hot - Self::Warm)).clamp(0.0, 1.0),
             )
         };
+
         let mix =
             |a: u8, b: u8| (f64::from(a) + (f64::from(b) - f64::from(a)) * ratio).round() as u8;
+
         Some(Color::rgb(
             mix(start.r, end.r),
             mix(start.g, end.g),

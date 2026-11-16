@@ -129,6 +129,7 @@ impl ProcessesActor {
         if *self.wsl == *environments {
             return;
         }
+
         self.wsl = Rc::from(environments);
         self.push.send(ProcessesMsg::SetWsl(self.wsl.clone()));
     }
@@ -180,9 +181,11 @@ fn build(
         this.pending = Some(report);
         return None;
     }
+
     this.building = true;
     let epoch = this.epoch;
     let windows = this.windows;
     let rates = std::mem::take(&mut this.io_rates);
+
     Some(Box::pin(tasks::build(report, windows, rates, epoch)))
 }

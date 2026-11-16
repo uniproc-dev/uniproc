@@ -23,6 +23,7 @@ fn agent_link(cx: &Install<AgentLinkDeps>) -> anyhow::Result<AgentLinkFeature> {
         .state::<AgentLinkState>()
         .driven_by(move |port| AgentLinkActor::new(port, elevation));
     addr.send(OfferInProcessLater);
+
     if (elevation.asked_at_start)() && (elevation.elevated)() {
         addr.send(StartInProcess);
     }

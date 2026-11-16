@@ -51,6 +51,7 @@ fn tool_icon(tool: SystemTool) -> View {
         SystemTool::RamMap => icon!(tool_rammap),
         SystemTool::VmMap => icon!(tool_vmmap),
     };
+
     icon.size(setting::Icon).build_element()
 }
 
@@ -177,6 +178,7 @@ fn pin_button(state: &SystemState, dispatch: &Dispatch, l10n: &L10n, tool: Syste
     } else {
         (icon!(pin), l10n.system_pin())
     };
+
     card_button(
         SystemMark::Pin,
         glyph.size(size::Icon).build_element(),
@@ -187,6 +189,7 @@ fn pin_button(state: &SystemState, dispatch: &Dispatch, l10n: &L10n, tool: Syste
 
 fn forget_button(dispatch: &Dispatch, l10n: &L10n, tool: SystemTool) -> View {
     let dispatch = dispatch.clone();
+
     card_button(
         SystemMark::Forget,
         icon!(dismiss).size(size::Icon).build_element(),
@@ -203,9 +206,11 @@ fn accessory(
     place: CardPlace,
 ) -> View {
     let mut buttons = vec![pin_button(state, dispatch, l10n, tool)];
+
     if place == CardPlace::Favourites {
         buttons.push(forget_button(dispatch, l10n, tool));
     }
+
     StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Compact)
@@ -247,5 +252,6 @@ pub(in crate::pages::system) fn tool_card(
             }
         },
     );
+
     Grid::new().mark(ToolMark(tool)).children((card,)).into()
 }

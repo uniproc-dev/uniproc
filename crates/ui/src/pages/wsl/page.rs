@@ -53,6 +53,7 @@ impl WslPage {
                     .position(|row| self.selected.as_deref() == Some(row.name.as_str()));
                 let names: Vec<_> = rows.iter().map(|row| row.name.clone()).collect();
                 let select = forward.clone();
+
                 Border::new()
                     .mark(SelectionMark::Keeper)
                     .content(

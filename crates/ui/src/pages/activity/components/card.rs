@@ -27,6 +27,7 @@ pub fn card(row: &ActivityRow, l10n: &L10n, palette: Palette) -> View {
                 || l10n.activity_still_running(),
                 |exit| lasted(l10n, exit.lived),
             );
+
             let mut lines = vec![
                 keyed("name", body_strong(came.name.to_string())),
                 keyed(
@@ -37,9 +38,11 @@ pub fn card(row: &ActivityRow, l10n: &L10n, palette: Palette) -> View {
                     ),
                 ),
             ];
+
             if let Some(from) = launcher_text(came, l10n) {
                 lines.push(keyed("from", line(from, palette)));
             }
+
             if !came.command_line.is_empty() {
                 lines.push(keyed(
                     "command",
@@ -66,6 +69,7 @@ pub fn card(row: &ActivityRow, l10n: &L10n, palette: Palette) -> View {
         }
         ActivityRow::Series(_) => Vec::new(),
     };
+
     Border::new()
         .mark(ActivityMark::Card)
         .background(palette.menu_fill)

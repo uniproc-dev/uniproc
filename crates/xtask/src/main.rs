@@ -15,6 +15,7 @@ use std::process::{Command, Stdio};
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
+
     match args.first().map(|s| s.as_str()) {
         Some("run") => run(),
         Some("agent-check") => agent_check(&args[1..]),
@@ -27,6 +28,7 @@ fn main() -> anyhow::Result<()> {
             eprintln!(
                 "Usage: cargo run -p xtask -- <run|agent-check [--wsl]|test-service install|test-service remove|services-e2e|l10n-taskmgr [<dir with <locale>\\Taskmgr.exe.mui>]|bindings|winui-bindings <WinUI winmd dir>>"
             );
+
             std::process::exit(1);
         }
     }
@@ -53,6 +55,7 @@ fn build_service_fixture(root: &Path) -> anyhow::Result<PathBuf> {
     } else {
         root.join(target)
     };
+
     Ok(target.join("debug/uniproc-service-fixture.exe"))
 }
 
@@ -62,10 +65,12 @@ fn test_service(args: &[String]) -> anyhow::Result<()> {
         matches!(action, "install" | "remove") && args.len() == 1,
         "Usage: xtask test-service <install|remove>"
     );
+
     let root = workspace_root()?;
     let exe = build_service_fixture(&root)?;
     let status = Command::new(exe).arg(action).current_dir(root).status()?;
     anyhow::ensure!(status.success(), "test service {action} failed: {status}");
+
     Ok(())
 }
 
@@ -74,6 +79,7 @@ fn services_e2e() -> anyhow::Result<()> {
         agent_running(),
         "start the real Windows monitor before services-e2e"
     );
+
     let root = workspace_root()?;
     let exe = build_service_fixture(&root)?;
     let status = Command::new("cargo")
@@ -92,6 +98,7 @@ fn services_e2e() -> anyhow::Result<()> {
         .current_dir(root)
         .status()?;
     anyhow::ensure!(status.success(), "services-e2e failed: {status}");
+
     Ok(())
 }
 
@@ -101,9 +108,11 @@ fn l10n_taskmgr(args: &[String]) -> anyhow::Result<()> {
 
 fn agent_check(extra_args: &[String]) -> anyhow::Result<()> {
     let workspace_root = workspace_root()?;
+
     ensure_agent_running(&workspace_root)?;
 
     let mut args = vec!["run", "-p", "domain", "--example", "agent_e2e"];
+
     if !extra_args.is_empty() {
         args.push("--");
         args.extend(extra_args.iter().map(|s| s.as_str()));
@@ -121,12 +130,15 @@ fn agent_check(extra_args: &[String]) -> anyhow::Result<()> {
     if !status.success() {
         anyhow::bail!("agent-check failed with {status}");
     }
+
     Ok(())
 }
 
 fn run() -> anyhow::Result<()> {
     let workspace_root = workspace_root()?;
+
     ensure_agent_running(&workspace_root)?;
+
     run_desktop(&workspace_root)
 }
 
@@ -151,6 +163,7 @@ fn ensure_agent_running(workspace_root: &Path) -> anyhow::Result<()> {
     if !agent_running() {
         anyhow::bail!("uniproc-windows-agent is still not running. Aborting.");
     }
+
     Ok(())
 }
 
@@ -165,9 +178,11 @@ fn run_desktop(workspace_root: &Path) -> anyhow::Result<()> {
         .map_err(|e| anyhow::anyhow!("failed to spawn desktop: {e}"))?;
 
     let status = desktop.wait()?;
+
     if !status.success() {
         anyhow::bail!("desktop exited with {status}");
     }
+
     Ok(())
 }
 
@@ -188,6 +203,7 @@ fn agent_running() -> bool {
 fn workspace_root() -> anyhow::Result<PathBuf> {
     let manifest_dir = std::env::var("CARGO_MANIFEST_DIR")
         .map_err(|_| anyhow::anyhow!("CARGO_MANIFEST_DIR not set"))?;
+
     PathBuf::from(manifest_dir)
         .parent()
         .and_then(|p| p.parent())

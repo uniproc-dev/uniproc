@@ -192,6 +192,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let reaches_right = columns.iter().any(|column| column.fill);
         let mut header_cells: Vec<(String, View)> = Vec::with_capacity(columns.len() * 2);
         let mut handles: Vec<(String, View)> = Vec::with_capacity(columns.len());
+
         for (at, column) in columns.iter().enumerate() {
             let slot = laid.slots[at];
             let rounded = (
@@ -206,6 +207,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
                     0.0
                 },
             );
+
             let railed = on_resize.is_some() && !column.fill && !column.auto;
 
             let moving = on_reorder
@@ -268,6 +270,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
                 ));
             }
         }
+
         header_cells.extend(handles);
 
         let header = Grid::new()

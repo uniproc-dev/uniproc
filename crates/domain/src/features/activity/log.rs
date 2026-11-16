@@ -110,6 +110,7 @@ impl Started {
             pid: self.launcher_pid,
             sequence: self.launcher_sequence,
         };
+
         self.launcher.map(|name| (launcher, name))
     }
 
@@ -349,6 +350,7 @@ fn file_name(path: &str) -> &str {
 
 fn program(command_line: &str) -> &str {
     let line = command_line.trim_start();
+
     match line.strip_prefix('"') {
         Some(quoted) => quoted.split('"').next().unwrap_or(quoted),
         None => line.split_whitespace().next().unwrap_or_default(),
@@ -395,6 +397,7 @@ impl Log {
 
     pub fn take(&mut self, batch: &WindowsProcessEvents) {
         self.lost += u64::from(batch.lost);
+
         match batch.history_from {
             Some(since) => self.history(since, &batch.events),
             None => self.record(&batch.events),
@@ -403,9 +406,11 @@ impl Log {
 
     pub fn history(&mut self, since: u64, events: &[ProcessEvent]) {
         self.since = Some(self.since.map_or(since, |known| known.min(since)));
+
         for event in events {
             self.add(event, Self::append);
         }
+
         let (starts, ends) = (&self.starts, &self.ends);
         self.timeline
             .make_contiguous()
@@ -424,6 +429,7 @@ impl Log {
             }
             *floor = from;
         }
+
         self.naming.push(from);
     }
 
@@ -448,31 +454,40 @@ impl Log {
                 if self.slots(came.instance).came.is_some() {
                     return;
                 }
+
                 let placed = self.names.path(&came.image_path);
                 let first_seen = came.image_path.is_empty() || self.seen.insert(placed.folder);
                 let name = match placed.file {
                     Some(file) => file,
                     None => self.names.spell(file_name(program(&came.command_line))),
                 };
+
                 let went = self.ended_mut(came.instance).map_or(Never, |ended| {
                     ended.came = came.at;
                     ended.graded.take();
                     ended.at
                 });
+
                 self.touch(came.at);
+
                 if went != Never {
                     self.touch(went);
                 }
+
                 let mut flags = 0;
+
                 if first_seen {
                     flags |= Flag::FirstSeen;
                 }
+
                 if let Some(elevated) = came.elevated {
                     flags |= Flag::ElevationKnown;
+
                     if elevated {
                         flags |= Flag::Elevated;
                     }
                 }
+
                 let started = Started {
                     at: came.at,
                     sequence: came.instance.sequence,
@@ -496,10 +511,13 @@ impl Log {
                     flags,
                     graded: Cell::default(),
                 };
+
                 let at = self.starts.len();
                 self.starts.push(started);
                 self.link(came.instance, |slots| slots.came = Some(id(at)));
+
                 place(self, Slot::came(came.at, at));
+
                 if !self.settle_launcher(came.instance) {
                     self.unplaced.push(came.instance);
                 }
@@ -508,15 +526,19 @@ impl Log {
                 if self.slots(went.instance).went.is_some() {
                     return;
                 }
+
                 let placed = self.names.path(&went.image_path);
                 let came = self.started_mut(went.instance).map_or(Never, |started| {
                     started.went = went.at;
                     started.at
                 });
+
                 self.touch(went.at);
+
                 if came != Never {
                     self.touch(came);
                 }
+
                 let image_name =
                     (!went.image_name.is_empty()).then(|| self.names.spell(&went.image_name));
                 let numbers = self.numbers.put([
@@ -539,7 +561,9 @@ impl Log {
                     numbers,
                     graded: Cell::default(),
                 });
+
                 self.link(went.instance, |slots| slots.went = Some(id(at)));
+
                 place(self, Slot::went(went.at, at));
             }
         }
@@ -551,9 +575,11 @@ impl Log {
 
     fn task(&mut self, task: &ScheduledTask) -> NonZeroU32 {
         let key = (task.name.clone(), task.path.clone());
+
         if let Some(&known) = self.task_ids.get(&key) {
             return known;
         }
+
         let new = id(self.tasks.len());
         self.tasks.push(task.clone());
         self.task_ids.insert(key, new);
@@ -564,6 +590,7 @@ impl Log {
         if let Some(&known) = self.service_ids.get(services) {
             return known;
         }
+
         let new = id(self.service_lists.len());
         self.service_lists.push(services.clone());
         self.service_ids.insert(services.clone(), new);
@@ -592,14 +619,17 @@ impl Log {
         let (starts, ends) = (&self.starts, &self.ends);
         let key = key_of(starts, ends, slot);
         let last = self.timeline.back().map(|&last| key_of(starts, ends, last));
+
         if last.is_none_or(|last| last <= key) {
             self.timeline.push_back(slot);
             return;
         }
+
         let position = self
             .timeline
             .partition_point(|&known| key_of(starts, ends, known) < key);
         self.timeline.insert(position, slot);
+
         if !slot.is_went() {
             self.regrade();
         }
@@ -626,10 +656,12 @@ impl Log {
             |&slots| instance_in(starts, ends, slots) == instance,
             |&slots| hasher.hash_one(instance_in(starts, ends, slots)),
         );
+
         match entry {
             Entry::Occupied(mut occupied) => change(occupied.get_mut()),
             Entry::Vacant(vacant) => {
                 let mut slots = Slots::default();
+
                 change(&mut slots);
                 vacant.insert(slots);
             }
@@ -664,12 +696,15 @@ impl Log {
 
     pub fn note_running(&mut self, processes: &[WindowsProcessStats]) {
         let mut renamed = None::<u64>;
+
         for process in processes {
             if !process.image_path.is_empty() {
                 let placed = self.names.path(&process.image_path);
                 self.seen.insert(placed.folder);
             }
+
             let owners = self.running.entry(process.pid).or_default();
+
             if owners
                 .last()
                 .is_none_or(|known| known.start_time != process.start_time)
@@ -683,9 +718,11 @@ impl Log {
                     Some(renamed.map_or(process.start_time, |from| from.min(process.start_time)));
             }
         }
+
         if let Some(from) = renamed {
             self.renamed(from);
         }
+
         for instance in std::mem::take(&mut self.unplaced) {
             self.settle_launcher(instance);
         }
@@ -695,24 +732,29 @@ impl Log {
         let Some(started) = self.started(instance) else {
             return true;
         };
+
         let (folder, at) = (started.folder, started.at);
         let Some(launcher) = self.launched_by(started) else {
             return false;
         };
+
         let habit = self
             .habits
             .entry((self.names.word_of(launcher.1), folder))
             .or_default();
         *habit += 1;
+
         if *habit == Pace::Routine {
             self.regrade();
         }
+
         if let Some(started) = self.started_mut(instance) {
             let (by, name) = launcher;
             started.launcher_pid = by.pid;
             started.launcher_sequence = by.sequence;
             started.launcher = Some(name);
         }
+
         self.touch(at);
         true
     }
@@ -722,6 +764,7 @@ impl Log {
         let sorts_alike = |a: &Group, b: &Group| {
             (&a.id, a.hue, &a.rules, a.shown) == (&b.id, b.hue, &b.rules, b.shown)
         };
+
         if asked.0 != *filter
             || asked.1.len() != groups.len()
             || !asked.1.iter().zip(groups).all(|(a, b)| sorts_alike(a, b))
@@ -729,6 +772,7 @@ impl Log {
             *asked = (filter.clone(), groups.to_vec());
             self.asking.set(self.asking.get() + 1);
         }
+
         self.asking.get()
     }
 
@@ -750,14 +794,17 @@ impl Log {
 
     fn picks(&self, started: &Started) -> Vec<Pick> {
         let mut picks = Vec::new();
+
         if !self.names.text(started.name).is_empty() {
             picks.push(Pick::Exe(
                 self.names.folded(self.names.word_of(started.name)).clone(),
             ));
         }
+
         if let Some(folder) = started.folder {
             picks.push(Pick::Folder(self.names.folder_text(folder)));
         }
+
         if let Some(launcher) = started.launcher {
             picks.push(Pick::Under(
                 self.names.folded(self.names.word_of(launcher)).clone(),
@@ -797,10 +844,12 @@ impl Log {
 
     fn under(&self, started: &Started, wanted: Word) -> bool {
         let mut next = Some((started.parent(), started.at));
+
         for _ in 0..Pace::ChainDepth {
             let Some((at, before)) = next else {
                 return false;
             };
+
             if self
                 .named(at, before)
                 .is_some_and(|name| self.names.word_of(name) == wanted)
@@ -818,6 +867,7 @@ impl Log {
         if let Some(started) = self.started(ended.instance()) {
             return self.has(started, rule);
         }
+
         match rule {
             Rule::Exe(file) => {
                 file.is_some() && file == ended.file.map(|file| self.names.word_of(file))
@@ -837,6 +887,7 @@ impl Log {
 
     fn began(&self) -> Option<u64> {
         let first = self.timeline.front().map(|slot| slot.at);
+
         match (self.since, first) {
             (Some(since), Some(first)) => Some(since.min(first)),
             (since, first) => since.or(first),
@@ -854,12 +905,15 @@ impl Log {
         started: &Started,
     ) -> impl Iterator<Item = (ProcessInstance, Spell)> + 'a {
         let mut next = Some((started.parent(), started.at));
+
         std::iter::from_fn(move || {
             let (at, before) = next.take()?;
             let name = self.named(at, before)?;
+
             if self.is_shell(name) {
                 next = self.started(at).map(|parent| (parent.parent(), parent.at));
             }
+
             Some((at, name))
         })
         .take(Pace::ChainDepth)
@@ -874,12 +928,15 @@ impl Log {
     fn lineage(&self, started: &Started) -> (Vec<Arc<str>>, Option<(ProcessInstance, Spell)>) {
         let mut chain = vec![self.text(started.name)];
         let mut launched_by = None;
+
         for (at, name) in self.ancestors(started) {
             if !self.is_shell(name) {
                 launched_by = Some((at, name));
             }
+
             chain.push(self.text(name));
         }
+
         chain.reverse();
         (chain, launched_by)
     }
@@ -960,6 +1017,7 @@ fn plotted(sieve: &Sieve<'_>, event: &Event<'_>) -> Option<(Option<usize>, Dot)>
             if log.hosted(started) {
                 return None;
             }
+
             let instance = started.instance();
             let graded = sieve.grade_came(started).or_else(|| {
                 log.ended(instance)
@@ -979,7 +1037,9 @@ fn plotted(sieve: &Sieve<'_>, event: &Event<'_>) -> Option<(Option<usize>, Dot)>
             )
         }
     };
+
     let group = graded?;
+
     Some((
         group,
         Dot::new(instance, event.at(), lived, faint, sieve.hue(group)),
@@ -999,15 +1059,19 @@ fn draw(sieve: &Sieve<'_>, minute: u64, mut dots: Arc<Vec<Dot>>) -> Drawn {
         groups: vec![0; sieve.groups.all.len()],
         other: 0,
     };
+
     let kept = Arc::make_mut(&mut dots);
+
     for event in log.span(minute * Ticks::Minute, (minute + 1) * Ticks::Minute) {
         if let Some((group, dot)) = plotted(sieve, &event) {
             counted(&mut legend, group);
+
             if sieve.shown(group) {
                 kept.push(dot);
             }
         }
     }
+
     kept.sort_by_key(Dot::look);
     let runs = Run::split(kept);
     Drawn {
@@ -1026,17 +1090,22 @@ fn scatter(sieve: &Sieve<'_>, frame: &Frame, clock: fn(u64) -> Clock) -> (Scatte
         groups: vec![0; sieve.groups.all.len()],
         other: 0,
     };
+
     let shown = Frame {
         start: frame.start.saturating_sub(Scatter::Lag),
         end: frame.end,
     };
+
     let (first, last) = (shown.start / Ticks::Minute, (shown.end - 1) / Ticks::Minute);
     let mut drawn = log.drawn.borrow_mut();
     let mut spare = log.spare.borrow_mut();
+
     for (_, gone) in drawn.extract_if(|&minute, _| !(first..=last).contains(&minute)) {
         spare.retire(gone.dots);
     }
+
     let mut pieces = Vec::with_capacity((last - first + 1) as usize);
+
     for minute in first..=last {
         let kept = match drawn.remove(&minute) {
             Some(kept) if kept.holds(sieve, minute) => kept,
@@ -1044,14 +1113,18 @@ fn scatter(sieve: &Sieve<'_>, frame: &Frame, clock: fn(u64) -> Clock) -> (Scatte
                 if let Some(stale) = stale {
                     spare.retire(stale.dots);
                 }
+
                 draw(sieve, minute, spare.take())
             }
         };
+
         let (start, end) = (minute * Ticks::Minute, (minute + 1) * Ticks::Minute);
+
         if frame.start <= start && end <= frame.end {
             for (total, count) in legend.groups.iter_mut().zip(&kept.legend.groups) {
                 *total += count;
             }
+
             legend.other += kept.legend.other;
         } else {
             for event in log.span(start.max(frame.start), end.min(frame.end)) {
@@ -1060,6 +1133,7 @@ fn scatter(sieve: &Sieve<'_>, frame: &Frame, clock: fn(u64) -> Clock) -> (Scatte
                 }
             }
         }
+
         let runs = if shown.start <= start && end <= shown.end {
             kept.runs.clone()
         } else {
@@ -1073,14 +1147,17 @@ fn scatter(sieve: &Sieve<'_>, frame: &Frame, clock: fn(u64) -> Clock) -> (Scatte
                 })
                 .collect()
         };
+
         if !runs.is_empty() {
             pieces.push(Piece {
                 dots: kept.dots.clone(),
                 runs,
             });
         }
+
         drawn.insert(minute, kept);
     }
+
     let scatter = Scatter {
         pieces,
         now: frame.end - 1,
@@ -1097,6 +1174,7 @@ fn came_of(log: &Log, groups: &Groups<'_>, started: &Started, clock: fn(u64) -> 
         || Arc::from([]),
         |services| log.service_lists[index(services)].clone(),
     );
+
     let by_parent =
         launched_by.is_some_and(|(at, _)| at == started.parent()) && !services.is_empty();
     let launcher = match (started.task, launched_by) {
@@ -1183,6 +1261,7 @@ impl Gathered {
         if self.members.len() < Pace::Shown {
             self.members.push(started.instance());
         }
+
         self.oldest = started.instance();
         self.count += 1;
         self.went += usize::from(started.went_at().is_some());
@@ -1197,9 +1276,11 @@ impl Gathered {
         self.oldest = older.oldest;
         self.count += older.count;
         self.went += older.went;
+
         for (&name, &count) in &older.names {
             *self.names.entry(name).or_default() += count;
         }
+
         self.one_file &= older.one_file && older.file == self.file;
     }
 }
@@ -1266,15 +1347,18 @@ impl<'a> Rows<'a> {
 
     fn came(&mut self, started: &Started) -> Arc<Came> {
         let instance = started.instance();
+
         if let Some(shown) = self.shown.get(&instance) {
             return shown.row.clone();
         }
+
         let kept = self.kept.remove(&instance).filter(|kept| {
             kept.asked == self.asked
                 && kept.went_at == started.went_at()
                 && kept.launched == started.launched()
                 && self.log.named_since(kept.named, started.at)
         });
+
         let shown = kept.unwrap_or_else(|| Shown {
             asked: self.asked,
             named: self.log.naming.len() as u32,
@@ -1282,6 +1366,7 @@ impl<'a> Rows<'a> {
             launched: started.launched(),
             row: Arc::new(came_of(self.log, self.groups, started, self.clock)),
         });
+
         let row = shown.row.clone();
         self.shown.insert(instance, shown);
         row
@@ -1299,13 +1384,16 @@ impl<'a> Rows<'a> {
             .collect();
         names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let mut picks = Vec::new();
+
         if gathered.one_file {
             picks.push(Pick::Exe(log.names.folded(gathered.file).clone()));
         }
+
         picks.push(Pick::Folder(folder.clone()));
         picks.push(Pick::Under(
             log.names.folded(log.names.word_of(launcher)).clone(),
         ));
+
         Some(Series {
             key: gathered.oldest,
             at: (self.clock)(newest.at),
@@ -1328,6 +1416,7 @@ impl<'a> Rows<'a> {
 
     fn row(&mut self, row: Light) -> Option<ActivityRow> {
         let log = self.log;
+
         Some(match row {
             Light::Came(instance) => ActivityRow::Came(self.came(log.started(instance)?)),
             Light::Went(instance) => ActivityRow::Went(Arc::new(went_of(
@@ -1379,9 +1468,11 @@ impl<'a> Sieve<'a> {
         judge: impl FnOnce() -> Option<Option<usize>>,
     ) -> Option<Option<usize>> {
         let known = graded.get();
+
         if known.asked == self.asked && self.log.named_since(known.named, at) {
             return known.verdict();
         }
+
         let verdict = judge();
         graded.set(Graded {
             asked: self.asked,
@@ -1440,6 +1531,7 @@ impl<'a> Sieve<'a> {
                 went_name(self.log, ended).as_deref().unwrap_or_default(),
                 &self.text,
             );
+
         passes.then(|| self.log.went_group(self.groups, ended))
     }
 
@@ -1485,6 +1577,7 @@ impl Listed {
         if !filter.came {
             return 0;
         }
+
         self.came_at.partition_point(|&at| at < to) - self.came_at.partition_point(|&at| at < from)
     }
 }
@@ -1502,15 +1595,20 @@ fn list(sieve: &Sieve<'_>, minute: u64, from: u64, to: u64) -> Listed {
         came_at: Vec::new(),
         series: Vec::new(),
     };
+
     let mut series: HashMap<SeriesKey, usize> = HashMap::new();
+
     for event in log.span(from, to).rev() {
         log.walked.set(log.walked.get() + 1);
+
         match event {
             Event::Came(started) => {
                 listed.came += 1;
+
                 if !sieve.admits_came(started) {
                     continue;
                 }
+
                 let launched = started
                     .launched()
                     .zip(started.folder)
@@ -1523,7 +1621,9 @@ fn list(sieve: &Sieve<'_>, minute: u64, from: u64, to: u64) -> Listed {
                     });
                     continue;
                 };
+
                 let key = (launcher, folder);
+
                 match series.get(&key) {
                     Some(&index) => listed.series[index].1.add(log, started),
                     None => {
@@ -1534,6 +1634,7 @@ fn list(sieve: &Sieve<'_>, minute: u64, from: u64, to: u64) -> Listed {
             }
             Event::Went(ended) => {
                 listed.went += 1;
+
                 if sieve.admits_went(ended) {
                     listed.singles.push(Lit {
                         at: ended.at,
@@ -1544,6 +1645,7 @@ fn list(sieve: &Sieve<'_>, minute: u64, from: u64, to: u64) -> Listed {
             }
         }
     }
+
     listed.singles.sort_by(Lit::newest_first);
     listed.came_at = listed
         .singles
@@ -1569,7 +1671,9 @@ pub fn row(
     } else {
         Light::Went(key)
     };
+
     let groups = Groups::new(log, groups);
+
     Rows::new(log, &groups, clock, 0).row(light)
 }
 
@@ -1583,6 +1687,7 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
         &frame,
         clock,
     );
+
     let scatter = Scatter {
         area: ask.area,
         ..scatter
@@ -1603,8 +1708,10 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
     } else {
         1..=0
     };
+
     for minute in minutes.clone() {
         let (start, end) = (minute * Ticks::Minute, (minute + 1) * Ticks::Minute);
+
         if from <= start && end <= to {
             if !listed
                 .get(&minute)
@@ -1616,6 +1723,7 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
             edges.insert(minute, list(&sieve, minute, start.max(from), end.min(to)));
         }
     }
+
     let parts: Vec<&Listed> = minutes
         .rev()
         .filter_map(|minute| edges.get(&minute).or_else(|| listed.get(&minute)))
@@ -1624,10 +1732,12 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
     let (mut came_count, mut went_count, mut singles) = (0, 0, 0);
     let mut gathered: Vec<(SeriesKey, Gathered)> = Vec::new();
     let mut known: HashMap<SeriesKey, usize> = HashMap::new();
+
     for part in &parts {
         came_count += part.came;
         went_count += part.went;
         singles += part.singles.len() - part.hidden(ask.filter, from, to);
+
         for (key, series) in &part.series {
             match known.get(key) {
                 Some(&index) => gathered[index].1.absorb(series),
@@ -1638,7 +1748,9 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
             }
         }
     }
+
     let mut grouped = Vec::new();
+
     for (_, series) in gathered {
         if series.count < Pace::SeriesLeast {
             grouped.extend(series.members.iter().filter_map(|&member| {
@@ -1656,6 +1768,7 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
             });
         }
     }
+
     grouped.sort_by(Lit::newest_first);
     let earlier = (singles + grouped.len()).saturating_sub(Pace::Shown);
 
@@ -1667,6 +1780,7 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
         .peekable();
     let mut grouped = grouped.into_iter().peekable();
     let mut newest = Vec::with_capacity(Pace::Shown);
+
     while newest.len() < Pace::Shown {
         let light = match (lone.peek(), grouped.peek()) {
             (Some(single), Some(series)) if single.newest_first(series).is_lt() => {
@@ -1676,18 +1790,23 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
             (_, Some(_)) => grouped.next().map(|series| series.light),
             (None, None) => None,
         };
+
         let Some(light) = light else {
             break;
         };
+
         newest.push(light);
     }
+
     drop(parts);
+
     drop(listed);
 
     let mut built = Rows {
         kept: log.shown.take(),
         ..Rows::new(log, &groups, clock, asked)
     };
+
     let rows = newest
         .into_iter()
         .filter_map(|row| built.row(row))

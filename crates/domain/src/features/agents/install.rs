@@ -17,7 +17,9 @@ fn agents(app: &mut FeatureBuilder, store: Store) -> anyhow::Result<AgentsFeatur
     info!("Agents feature installed");
 
     actions::install(app);
+
     wsl_agent_feature(app, &store)?;
+
     match providers::synthetic::requested() {
         Some(processes) => providers::synthetic::install(app, processes, &store)?,
         None => windows_agent_feature(app, &store)?,
@@ -46,6 +48,7 @@ fn wsl_agent_feature(app: &mut FeatureBuilder, store: &Store) -> anyhow::Result<
     let settings = store.try_settings::<AgentSettings>()?;
     let general = store.try_settings::<GeneralSettings>()?;
     let (distro, agent_path) = (settings.wsl_distro(), settings.wsl_agent_path());
+
     set_launch_config(move || (distro.get(), agent_path.get()));
 
     let addr = app.spawn(GenericAgentActor::<WslBackend>::new(

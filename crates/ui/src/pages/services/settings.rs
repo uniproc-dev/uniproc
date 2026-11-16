@@ -71,6 +71,7 @@ impl ServicesSettingsPage {
             Callback::new(move |on| hovered.call(ServicesSettingsMsg::BackHovered(on))),
             back,
         );
+
         let placed = self.layout.placed();
         let mut rows: Vec<(String, View)> = placed
             .iter()
@@ -90,8 +91,10 @@ impl ServicesSettingsPage {
                     palette,
                     move |on| shown.call(ServicesSettingsMsg::ShowColumn(column, on)),
                 );
+
                 let button = |down, mark, enabled, image: View| {
                     let forward = forward.clone();
+
                     Button::new()
                         .mark(mark)
                         .style(ButtonStyle::Subtle)
@@ -105,6 +108,7 @@ impl ServicesSettingsPage {
                         })
                         .content(image)
                 };
+
                 let moves = StackPanel::new()
                     .orientation(Orientation::Horizontal)
                     .spacing(space::Compact)
@@ -183,6 +187,7 @@ impl ServicesSettingsPage {
                     )),
             )
             .content(expander_rows(rows));
+
         settings_column((
             crumbs,
             StackPanel::new()

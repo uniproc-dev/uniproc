@@ -27,6 +27,7 @@ pub fn once(callback: Callback<()>) -> windows_core::Result<Subscription> {
     let event = bindings::CompositionTarget::Rendered(move |_, _| {
         if let Some(held) = weak.upgrade() {
             let event = held.borrow_mut().take();
+
             if event.is_some() {
                 drop(event);
                 callback.call(());
@@ -34,6 +35,7 @@ pub fn once(callback: Callback<()>) -> windows_core::Result<Subscription> {
         }
     })?;
     *held.borrow_mut() = Some(event);
+
     Ok(Subscription(held))
 }
 
@@ -62,6 +64,7 @@ pub fn schedule(callback: Callback<()>) -> Box<dyn Any> {
                     callback.call(());
                 }
             });
+
             match queue.TryEnqueueWithPriority(bindings::DispatcherQueuePriority::Low, &handler) {
                 Ok(true) => {}
                 Ok(false) => tracing::debug!("the UI queue is closing before the deferred chart"),
@@ -69,6 +72,7 @@ pub fn schedule(callback: Callback<()>) -> Box<dyn Any> {
             }
         }))
     });
+
     match pending {
         Ok(frame) => Box::new(Pending {
             frame: Some(frame),
@@ -77,6 +81,7 @@ pub fn schedule(callback: Callback<()>) -> Box<dyn Any> {
         Err(err) => {
             tracing::warn!(%err, "could not defer chart until the next rendered frame");
             callback.call(());
+
             Box::new(())
         }
     }

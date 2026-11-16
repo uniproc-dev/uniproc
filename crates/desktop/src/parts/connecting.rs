@@ -26,16 +26,20 @@ fn trouble(windows: AgentConnectionState) -> Option<ServiceTrouble<'static>> {
 impl Page for Connecting {
     fn install(ctx: &Install, deps: AgentLinkDeps) -> anyhow::Result<Self> {
         ctx.install::<AgentLinkFeature>(&deps)?;
+
         Ok(Self::default())
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
         let (link, dispatch) = cx.read::<AgentLinkState>();
+
         if !link.awaiting_first_connection() {
             return nothing();
         }
+
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+
         ui::splash_view(SplashProps {
             l10n: &l10n,
             palette,

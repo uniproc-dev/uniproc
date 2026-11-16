@@ -13,6 +13,7 @@ pub struct ActivityArea;
 impl Layout for ActivityArea {
     fn install(cx: &Install) -> anyhow::Result<Self> {
         cx.install::<ActivityWatchFeature>(&())?;
+
         Ok(Self)
     }
 

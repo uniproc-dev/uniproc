@@ -164,10 +164,13 @@ impl Ticks {
 impl LinuxReports {
     pub fn apply(&mut self, update: Update) -> Result<LinuxReport, Resync> {
         self.apply_lists(update.lists)?;
+
         if let Some(cpu) = update.machine.cpu {
             self.cores = cpu.count;
         }
+
         let processes = self.processes(&update.columns);
+
         Ok(LinuxReport {
             machine: machine(&update.machine),
             processes,
@@ -182,6 +185,7 @@ impl LinuxReports {
             held: held.unwrap_or_default(),
             base,
         };
+
         match lists.passports {
             Passports::Unchanged => {
                 if held != Some(lists.passport_etag) {
@@ -199,18 +203,23 @@ impl LinuxReports {
                 if held != Some(base_etag) {
                     return Err(resync(base_etag));
                 }
+
                 for key in left {
                     self.passports.remove(&key);
                 }
+
                 for passport in upserted {
                     self.passports.insert(passport.key, passport);
                 }
             }
         }
+
         self.passport_etag = Some(lists.passport_etag);
+
         if let Some(environments) = lists.environments {
             self.environments = environments;
         }
+
         Ok(())
     }
 
@@ -238,9 +247,11 @@ impl LinuxReports {
                         .unwrap_or(0.0),
                     _ => 0.0,
                 };
+
                 if let Some(now) = row.cpu_run_time {
                     run_times.insert(row.key, now);
                 }
+
                 Some(process(passport, row, cpu_percent))
             })
             .collect();

@@ -96,6 +96,7 @@ pub fn service_menu(
         )
         .enabled_if(row.is_some_and(|row| !row.image_path.trim().is_empty())),
     ];
+
     popup_menu(PopupMenu {
         x,
         y,

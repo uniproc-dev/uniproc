@@ -79,6 +79,7 @@ fn labelled_button(
         Some(style) => button.style(style),
         None => button,
     };
+
     match icon {
         Some(icon) => button.content(
             StackPanel::new()

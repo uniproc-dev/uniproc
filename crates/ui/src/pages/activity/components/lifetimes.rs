@@ -79,6 +79,7 @@ fn color(ink: Ink, palette: Palette) -> Color {
         None if ink.fate == Fate::Unknown => palette.critical,
         None => palette.success,
     };
+
     if ink.faint {
         Color {
             a: Look::Faint,
@@ -112,6 +113,7 @@ impl Iterator for Points {
     fn next(&mut self) -> Option<Self::Item> {
         loop {
             let piece = self.scatter.pieces.get(self.piece)?;
+
             if self.dot < self.end {
                 let dot = piece.dots[self.dot];
                 self.dot += 1;
@@ -121,6 +123,7 @@ impl Iterator for Points {
                     value: level(dot.lived()),
                 });
             }
+
             let Some(run) = piece.runs.get(self.run) else {
                 self.piece += 1;
                 self.run = 0;
@@ -128,10 +131,13 @@ impl Iterator for Points {
                 self.end = 0;
                 continue;
             };
+
             self.run += 1;
+
             if run.look != self.ink {
                 continue;
             }
+
             let dots = piece.run(run);
             let start = dots.partition_point(|dot| dot.at() < self.from);
             let end = dots.partition_point(|dot| dot.at() <= self.to);
@@ -146,6 +152,7 @@ impl FusedIterator for Points {}
 impl Plotted {
     pub fn new(scatter: Arc<Scatter>, palette: Palette) -> Self {
         let mut inks = Vec::new();
+
         for run in scatter.pieces.iter().flat_map(|piece| piece.runs.iter()) {
             if !inks.contains(&run.look) {
                 inks.push(run.look);
@@ -183,6 +190,7 @@ impl Plotted {
 impl ScatterData<ProcessInstance> for Plotted {
     fn cursor(self: Rc<Self>, from: u64, to: u64) -> Option<ScatterCursor<ProcessInstance>> {
         let count = self.inks.len();
+
         Some(Box::new((0..count).flat_map(move |index| {
             self.cursor_between(index, from, to)
                 .map(move |point| (index, point))

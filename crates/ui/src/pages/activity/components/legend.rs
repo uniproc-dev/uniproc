@@ -58,6 +58,7 @@ pub fn legend(
         .enumerate()
         .map(|(index, group)| {
             let (dispatch, id, shown) = (dispatch.clone(), group.id.clone(), group.shown);
+
             keyed(
                 group.id.clone(),
                 chip(
@@ -92,6 +93,7 @@ pub fn legend(
             move || dispatch.emit(ShowOther(!other)),
         ),
     ));
+
     StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Compact)

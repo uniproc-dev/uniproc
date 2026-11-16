@@ -89,10 +89,12 @@ impl StringTable {
                 (LOAD_LIBRARY_AS_DATAFILE | LOAD_LIBRARY_AS_IMAGE_RESOURCE) as u32,
             )
         };
+
         if module.0.is_null() {
             return Err(Error::last_os_error())
                 .with_context(|| format!("cannot load {}", path.display()));
         }
+
         Ok(Self(module))
     }
 
@@ -121,6 +123,7 @@ impl Drop for StringTable {
 fn strip_accelerator(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
+
     while let Some(c) = chars.next() {
         if c == '&' {
             if chars.peek() == Some(&'&') {
@@ -129,8 +132,10 @@ fn strip_accelerator(text: &str) -> String {
             }
             continue;
         }
+
         out.push(c);
     }
+
     out.trim().to_string()
 }
 
@@ -142,12 +147,14 @@ fn merge(existing: &str, generated: &[(&str, String)]) -> String {
     let mut written = vec![false; generated.len()];
     let mut out = String::new();
     let mut replacing = false;
+
     for line in existing.lines() {
         if replacing && line.starts_with(char::is_whitespace) && !line.trim().is_empty() {
             continue;
         }
         replacing = false;
         let key = line.split_once('=').map(|(key, _)| key.trim());
+
         match key.and_then(|key| generated.iter().position(|(k, _)| *k == key)) {
             Some(index) => {
                 let (key, value) = &generated[index];
@@ -161,6 +168,7 @@ fn merge(existing: &str, generated: &[(&str, String)]) -> String {
             }
         }
     }
+
     for ((key, value), written) in generated.iter().zip(written) {
         if !written {
             out.push_str(&format!("{key} = {value}\n"));
@@ -185,6 +193,7 @@ fn mui_locales(root: &Path) -> anyhow::Result<Vec<String>> {
         .filter_map(|entry| entry.file_name().into_string().ok())
         .collect();
     locales.sort();
+
     Ok(locales)
 }
 
@@ -202,12 +211,14 @@ fn verify_reference(root: &Path) -> anyhow::Result<()> {
             })
         })
         .collect();
+
     if !mismatched.is_empty() {
         bail!(
             "Taskmgr string ids moved in this Windows build:\n  {}",
             mismatched.join("\n  ")
         );
     }
+
     Ok(())
 }
 
@@ -221,6 +232,7 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
     verify_reference(&root)?;
 
     let locales = mui_locales(&root)?;
+
     if locales.is_empty() {
         bail!("no <locale>\\{MUI} under {}", root.display());
     }
@@ -229,6 +241,7 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
         let table = StringTable::open(&root.join(locale).join(MUI))?;
         let mut generated = Vec::new();
         let mut missing = Vec::new();
+
         for entry in ENTRIES {
             match table.get(entry.id) {
                 Some(text) => generated.push((entry.key, fluent_value(&text))),
@@ -237,6 +250,7 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
         }
 
         let dir = workspace_root.join("locales").join(locale_dir(locale));
+
         fs::create_dir_all(&dir)?;
         let target = dir.join(OUTPUT_FILE);
         let existing = match fs::read_to_string(&target) {
@@ -246,6 +260,7 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
                 return Err(err).with_context(|| format!("cannot read {}", target.display()));
             }
         };
+
         fs::write(&target, merge(&existing, &generated))
             .with_context(|| format!("cannot write {}", target.display()))?;
 
@@ -264,6 +279,7 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
             );
         }
     }
+
     Ok(())
 }
 

@@ -54,12 +54,14 @@ pub fn facts(came: &Came, l10n: &L10n, palette: Palette, indent: f64) -> View {
                 .join(&l10n.activity_chain_separator()),
         ),
     ];
+
     if let Launcher::Task(task) = &came.launcher {
         lines.push((
             l10n.activity_fact_task(),
             l10n.activity_fact_task_value(task.name.to_string(), task.path.to_string()),
         ));
     }
+
     if !came.parent_services.is_empty() {
         lines.push((
             l10n.activity_fact_parent_services(),
@@ -70,6 +72,7 @@ pub fn facts(came: &Came, l10n: &L10n, palette: Palette, indent: f64) -> View {
                 .join(&l10n.activity_services_separator()),
         ));
     }
+
     lines.push((
         l10n.activity_fact_folder(),
         or_unknown(&came.working_dir, l10n),
@@ -84,6 +87,7 @@ pub fn facts(came: &Came, l10n: &L10n, palette: Palette, indent: f64) -> View {
             l10n.activity_fact_user_value(user, session)
         },
     ));
+
     if let Some(exit) = &came.exit {
         lines.push((
             l10n.activity_fact_exit(),
@@ -94,6 +98,7 @@ pub fn facts(came: &Came, l10n: &L10n, palette: Palette, indent: f64) -> View {
             ),
         ));
     }
+
     table(lines, palette, indent)
 }
 
@@ -107,6 +112,7 @@ pub fn went_facts(went: &Went, l10n: &L10n, palette: Palette, indent: f64) -> Vi
         ),
         None => l10n.activity_fact_exit_code(format::clock(exit.at), i64::from(exit.code)),
     };
+
     table(vec![(l10n.activity_fact_exit(), value)], palette, indent)
 }
 
@@ -117,6 +123,7 @@ fn table(lines: Vec<(String, String)>, palette: Palette, indent: f64) -> View {
         .enumerate()
         .flat_map(|(at, (label, value))| fact(at, label, value, palette))
         .collect();
+
     Grid::new()
         .mark(ActivityMark::Facts)
         .columns([GridLength::Auto, GridLength::Star(1.0)])

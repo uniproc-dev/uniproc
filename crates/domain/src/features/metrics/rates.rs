@@ -29,13 +29,17 @@ impl Trailing {
         if self.0.back().is_some_and(|last| last.went_back(&totals)) {
             self.0.clear();
         }
+
         self.0.push_back(totals);
         let start = totals.clock_100ns.saturating_sub(Totals::Window);
+
         while self.0.get(1).is_some_and(|next| next.clock_100ns <= start) {
             self.0.pop_front();
         }
+
         let first = self.0.front().filter(|_| self.0.len() > 1)?;
         let elapsed = (totals.clock_100ns - first.clock_100ns) / Totals::TicksPerMs;
+
         Some((
             per_second(first.disk_bytes, totals.disk_bytes, elapsed),
             per_second(first.network_bytes, totals.network_bytes, elapsed),
@@ -51,6 +55,7 @@ fn per_second(before: u64, now: u64, elapsed_ms: u64) -> u64 {
     if elapsed_ms == 0 {
         return 0;
     }
+
     now.saturating_sub(before).saturating_mul(1_000) / elapsed_ms
 }
 

@@ -29,6 +29,7 @@ impl WindowInput {
             let pressed = super::install_for(window, move || {
                 if let Some(bus) = press.borrow().as_ref() { bus.publish(PressedAway); }
             });
+
             let deactivated = super::activation::install_deactivation_for(window, move || {
                 if let Some(bus) = inactive.borrow().as_ref() { bus.publish(Deactivated); }
             })?;
@@ -37,6 +38,7 @@ impl WindowInput {
         let own_window = self.window.clone();
         cx.on_teardown(move || {
             own_window.set(0);
+
             if let Some((window, pressed, deactivated)) = hooks {
                 drop((pressed, deactivated));
                 ROOTS.with_borrow_mut(|roots| {
@@ -44,6 +46,7 @@ impl WindowInput {
                 });
             }
         });
+
         Ok(())
     }
 
@@ -53,6 +56,7 @@ impl WindowInput {
 
     pub fn hide(&self) -> Callback<()> {
         let window = self.window.clone();
+
         Callback::new(move |()| {
             if window.get() != 0 {
                 if let Err(error) =

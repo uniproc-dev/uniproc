@@ -12,6 +12,7 @@ pub struct ServicesArea;
 impl Layout for ServicesArea {
     fn install(cx: &Install, deps: ServicesDeps) -> anyhow::Result<Self> {
         cx.install::<ServicesFeature>(&deps)?;
+
         Ok(Self)
     }
 

@@ -27,9 +27,11 @@ pub fn remember(settings: &RouteSettings, route: &Route) {
     ) {
         return;
     }
+
     let Some(saved) = route.save() else {
         return;
     };
+
     settings.last_route().set(saved);
 }
 
@@ -40,6 +42,7 @@ pub fn restore(store: &Store) -> anyhow::Result<Route> {
     } else {
         None
     };
+
     Ok(route_for(page, || last))
 }
 

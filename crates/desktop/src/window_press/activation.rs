@@ -13,9 +13,11 @@ impl ActivationHook {
     #[cfg(not(feature = "panel-preview"))]
     fn attach(publish: Rc<dyn Fn()>) -> windows_core::Result<Option<Self>> {
         let window = unsafe { bindings::GetActiveWindow() };
+
         if window.is_null() {
             return Ok(None);
         }
+
         Self::attach_at(window, publish).map(Some)
     }
 
@@ -24,9 +26,11 @@ impl ActivationHook {
             window,
             publish: Box::new(publish),
         };
+
         let data = &*hook.publish as *const Rc<dyn Fn()> as usize;
         unsafe { bindings::SetWindowSubclass(window, Some(activated), Self::ID, data) }.ok()?;
         tracing::debug!("watching window activation");
+
         Ok(hook)
     }
 }
@@ -60,6 +64,7 @@ pub fn install_deactivation(publish: impl Fn() + 'static) -> Option<ActivationWa
         }
     })
     .ok()?;
+
     Some(ActivationWatch {
         _focus: Some(focus),
         _hook: hook,
@@ -72,6 +77,7 @@ pub fn install_deactivation_for(
     publish: impl Fn() + 'static,
 ) -> windows_core::Result<ActivationWatch> {
     let hook = ActivationHook::attach_at(window as bindings::HWND, Rc::new(publish))?;
+
     Ok(ActivationWatch {
         _focus: None,
         _hook: Rc::new(RefCell::new(Some(hook))),
@@ -90,6 +96,7 @@ unsafe extern "system" fn activated(
     {
         tracing::debug!("window deactivated");
         let publish = unsafe { &*(data as *const Rc<dyn Fn()>) }.clone();
+
         publish();
     }
     unsafe { bindings::DefSubclassProc(window, message, wparam, lparam) }

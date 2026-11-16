@@ -32,6 +32,7 @@ pub fn cpu_view(props: &ResourceProps<'_>, content: CpuContent, charts: &[Chart;
         CpuContent::Overview(chart) => overview(props, chart, space::SelectionGutter),
         CpuContent::Details => super::components::details(props, charts),
     };
+
     resource_view(props, body)
 }
 
@@ -49,6 +50,7 @@ pub fn cpu_chart_menu(
     } else {
         Border::new().width(size::Icon).height(size::Icon).into()
     };
+
     popup_menu(PopupMenu {
         x: anchor.0,
         y: anchor.1,

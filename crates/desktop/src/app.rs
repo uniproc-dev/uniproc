@@ -44,6 +44,7 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
     app.install::<ProcessChartFeature>()?;
     app.install::<AgentsFeature>()?;
     app.install::<ActivityFeature>()?;
+
     window(&store)
 }
 
@@ -59,6 +60,7 @@ fn window(store: &Store) -> anyhow::Result<Window> {
         let panel = Window::of::<ProcessesPreview>()
             .title("Processes")
             .at(crate::routes::ProcessesRoute::Overview);
+
         #[cfg(feature = "panel-preview")]
         let panel = panel.named("process-panel").host(
             PanelHost::new(600.0, 500.0)
@@ -70,15 +72,19 @@ fn window(store: &Store) -> anyhow::Result<Window> {
                 .shade_opacity(0.08)
                 .shadow(true),
         );
+
         return Ok(panel);
     }
+
     let route = crate::route_memory::restore(store)?;
+
     #[cfg(debug_assertions)]
     let route = if std::env::var_os("UNIPROC_PROFILE_PROCESSES").is_some() {
         Route::Processes(ProcessesRoute::Overview)
     } else {
         route
     };
+
     Ok(Window::of::<MainWindow>()
         .title(meta::WINDOW_TITLE)
         .at(route))
@@ -93,6 +99,7 @@ pub fn with_fakes(app: &mut FeatureBuilder, deps: PlatformDeps) -> anyhow::Resul
     app.install::<domain::features::process_chart::ProcessChartFeature>()?;
     app.install::<crate::test_agent::FakeAgentFeature>()?;
     app.install::<ActivityFeature>()?;
+
     Ok(store)
 }
 
@@ -100,6 +107,7 @@ fn settings_store(config: StoreConfig) -> StoreConfig {
     let config = config
         .or_in_memory()
         .configure(|store| store.rules(|rules| rules.on_unreadable(OnUnreadable::UseDefault)));
+
     #[cfg(debug_assertions)]
     let config = config.configure(|store| {
         store.rules(|rules| {

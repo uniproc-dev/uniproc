@@ -19,6 +19,7 @@ impl Page for Wsl {
 
     fn install(ctx: &Install, deps: WslDeps) -> anyhow::Result<Self> {
         ctx.install::<WslFeature>(&deps)?;
+
         Ok(Self::default())
     }
 
@@ -31,14 +32,17 @@ impl Page for Wsl {
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: WslMsg| message);
         let clear = forward.clone();
+
         crate::table_events::watch(
             cx,
             None,
             Some(Callback::new(move |()| clear.call(WslMsg::Select(None)))),
         );
+
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
         }
+
         let (state, _) = cx.read::<WslState>();
         let (settings, _) = cx.read::<SettingsState>();
         self.0

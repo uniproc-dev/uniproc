@@ -58,6 +58,7 @@ impl Reports {
         } = update;
         self.keep_passports(&snapshot.processes.value, changes);
         self.keep_states(&snapshot.states.value, changes);
+
         if changes.full || changes.services {
             self.services = snapshot.services.value.iter().map(service).collect();
         }
@@ -80,11 +81,14 @@ impl Reports {
                     .zip(read(&columns.cpu_kernel_time, row))
                     .map(|(user, kernel)| user.saturating_add(kernel));
                 let before = self.cpu_times.get(&key).copied();
+
                 if let Some(cpu_time) = cpu_time {
                     cpu_times.insert(key, cpu_time);
                 }
+
                 let passport = self.passports.get(&key)?;
                 let gpu = gpu.get(&row);
+
                 Some(WindowsProcessStats {
                     cpu_percent: before.zip(cpu_time).map_or(0.0, |(before, now)| {
                         share(now.saturating_sub(before), elapsed)
@@ -157,8 +161,10 @@ impl Reports {
             self.gpu_times.clear();
             return HashMap::new();
         };
+
         let mut times = HashMap::with_capacity(engines.len());
         let mut busiest: HashMap<usize, ProcessGpu> = HashMap::new();
+
         for entry in engines {
             let row = entry.row as usize;
             let (Some(&pid), Some(&sequence_number)) =
@@ -166,16 +172,19 @@ impl Reports {
             else {
                 continue;
             };
+
             let key = ((pid, sequence_number), (entry.adapter_luid, entry.engine));
             let before = self.gpu_times.get(&key).copied();
             times.insert(key, entry.running_time);
             let percent = before.map_or(0.0, |before| {
                 share(entry.running_time.wrapping_sub(before), wall)
             });
+
             let engine = GpuEngineId {
                 adapter_luid: entry.adapter_luid,
                 ordinal: entry.engine,
             };
+
             match busiest.get(&row) {
                 Some(kept) if kept.percent >= percent => {}
                 _ => {
@@ -183,6 +192,7 @@ impl Reports {
                 }
             }
         }
+
         self.gpu_times = times;
         busiest
     }
@@ -196,13 +206,17 @@ impl Reports {
                 .collect();
             return;
         }
+
         for left in &changes.left {
             self.states.remove(left);
         }
+
         if changes.states.is_empty() {
             return;
         }
+
         let changed: HashSet<Key> = changes.states.iter().copied().collect();
+
         for state in states
             .states
             .iter()
@@ -221,6 +235,7 @@ impl Reports {
             self.machine_cpu.map(Times::of_machine),
             sample.cpu.map(Times::of_machine),
         );
+
         let processors = match (self.processors.as_deref(), sample.processors.as_deref()) {
             (Some(before), Some(now)) if before.len() == now.len() => before
                 .iter()
@@ -297,6 +312,7 @@ impl Reports {
             self.engine_times.clear();
             return Arc::from([]);
         };
+
         let mut times = HashMap::new();
         let gpus = adapters
             .iter()
@@ -348,13 +364,17 @@ impl Reports {
                 .collect();
             return;
         }
+
         for left in &changes.left {
             self.passports.remove(left);
         }
+
         if changes.passports.is_empty() {
             return;
         }
+
         let changed: HashSet<Key> = changes.passports.iter().copied().collect();
+
         for info in processes.iter().filter(|info| changed.contains(&key(info))) {
             self.passports.insert(key(info), passport(info));
         }
@@ -433,6 +453,7 @@ fn breakdown(before: Option<Times>, now: Option<Times>) -> WindowsProcessorStats
     let (Some(before), Some(now)) = (before, now) else {
         return WindowsProcessorStats::default();
     };
+
     let kernel = now.kernel.saturating_sub(before.kernel);
     let user = now.user.saturating_sub(before.user);
     let idle = now.idle.saturating_sub(before.idle);
@@ -468,8 +489,10 @@ fn busy(before: Option<api::MachineCpu>, now: Option<api::MachineCpu>) -> f32 {
     let (Some(before), Some(now)) = (before, now) else {
         return 0.0;
     };
+
     let whole = total(&now).saturating_sub(total(&before));
     let idle = now.idle_time.saturating_sub(before.idle_time);
+
     share(whole.saturating_sub(idle), whole)
 }
 
@@ -511,6 +534,7 @@ fn command_line(args: &[String]) -> String {
             arg.clone()
         }
     });
+
     quoted.collect::<Vec<_>>().join(" ")
 }
 

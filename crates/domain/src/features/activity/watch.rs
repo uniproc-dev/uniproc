@@ -15,6 +15,7 @@ feature! { pub ActivityWatchFeature {} }
 #[installs]
 fn activity_watch(cx: &Install) -> anyhow::Result<ActivityWatchFeature> {
     watch(cx);
+
     Ok(ActivityWatchFeature)
 }
 

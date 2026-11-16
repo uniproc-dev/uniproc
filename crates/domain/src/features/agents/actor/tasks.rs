@@ -37,6 +37,7 @@ pub(super) fn streams<B: AgentBackend>(
 ) -> (Vec<BoxStream<'static, Streamed>>, Vec<AbortHandle>) {
     let mut feeds = Vec::new();
     let mut streams: Vec<BoxStream<'static, Streamed>> = Vec::new();
+
     for feed in [Feed::Report, Feed::Machine, Feed::ProcessEvents]
         .into_iter()
         .filter(|feed| feed.streams::<B>())
@@ -45,15 +46,18 @@ pub(super) fn streams<B: AgentBackend>(
             Some((client.clone(), cx.clone())),
             move |input| async move {
                 let (client, cx) = input?;
+
                 match feed.scan::<B>(&client, &cx).await {
                     Ok(()) => Some((true, Some((client, cx)))),
                     Err(err) => {
                         warn!("[{}] The {feed:?} stream ended: {err}", B::NAME);
+
                         Some((false, None))
                     }
                 }
             },
         );
+
         let (updates, closing) = futures::stream::abortable(updates);
         feeds.push(closing);
         streams.push(Box::pin(updates.map(move |ok| Streamed { generation, ok })));
@@ -74,10 +78,12 @@ pub(super) fn connect<B: AgentBackend>(
                 Ok(client) => Ok(client),
                 Err(err) if err.downcast_ref::<Outdated>().is_some() => {
                     warn!(agent = B::NAME, error = %err, "connect refused");
+
                     Err(Refused::Outdated)
                 }
                 Err(err) => {
                     warn!(agent = B::NAME, error = %err, "connect failed");
+
                     Err(Refused::Failed)
                 }
             };

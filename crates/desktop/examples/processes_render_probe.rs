@@ -102,14 +102,17 @@ impl Component for Probe {
                     "metrics_stable_order" => {
                         let mut rows =
                             fixture::rows(self.count, self.group_size, self.index).to_vec();
+
                         for row in &mut rows {
                             row.cpu_percent = (((row.pid - 1000) as usize * 7) % 100) as f32 / 10.0;
                         }
+
                         self.state.rows = Load::Ready(rows.into());
                     }
                     "rank_only" => self.state.descending = !self.state.descending,
                     _ => {}
                 }
+
                 self.samples.clear();
                 self.gaps.clear();
                 self.settling = None;
@@ -127,12 +130,14 @@ impl Component for Probe {
                     &Dispatch::nowhere(),
                     false,
                 );
+
                 self.scene = Grid::new()
                     .children((
                         table,
                         ui::widgets::action_failure::action_failure(None, &self.l10n, || {}),
                     ))
                     .into();
+
                 self.build = self.pending.elapsed().as_secs_f64() * 1000.0;
                 self.timer = Some(cx.set_timeout(Duration::from_millis(1), Message::Measured));
             }
@@ -141,14 +146,17 @@ impl Component for Probe {
                 self.gaps
                     .push(now.duration_since(self.last).as_secs_f64() * 1000.0);
                 self.last = now;
+
                 if self.settling.is_none() {
                     self.first_turn = self.pending.elapsed().as_secs_f64() * 1000.0;
                     self.settling = Some(now);
                 }
+
                 if now.duration_since(self.settling.unwrap()) < Duration::from_millis(300) {
                     self.timer = Some(cx.set_timeout(Duration::from_millis(10), Message::Measured));
                     return;
                 }
+
                 let tag = format!("{}-{}", self.case(), self.index);
                 self.spans.push_str(&self.samples.report(&tag));
                 self.report.push_str(&format!(
@@ -162,14 +170,18 @@ impl Component for Probe {
                     self.gaps.iter().copied().fold(0.0, f64::max)
                 ));
                 self.index += 1;
+
                 if self.index == 31 {
                     let path = std::env::var("UNIPROC_PROFILE_REPORT")
                         .unwrap_or_else(|_| "target/processes-native.csv".into());
+
                     std::fs::write(&path, &self.report).unwrap();
+
                     std::fs::write(format!("{path}.spans.csv"), &self.spans).unwrap();
                     let _ = cx.close_window();
                     return;
                 }
+
                 self.timer = Some(cx.set_timeout(Duration::from_millis(300), Message::Advance));
             }
         }

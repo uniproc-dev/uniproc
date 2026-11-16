@@ -163,6 +163,7 @@ fn group_lines(
         )
         .enabled_if(!acting.is_empty()),
     );
+
     if acting.iter().any(|row| !is_suspended(row)) {
         lines.push(Line::entry(
             ProcessesMark::MenuSuspendGroup,
@@ -171,6 +172,7 @@ fn group_lines(
             MenuCommand::Group(GroupCommand::Suspend),
         ));
     }
+
     if acting.iter().any(|row| is_suspended(row)) {
         lines.push(Line::entry(
             ProcessesMark::MenuResumeGroup,
@@ -179,6 +181,7 @@ fn group_lines(
             MenuCommand::Group(GroupCommand::Resume),
         ));
     }
+
     lines.push(
         Line::entry(
             ProcessesMark::MenuPriority,
@@ -188,6 +191,7 @@ fn group_lines(
         )
         .enabled_if(!acting.is_empty()),
     );
+
     lines.push(Line::Separator);
     lines.extend(file_lines(
         members
@@ -222,6 +226,7 @@ fn process_lines(row: &ProcessRow, pinned: bool, l10n: &L10n) -> Vec<Line> {
             MenuCommand::Process(ProcessCommand::Suspend),
         )
     };
+
     let mut lines = Vec::from(pin_lines(pinned, l10n));
     lines.extend(
         [
@@ -241,6 +246,7 @@ fn process_lines(row: &ProcessRow, pinned: bool, l10n: &L10n) -> Vec<Line> {
         ]
         .map(|line| line.enabled_if(actions)),
     );
+
     lines.push(Line::Separator);
     lines.extend(file_lines(row, l10n));
     lines
@@ -286,6 +292,7 @@ fn priority_lines(current: Option<ProcessPriority>, l10n: &L10n) -> Vec<Line> {
         } else {
             Border::new().width(size::Icon).height(size::Icon).into()
         };
+
         Line::entry(
             mark,
             icon,
@@ -360,6 +367,7 @@ fn column_lines(columns: &[(ProcessColumn, bool)], l10n: &L10n) -> Vec<Line> {
             } else {
                 Border::new().width(size::Icon).height(size::Icon).into()
             };
+
             Some(Line::entry(
                 mark,
                 icon,
@@ -400,6 +408,7 @@ pub fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
         on_command,
         on_dismiss,
     } = inputs;
+
     if let MenuTarget::Service { name } = &menu.target {
         return crate::widgets::service_menu::service_menu(
             (menu.x, menu.y),
@@ -411,6 +420,7 @@ pub fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
             on_dismiss,
         );
     }
+
     let lines = match &menu.target {
         MenuTarget::Many | MenuTarget::Group { .. } if menu.priority => {
             let current = members
@@ -421,6 +431,7 @@ pub fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
                         .iter()
                         .all(|row| row.details.priority == Some(*priority))
                 });
+
             priority_lines(current, l10n)
         }
         MenuTarget::Many => members

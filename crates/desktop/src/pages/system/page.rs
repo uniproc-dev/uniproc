@@ -23,6 +23,7 @@ impl Page for System {
         let open_tools = Callback::new(move |()| {
             let _ = nav.to(SystemRoute::Tools);
         });
+
         ui::pages::system::system_view(&state, &dispatch, &l10n, palette, open_tools)
     }
 }

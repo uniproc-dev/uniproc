@@ -11,7 +11,9 @@ fn on_windows_report(In(this, msg, _): In<ServicesActor, WindowsReportMessage>) 
     let WindowsReportMessage::Report(report) = msg else {
         return;
     };
+
     let mut rows: Vec<ServiceRow> = report.services.iter().map(to_row).collect();
+
     sort_rows(&mut rows, this.sort_column, this.descending);
     this.rows = Rc::from(rows);
 
@@ -40,6 +42,7 @@ fn on_acted(
 ) {
     this.operations.retain(|op| op.name.as_ref() != name);
     this.publish_operations();
+
     if outcome == ActionOutcome::Done {
         return;
     }

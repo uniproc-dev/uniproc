@@ -7,6 +7,7 @@ fn set_presented(
     if this.presented == shown {
         return;
     }
+
     this.presented = shown;
     this.push.send(shown);
     this.application.update(this.id, shown);

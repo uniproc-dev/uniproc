@@ -10,6 +10,7 @@ pub fn executable_path(command: &str) -> Result<String> {
         !command.is_empty() && !command.contains('\0'),
         "invalid executable command line"
     );
+
     let source = HSTRING::from(command);
     let length = unsafe { ExpandEnvironmentStringsW(&source, None, 0) };
     anyhow::ensure!(length != 0, "could not expand executable path");
@@ -20,17 +21,21 @@ pub fn executable_path(command: &str) -> Result<String> {
         written != 0 && written <= length,
         "could not expand executable path"
     );
+
     let expanded = String::from_utf16(&expanded[..written as usize - 1])?;
+
     if !expanded.starts_with('"') {
         let mut candidates = expanded
             .char_indices()
             .filter(|(_, ch)| ch.is_whitespace())
             .map(|(at, _)| &expanded[..at])
             .chain(std::iter::once(expanded.as_str()));
+
         if let Some(path) = candidates.find(|path| Path::new(path).is_file()) {
             return Ok(path.to_owned());
         }
     }
+
     let source = HSTRING::from(expanded.as_str());
     let mut count = 0;
     let args = unsafe { CommandLineToArgvW(&source, &mut count) };
@@ -43,8 +48,10 @@ pub fn executable_path(command: &str) -> Result<String> {
     unsafe {
         LocalFree(HANDLE(args.cast()));
     }
+
     let path = path?;
     anyhow::ensure!(!path.is_empty(), "executable path is empty");
+
     Ok(path)
 }
 

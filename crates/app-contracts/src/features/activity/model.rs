@@ -42,6 +42,7 @@ impl Pick {
 
     pub fn from_id(id: &str) -> Option<Self> {
         let (kind, value) = id.split_once(':')?;
+
         match kind {
             "exe" => Some(Self::Exe(value.into())),
             "folder" => Some(Self::Folder(value.into())),
@@ -233,6 +234,7 @@ pub struct Run {
 impl Run {
     pub fn split(dots: &[Dot]) -> Vec<Run> {
         let mut runs: Vec<Run> = Vec::new();
+
         for (at, dot) in dots.iter().enumerate() {
             match runs.last_mut() {
                 Some(run) if run.look == dot.look() => run.to = at + 1,

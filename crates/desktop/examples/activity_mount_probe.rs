@@ -166,6 +166,7 @@ impl Component for Probe {
                     Callback::new(|_| {}),
                     Callback::new(|()| {}),
                 );
+
                 self.build = self.pending.elapsed().as_secs_f64() * 1000.0;
                 self.timer = Some(cx.set_timeout(Duration::from_millis(1), Message::Measured));
             }
@@ -173,9 +174,11 @@ impl Component for Probe {
                 if self.page.is_none() {
                     return;
                 }
+
                 let Load::Ready(view) = &mut self.state.view else {
                     return;
                 };
+
                 let scatter = Arc::make_mut(&mut Arc::make_mut(view).scatter);
                 scatter.now += (self.refresh_every.unwrap().as_secs_f64() * 10_000_000.0) as u64;
                 self.updates += 1;
@@ -187,6 +190,7 @@ impl Component for Probe {
                     Callback::new(|_| {}),
                     Callback::new(|()| {}),
                 );
+
                 self.refresh_timer = self
                     .refresh_every
                     .map(|interval| cx.set_timeout(interval, Message::Refresh));
@@ -201,14 +205,17 @@ impl Component for Probe {
                 self.gaps
                     .push(now.duration_since(self.last).as_secs_f64() * 1000.0);
                 self.last = now;
+
                 if self.settling.is_none() {
                     self.first_turn = self.pending.elapsed().as_secs_f64() * 1000.0;
                     self.settling = Some(now);
                 }
+
                 if now.duration_since(self.settling.unwrap()) < self.observation {
                     self.timer = Some(cx.set_timeout(Duration::from_millis(10), Message::Measured));
                     return;
                 }
+
                 self.refresh_timer = None;
                 let steady_max = self.gaps.iter().skip(1).copied().fold(0.0_f64, f64::max);
                 self.gaps.sort_by(f64::total_cmp);
@@ -233,6 +240,7 @@ impl Component for Probe {
                     self.index % 4,
                     self.first_turn
                 );
+
                 self.index += 1;
                 let drain = Duration::from_millis(
                     std::env::var("UNIPROC_ACTIVITY_NATIVE_DRAIN_MS")
@@ -240,19 +248,23 @@ impl Component for Probe {
                         .map(|value| value.parse::<u64>().unwrap())
                         .unwrap_or(300),
                 );
+
                 self.timer = Some(cx.set_timeout(drain, Message::Clear));
             }
             Message::Clear => {
                 self.refresh_timer = None;
                 self.scene = TextBlock::new().text("Between visits").into();
                 self.page = None;
+
                 if self.index == self.visits.len() {
                     let path = std::env::var("UNIPROC_ACTIVITY_NATIVE_REPORT")
                         .unwrap_or_else(|_| "target/activity-native-mount.csv".into());
+
                     std::fs::write(path, &self.report).unwrap();
                     let _ = cx.close_window();
                     return;
                 }
+
                 self.timer = Some(cx.set_timeout(Duration::from_millis(100), Message::Mount));
             }
         }
@@ -265,21 +277,25 @@ impl Component for Probe {
                 mount,
                 at: Instant::now(),
             });
+
             cx.use_effect_guard("activity-probe::first-rendered", mount, move || {
                 frame_ready::once(rendered)
                     .expect("WinUI Rendered must be available for the native probe")
             });
         }
+
         let scene: View = Grid::new()
             .width(1000.0)
             .height(720.0)
             .children((self.scene.clone(),))
             .into();
+
         let scene = windows_reactor::provide(
             ui::pages::activity::frame_context(),
             self.deferred.then_some(frame_ready::schedule as AfterFrame),
             scene,
         );
+
         cx.window_frame("Activity native mount probe", scene)
     }
 }
