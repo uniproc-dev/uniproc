@@ -10,4 +10,5 @@ pub mod widgets;
 pub use layouts::{
     shell_view, sidebar_charts, splash_view, ServiceTrouble, ShellNav, ShellProps, SidebarChartsProps, SidebarMark,
     SplashMark, SplashProps,
+    processes_panel, ProcessesPanelMark,
 };

@@ -1,10 +1,16 @@
 #[allow(clippy::all, non_snake_case, non_camel_case_types, dead_code)]
 pub(super) mod bindings;
 mod activation;
+#[cfg(feature = "panel-preview")]
+mod scoped;
+#[cfg(feature = "panel-preview")]
+pub use scoped::WindowInput;
 
+#[cfg(not(feature = "panel-preview"))]
 pub use activation::install_deactivation;
 
-use std::cell::{Cell, RefCell};
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::ffi::c_void;
 use std::rc::Rc;
 
@@ -20,12 +26,17 @@ use bindings::{
 };
 
 thread_local! {
-    static ROOT: Cell<usize> = const { Cell::new(0) };
-    static ROOT_ELEMENT: RefCell<windows_core::Weak<UIElement>> = const { RefCell::new(windows_core::Weak::new()) };
+    static ROOTS: RefCell<HashMap<usize, RootElement>> = RefCell::new(HashMap::new());
+}
+
+struct RootElement {
+    identity: usize,
+    element: windows_core::Weak<UIElement>,
 }
 
 pub(super) fn root() -> Option<UIElement> {
-    ROOT_ELEMENT.with(|root| root.borrow().upgrade())
+    let window = unsafe { bindings::GetActiveWindow() } as usize;
+    ROOTS.with_borrow(|roots| roots.get(&window).and_then(|root| root.element.upgrade()))
 }
 
 pub fn selector_index(id: &str) -> Result<Option<usize>> {
@@ -45,9 +56,23 @@ pub fn selector_index(id: &str) -> Result<Option<usize>> {
     Ok(None)
 }
 
+#[cfg(not(feature = "panel-preview"))]
 pub fn install(publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
+    install_at(None, publish)
+}
+
+#[cfg(feature = "panel-preview")]
+fn install_for(window: usize, publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
+    install_at(Some(window), publish)
+}
+
+fn install_at(window: Option<usize>, publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
     let publish: Rc<dyn Fn()> = Rc::new(publish);
-    match FocusManager::GotFocus(move |sender, args| on_focus(sender, args, publish.clone())) {
+    match FocusManager::GotFocus(move |sender, args| {
+        if window.is_none_or(|window| unsafe { bindings::GetActiveWindow() } as usize == window) {
+            on_focus(sender, args, publish.clone());
+        }
+    }) {
         Ok(revoker) => Some(revoker),
         Err(err) => {
             tracing::warn!(%err, "could not watch focus to find the window root");
@@ -69,14 +94,23 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
         return Ok(());
     };
     let root = element.XamlRoot()?.Content()?;
-    ROOT_ELEMENT.with(|held| *held.borrow_mut() = root.downgrade().unwrap_or_else(|_| windows_core::Weak::new()));
     let identity = root.as_raw() as usize;
-    if ROOT.get() == identity {
+    let window = unsafe { bindings::GetActiveWindow() } as usize;
+    let attached = ROOTS.with_borrow_mut(|roots| {
+        roots.retain(|_, root| root.element.upgrade().is_some());
+        roots.get(&window).is_some_and(|root| root.identity == identity)
+    });
+    if attached {
         return Ok(());
     }
     let handler = IInspectable::from(IReference::from(pressed_handler(publish)));
     root.AddHandler(&UIElement::PointerPressedEvent()?, &handler, true)?;
-    ROOT.set(identity);
+    ROOTS.with_borrow_mut(|roots| {
+        roots.insert(window, RootElement {
+            identity,
+            element: root.downgrade().unwrap_or_else(|_| windows_core::Weak::new()),
+        });
+    });
     tracing::debug!("listening to presses on the window root");
     Ok(())
 }

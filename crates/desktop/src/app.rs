@@ -26,6 +26,7 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
         )?;
     }
 
+    app.plugin::<domain::features::window_presentation::ApplicationPresentationPlugin>(())?;
     app.install::<domain::features::process_chart::ProcessChartFeature>()?;
     app.install::<AgentsFeature>()?;
     app.install::<ActivityFeature>()?;
@@ -39,8 +40,11 @@ fn install_store(app: &mut FeatureBuilder, config: StoreConfig) -> anyhow::Resul
 fn window(store: &Store) -> anyhow::Result<Window> {
     #[cfg(debug_assertions)]
     if std::env::var_os("UNIPROC_PROCESSES_PREVIEW").is_some() {
-        return Ok(Window::of::<crate::layouts::ProcessesPreview>()
-            .title("Processes").at(crate::routes::ProcessesRoute::Overview));
+        let panel = Window::of::<crate::layouts::ProcessesPreview>()
+            .title("Processes").at(crate::routes::ProcessesRoute::Overview);
+        #[cfg(feature = "panel-preview")]
+        let panel = panel.named("process-panel");
+        return Ok(panel);
     }
     let route = crate::route_memory::restore(store)?;
     #[cfg(debug_assertions)]
@@ -59,6 +63,7 @@ pub fn with_fakes(app: &mut FeatureBuilder, deps: PlatformDeps) -> anyhow::Resul
     app.plugin::<Platform>(deps)?;
     let StorePlugin(store, _) = install_store(app, StoreConfig::in_memory())?;
     app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;
+    app.plugin::<domain::features::window_presentation::ApplicationPresentationPlugin>(())?;
     app.install::<domain::features::process_chart::ProcessChartFeature>()?;
     app.install::<crate::test_agent::FakeAgentFeature>()?;
     app.install::<ActivityFeature>()?;

@@ -8,6 +8,8 @@ use windows_reactor::WindowConstraints;
 #[derive(Default)]
 pub struct ProcessesPreview {
     scheme: ColorScheme,
+    #[cfg(feature = "panel-preview")]
+    input: crate::window_press::WindowInput,
 }
 
 #[cfg(test)]
@@ -45,6 +47,8 @@ mod tests {
         assert!(window.items().iter().any(fixture));
         assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
         assert!(window.find(ui::widgets::page::PageMark::Status).is_none());
+        assert!(window.find(ui::ProcessesPanelMark::Footer).is_some());
+        assert!(window.find(ui::ProcessesPanelMark::OpenMainWindow).is_some());
         assert!(!window.is_mounted::<crate::pages::Performance>());
         assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
         window.item_where(fixture).click_here();
@@ -67,6 +71,36 @@ mod tests {
         window.settle();
         assert!(window.items().iter().any(fixture));
     }
+
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn a_hidden_panel_does_not_pause_the_main_window_and_closing_the_last_visible_root_does(h: &mut Harness) {
+        use app_contracts::features::window::WindowPresentationChanged;
+        use std::{cell::RefCell, rc::Rc};
+        crate::test_agent::reset(true);
+        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default())).unwrap();
+        let mut panel: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
+            h, Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
+        ).unwrap();
+        let mut main = crate::test_support::mount_application(h, crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)).unwrap();
+        h.settled();
+        let seen = Rc::new(RefCell::new(Vec::new()));
+        let events = seen.clone();
+        let _subscription = h.bus().subscribe_fn(move |WindowPresentationChanged(value)| {
+            events.borrow_mut().push(value);
+        });
+        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        panel.settle();
+        assert!(seen.borrow().is_empty());
+        main.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        main.settle();
+        assert_eq!(&*seen.borrow(), &[false]);
+        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
+        panel.settle();
+        assert_eq!(&*seen.borrow(), &[false, true]);
+        drop(panel);
+        main.settle();
+        assert_eq!(&*seen.borrow(), &[false, true, false]);
+    }
 }
 
 #[layout]
@@ -78,7 +112,10 @@ impl Layout for ProcessesPreview {
         cx.install::<domain::features::window_presentation::WindowPresentationFeature>(
             &domain::features::window_presentation::WindowPresentationSource::Native,
         )?;
-        Ok(Self::default())
+        let window = Self::default();
+        #[cfg(feature = "panel-preview")]
+        window.input.install(cx)?;
+        Ok(window)
     }
 
     fn update(&mut self, scheme: ColorScheme, _: &mut UpdateCx<'_, Self>) {
@@ -86,6 +123,10 @@ impl Layout for ProcessesPreview {
     }
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
+        #[cfg(feature = "panel-preview")]
+        self.input.connect(cx.bus());
+        #[cfg(not(feature = "panel-preview"))]
+        {
         let bus = cx.bus();
         cx.use_effect_guard("uniproc::window_press", (), move || {
             crate::window_press::install(move || {
@@ -98,6 +139,7 @@ impl Layout for ProcessesPreview {
                 bus.publish(app_contracts::features::window::Deactivated)
             })
         });
+        }
         let on_scheme = cx.on(|scheme| scheme);
         cx.on_color_scheme(on_scheme);
         let (settings, _) = cx.read::<SettingsState>();
@@ -117,16 +159,29 @@ impl Layout for ProcessesPreview {
             .backdrop(WindowBackdrop::Mica);
         #[cfg(feature = "panel-preview")]
         let visuals = visuals.panel_surface(600.0, 400.0)
-            .panel_hotkey(3, 0x50).backdrop(WindowBackdrop::None);
+            .panel_hotkey(3, 0x50).backdrop(WindowBackdrop::Acrylic);
         cx.window_visuals(visuals);
         let content: View = cx.mount::<crate::layouts::ProcessesArea>(&()).into();
+        #[cfg(feature = "panel-preview")]
+        let open = cx.show_window(guinea::winui::Window::of::<crate::layouts::MainWindow>()
+            .named("full-main").title(crate::meta::WINDOW_TITLE)
+            .at(crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)));
+        #[cfg(feature = "panel-preview")]
+        let open = {
+            let hide = self.input.hide();
+            Some(windows_reactor::Callback::new(move |()| { open.call(()); hide.call(()); }))
+        };
+        #[cfg(not(feature = "panel-preview"))]
+        let open = None;
+        let l10n = ui::l10n::use_tr(cx);
+        let palette = ui::theme::Palette::of(self.scheme);
+        let content = ui::processes_panel(content, &l10n, palette, open);
         #[cfg(feature = "panel-preview")]
         let content = windows_reactor::Border::new()
             .width(600.0)
             .height(400.0)
             .horizontal_alignment(windows_reactor::HorizontalAlignment::Left)
             .vertical_alignment(windows_reactor::VerticalAlignment::Top)
-            .background(windows_reactor::ThemeBrush::SolidBackground)
             .content(content);
         let content = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),

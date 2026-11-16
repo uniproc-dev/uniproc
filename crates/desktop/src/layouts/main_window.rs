@@ -16,6 +16,8 @@ impl Window {
 #[derive(Default)]
 pub struct MainWindow {
     scheme: ColorScheme,
+    #[cfg(feature = "panel-preview")]
+    input: crate::window_press::WindowInput,
 }
 
 fn window_theme(theme: AppTheme) -> WindowTheme {
@@ -44,6 +46,8 @@ impl Layout for MainWindow {
         )?;
         crate::xaml_resources::override_navigation_view_resources();
         let window = Self::default();
+        #[cfg(feature = "panel-preview")]
+        window.input.install(ctx)?;
         guicons::set_theme(icon_theme(window.scheme));
         Ok(window)
     }
@@ -54,6 +58,10 @@ impl Layout for MainWindow {
     }
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
+        #[cfg(feature = "panel-preview")]
+        self.input.connect(cx.bus());
+        #[cfg(not(feature = "panel-preview"))]
+        {
         let bus = cx.bus();
         cx.use_effect_guard("uniproc::window_press", (), move || {
             crate::window_press::install(move || {
@@ -66,6 +74,7 @@ impl Layout for MainWindow {
                 bus.publish(app_contracts::features::window::Deactivated)
             })
         });
+        }
         let on_scheme = cx.on(|scheme: ColorScheme| scheme);
         cx.on_color_scheme(on_scheme);
         let (settings, _) = cx.read::<SettingsState>();

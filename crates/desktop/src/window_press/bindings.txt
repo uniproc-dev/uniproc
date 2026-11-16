@@ -13,5 +13,6 @@ Microsoft::UI::Xaml::Markup::XamlReader::Load
 Microsoft::UI::Xaml::Media::ThemeShadow::get_Receivers
 Microsoft::UI::Xaml::UIElement::{get_Shadow, put_Shadow, get_Translation, put_Translation}
 Windows::Win32::{GetActiveWindow, SetWindowSubclass, RemoveWindowSubclass, DefSubclassProc, WM_ACTIVATE, WA_INACTIVE}
+Windows::Win32::{PostMessageW, WM_CLOSE}
 Microsoft::UI::Xaml::Media::Animation::Storyboard::{get_Children, Begin, Stop, SetTarget}
 Microsoft::UI::Xaml::Controls::SelectorBar::{get_Items, get_SelectedItem}
