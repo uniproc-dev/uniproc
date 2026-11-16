@@ -240,10 +240,11 @@ and section are page-local fields retained by keep. Selector changes are read
 by native item index through the desktop bridge, never keyed by translated text.
 CPU Details currently contains only Temperature and Power charts. CPU identity
 and instruction metadata are intentionally not shown. Power is an optional
-reading in watts; the current published SDK does not expose it, so the production
-adapter supplies None and the page shows no-data feedback. The upstream power
-work was resumed by Ignat on 2026-11-16. Do not replace it with TDP/frequency
-estimates. See BACKLOG.md for the pending source.
+reading in watts from the Windows service's coherent LHM snapshot through SDK 0.32.
+The adapter preserves zero, rejects invalid values and keeps unavailable readings
+absent. The page shows no-data feedback when unavailable. Do not replace actual
+CPU package power with TDP/frequency estimates. Multi-package completeness and
+stale-data handling belong to the service.
 The CPU package temperature chart uses a bounded shared MetricsState history,
 with unavailable readings clearing it rather than becoming zero Celsius.
 Disk and Network are separate section headings in its resource list, without charts
@@ -462,6 +463,10 @@ migrations or compatibility shims for old local data.
   prints its temperature devices and sensors, validates IDs and finite readings, and
   fails if no actual temperature arrives. Unsupported devices can remain unavailable;
   this probe does not require every machine to expose every sensor category.
+- `cargo run -p domain --example cpu_power` checks the live Windows service for 30 s,
+  prints actual CPU package watts through the production adapter, validates finite
+  nonnegative values and fails if no actual power reading arrives. Zero is available;
+  unsupported, warming up and stale sensors remain unavailable.
 - `cargo test -p domain live_cpu_watch_changes -- --ignored --nocapture` checks the
   real CPU-only subscription at 100 and 500 ms, prints actual intervals and verifies
   that its projection does not request memory, GPU or temperatures. It needs the

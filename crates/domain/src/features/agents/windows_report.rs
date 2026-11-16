@@ -204,7 +204,7 @@ impl Reports {
             _ => Arc::from([]),
         };
         WindowsMachineStats {
-            cpu_package_power_watts: None,
+            cpu_package_power_watts: sample.cpu_package_power_watts.filter(|watts| watts.is_finite() && *watts >= 0.0),
             system_stats: sample
                 .system_stats
                 .as_ref()
@@ -750,6 +750,17 @@ mod tests {
                 ..api::MachineSample::default()
             },
             ..api::Sample::default()
+        }
+    }
+
+    #[test]
+    fn package_power_preserves_watts_and_zero_without_fabricating_missing_values() {
+        for (raw, expected) in [(Some(38.5), Some(38.5)), (Some(0.0), Some(0.0)),
+            (None, None), (Some(-1.0), None), (Some(f64::NAN), None), (Some(f64::INFINITY), None)] {
+            let mut power = sample(&[], 0, 0);
+            power.machine.cpu_package_power_watts = raw;
+            let report = Reports::default().report(&full(snapshot(1, vec![]), power));
+            assert_eq!(report.machine.cpu_package_power_watts, expected);
         }
     }
 
