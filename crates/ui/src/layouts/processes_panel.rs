@@ -1,10 +1,10 @@
 use guinea::winui::MarkExt;
 use guicons::icon;
-use windows_reactor::{Border, Button, ButtonStyle, Callback, Grid, GridLength, HorizontalAlignment, Rectangle, ResourceOverrides, Thickness, TooltipExt, VerticalAlignment, View};
+use windows_reactor::{Border, Button, ButtonStyle, Callback, FontIcon, Grid, GridLength, HorizontalAlignment, Orientation, Rectangle, ResourceOverrides, StackPanel, Thickness, TooltipExt, VerticalAlignment, View};
 
 use crate::l10n::L10n;
 use crate::theme::{Palette, size, space};
-use crate::widgets::button::command_button;
+use crate::widgets::text::text;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, guinea::Mark)]
 pub enum ProcessesPanelMark {
@@ -21,17 +21,25 @@ pub fn processes_panel(
 ) -> View {
     let open_window = Border::new()
         .horizontal_alignment(HorizontalAlignment::Right)
-        .content(command_button(
-            ProcessesPanelMark::OpenMainWindow,
-            l10n.processes_panel_open_window(),
-            Some(icon!(open_external).size(size::Icon).build_element()),
-            open.is_some(),
-            move || {
+        .content(Button::new()
+            .mark(ProcessesPanelMark::OpenMainWindow)
+            .style(ButtonStyle::Subtle)
+            .is_enabled(open.is_some())
+            .on_click(move || {
                 if let Some(open) = &open {
                     open.call(());
                 }
-            },
-        ));
+            })
+            .content(StackPanel::new()
+                .orientation(Orientation::Horizontal)
+                .spacing(space::Control)
+                .children((
+                    text(l10n.processes_panel_open_window())
+                        .vertical_alignment(VerticalAlignment::Center),
+                    Border::new()
+                        .vertical_alignment(VerticalAlignment::Center)
+                        .content(icon!(open_external).size(size::Icon).build_element()),
+                ))));
     Grid::new()
         .rows([GridLength::Star(1.0), GridLength::Auto])
         .children((
@@ -57,13 +65,16 @@ pub fn processes_panel(
                             .style(ButtonStyle::Subtle)
                             .width(40.0)
                             .height(40.0)
-                            .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Control)))
+                            .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(6.0)))
+                            .horizontal_content_alignment(HorizontalAlignment::Center)
+                            .vertical_content_alignment(VerticalAlignment::Center)
                             .margin(Thickness::xy(space::Cell, 0.0))
                             .horizontal_alignment(HorizontalAlignment::Left)
                             .vertical_alignment(VerticalAlignment::Center)
                             .automation_name(l10n.processes_panel_settings())
                             .on_click(|| {})
-                            .content(icon!(settings_regular).size(24.0).build_element())
+                            .content(FontIcon::new().glyph("\u{e713}").font_size(24.0)
+                                .foreground(palette.primary_text))
                             .tooltip(l10n.processes_panel_settings()),
                         Rectangle::new()
                             .height(space::Hairline)
