@@ -27,7 +27,6 @@ impl Layout {
     const Resources: f64 = 210.0;
     const ResourceHeight: f64 = 64.0;
     const ChartMinHeight: f64 = 180.0;
-    const CompactChartMinHeight: f64 = 140.0;
     const ChartMinWidth: f64 = 320.0;
     const InformationMinHeight: f64 = 200.0;
     const TitleGap: f64 = 6.0;
@@ -86,7 +85,6 @@ pub fn cpu_chart_menu(
 }
 
 pub struct PerformanceProps<'a> {
-    pub compact: bool,
     pub state: &'a PerformanceState,
     pub metrics: &'a MetricsState,
     pub selected: Resource,
@@ -168,13 +166,13 @@ fn graph(props: &PerformanceProps<'_>, resource: Resource, index: usize, mini: b
         .corner_radius(radius::Control)
         .border_brush(props.palette.divider_stroke)
         .border_thickness(Thickness::uniform(space::Hairline));
-    let gutter = if props.processes.is_some() && !props.compact {
+    let gutter = if props.processes.is_some() {
         space::SelectionGutter
     } else {
         0.0
     };
     Grid::new()
-        .min_height(if props.compact { Layout::CompactChartMinHeight } else { Layout::ChartMinHeight })
+        .min_height(Layout::ChartMinHeight)
         .min_width(Layout::ChartMinWidth)
         .children((
             frame,
@@ -237,7 +235,7 @@ fn overview(props: &PerformanceProps<'_>) -> View {
     let chart = Grid::new()
         .rows([
             GridLength::Auto,
-            GridLength::Star(1.0).min(if props.compact { Layout::CompactChartMinHeight } else { Layout::ChartMinHeight }),
+            GridLength::Star(1.0).min(Layout::ChartMinHeight),
             GridLength::Auto,
         ])
         .row_spacing(Layout::GraphLabelGap)
@@ -304,7 +302,7 @@ fn overview(props: &PerformanceProps<'_>) -> View {
         .rows([
             GridLength::Star(1.3),
             if props.selected == Resource::Cpu {
-                GridLength::Star(1.0).min(if props.compact { 120.0 } else { Layout::InformationMinHeight })
+                GridLength::Star(1.0).min(Layout::InformationMinHeight)
             } else {
                 GridLength::Auto
             },
@@ -326,10 +324,6 @@ fn overview(props: &PerformanceProps<'_>) -> View {
 }
 
 pub fn performance_view(props: PerformanceProps<'_>) -> View {
-    if props.compact {
-        return Border::new().padding(Thickness::uniform(space::Control))
-            .content(overview(&props)).into();
-    }
     let mut resources: Vec<View> = [Resource::Cpu, Resource::Memory]
         .into_iter()
         .enumerate()
@@ -458,12 +452,4 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
             ),
         ))
         .into()
-}
-
-pub fn compact_context() -> &'static windows_reactor::Context<bool> {
-    thread_local! {
-        static COMPACT: &'static windows_reactor::Context<bool> =
-            Box::leak(Box::new(windows_reactor::Context::new(false)));
-    }
-    COMPACT.with(|context| *context)
 }

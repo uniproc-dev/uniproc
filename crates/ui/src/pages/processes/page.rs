@@ -414,6 +414,7 @@ impl ProcessesPage {
         units: Units,
         services: &ServicesState,
         service_dispatch: &Dispatch,
+        content_only: bool,
     ) -> View {
         self.selected_group_size.set(None);
         self.selected_multiple.set(false);
@@ -424,6 +425,17 @@ impl ProcessesPage {
             Load::Failed(err) => text(l10n.processes_failed(err.to_string())).into(),
             _ => loading(),
         };
+        let body: View = if matches!(state.agent_state, AgentConnectionState::Connected) {
+            body
+        } else {
+            Grid::new()
+                .rows([GridLength::Star(1.0)])
+                .children((body, disconnected_overlay(l10n, palette, state.agent_state)))
+                .into()
+        };
+        if content_only {
+            return body;
+        }
 
         let live = state
             .selected
@@ -526,15 +538,6 @@ impl ProcessesPage {
                     },
                 )),
             ));
-
-        let body: View = if matches!(state.agent_state, AgentConnectionState::Connected) {
-            body
-        } else {
-            Grid::new()
-                .rows([GridLength::Star(1.0)])
-                .children((body, disconnected_overlay(l10n, palette, state.agent_state)))
-                .into()
-        };
 
         page_frame(header, body, Self::status(state, l10n, palette), palette).into()
     }
@@ -898,4 +901,12 @@ impl ProcessesPage {
         layers.push(crate::widgets::popup_menu::popup_layer(menu));
         Grid::new().mark(SelectionMark::Keeper).children(layers).into()
     }
+}
+
+pub fn content_only_context() -> &'static windows_reactor::Context<bool> {
+    thread_local! {
+        static CONTENT_ONLY: &'static windows_reactor::Context<bool> =
+            Box::leak(Box::new(windows_reactor::Context::new(false)));
+    }
+    CONTENT_ONLY.with(|context| *context)
 }

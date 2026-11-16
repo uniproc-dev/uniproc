@@ -98,7 +98,7 @@ fn main() {
 
     let first = state(rows(&exes, processes, 0));
     let started = Instant::now();
-    drop(page.view(&first, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), Units::default(), &Default::default(), &dispatch));
+    drop(page.view(&first, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), Units::default(), &Default::default(), &dispatch, false));
     println!("first view (cold icon cache): {:?}", started.elapsed());
     std::thread::sleep(Duration::from_secs(3));
 
@@ -107,7 +107,7 @@ fn main() {
     for tick in 1..=ITERATIONS {
         let next = state(rows(&exes, processes, tick));
         let started = Instant::now();
-        let view = page.view(&next, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), Units::default(), &Default::default(), &dispatch);
+        let view = page.view(&next, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), Units::default(), &Default::default(), &dispatch, false);
         let took = started.elapsed();
         drop(view);
         total += took;

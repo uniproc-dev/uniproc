@@ -125,6 +125,7 @@ impl Component for Probe {
                     Units::default(),
                     &Default::default(),
                     &Dispatch::nowhere(),
+                    false,
                 );
                 self.scene = Grid::new()
                     .children((

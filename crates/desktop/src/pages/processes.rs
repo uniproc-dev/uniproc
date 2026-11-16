@@ -74,8 +74,9 @@ impl Layout for Processes {
         let open_settings = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Settings); });
         let (settings, _) = cx.read::<SettingsState>();
         let units = settings.units;
+        let content_only = cx.use_context(ui::pages::processes::content_only_context());
         let draw = |services: &app_contracts::features::services::ServicesState, service_dispatch: &guinea::prelude::Dispatch| {
-            self.0.view(&state, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch,
+            self.0.view(&state, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch, content_only,
             )
         };
         let table = if self.0.needs_services() {

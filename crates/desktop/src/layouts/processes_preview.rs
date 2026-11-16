@@ -4,60 +4,69 @@ use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowConstraints, WindowTheme, WindowVisuals};
 
 #[derive(Default)]
-pub struct CpuProcessesPreview {
+pub struct ProcessesPreview {
     scheme: ColorScheme,
 }
 
 #[cfg(test)]
 mod tests {
-    use app_contracts::features::process_chart::ProcessChartState;
+    use app_contracts::features::processes::ProcessesState;
     use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
     use guinea::app::Harness;
     use guinea::winui::Window;
     use guinea::winui::harness::Mounted;
-    use ui::pages::performance::PerformanceMark;
+    use ui::widgets::table::TableMark;
+
+    fn fixture(node: &guinea::winui::harness::Node) -> bool {
+        node.text.as_deref() == Some("preview-fixture.exe") || node.children.iter().any(fixture)
+    }
 
     #[guinea::test(iterations = 4, exclusive = "agent")]
     fn preview_mounts_live_processes_without_navigation_and_pauses_when_hidden(h: &mut Harness) {
         crate::test_agent::reset(true);
+        crate::test_agent::serve(app_contracts::features::agents::WindowsReport {
+            processes: vec![app_contracts::features::agents::WindowsProcessStats {
+                pid: 42, name: "preview-fixture.exe".into(), ..Default::default()
+            }],
+            ..Default::default()
+        });
         h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default()))
             .unwrap();
-        let mut window: Mounted<'_, crate::routes::Route> = Mounted::from_window(
+        let mut window: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
             h,
-            Window::of::<super::CpuProcessesPreview>().at(crate::routes::Route::Performance {}),
+            Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
         ).unwrap();
         h.advance(std::time::Duration::from_secs(1));
         window.settle();
-        assert!(window.is_mounted::<crate::pages::Performance>());
-        assert!(window.find(PerformanceMark::ProcessHistory).is_some());
-        assert!(window.find(PerformanceMark::ProcessInspection).is_some());
-        assert!(window.find(PerformanceMark::CpuResource).is_none());
-        assert!(window.find(PerformanceMark::Selector).is_none());
+        assert!(window.is_mounted::<crate::pages::Processes>());
+        assert!(window.find(TableMark::Scroll).is_some());
+        assert!(window.items().iter().any(fixture));
         assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
-        assert!(window.find_text("CPU time").is_some());
-        assert!(window.find_text("Average").is_some());
-        assert!(window.find_text("Peak").is_some());
-        assert!(window.state::<ProcessChartState>().active);
-        assert!(window.state::<ProcessChartState>().persistent);
-        assert!(window.state::<ProcessChartState>().selected_period.is_none());
+        assert!(window.find(ui::widgets::page::PageMark::Status).is_none());
+        assert!(!window.is_mounted::<crate::pages::Performance>());
+        assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
+        window.item_where(fixture).click_here();
+        window.settle();
+        assert_eq!(window.state::<ProcessesState>().selected, Some(42));
+        window.click(TableMark::EmptyArea).settle();
+        assert_eq!(window.state::<ProcessesState>().selected, None);
         window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
         window.settle();
-        assert!(window.find(PerformanceMark::ProcessHistory).is_none());
-        assert!(!window.state::<ProcessChartState>().active);
+        assert!(window.find(TableMark::Scroll).is_none());
+        assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
         window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
         window.settle();
-        assert!(window.find(PerformanceMark::ProcessInspection).is_some());
-        assert!(window.state::<ProcessChartState>().active);
+        assert!(window.items().iter().any(fixture));
     }
 }
 
 #[layout]
-impl Layout for CpuProcessesPreview {
+impl Layout for ProcessesPreview {
     type Message = ColorScheme;
 
-    fn install(cx: &Install) -> anyhow::Result<Self> {
+    fn install(cx: &Install, processes: domain::features::processes::ProcessesDeps) -> anyhow::Result<Self> {
         cx.install::<domain::features::settings::SettingsFeature>(&())?;
-        cx.install::<domain::features::metrics::MetricsFeature>(&())?;
+        cx.install::<domain::features::processes::ProcessesFeature>(&processes)?;
         cx.install::<domain::features::window_presentation::WindowPresentationFeature>(
             &domain::features::window_presentation::WindowPresentationSource::Native,
         )?;
@@ -96,13 +105,13 @@ impl Layout for CpuProcessesPreview {
                 ..Default::default()
             })
             .backdrop(WindowBackdrop::Mica).theme(theme));
-        let content: View = cx.mount::<crate::pages::Performance>(&()).into();
+        let content: View = cx.mount::<crate::pages::Processes>(&()).into();
         let content = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),
             Some(crate::menu::apply_menu_acrylic as ui::widgets::popup_menu::MenuMaterialBridge),
             content,
         );
-        windows_reactor::provide(ui::pages::performance::compact_context(), true,
+        windows_reactor::provide(ui::pages::processes::content_only_context(), true,
             windows_reactor::provide(ui::theme::scheme_context(), self.scheme, content))
     }
 }
