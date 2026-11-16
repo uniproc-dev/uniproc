@@ -48,7 +48,13 @@ if ((Get-FileHash -LiteralPath (Join-Path $frame 'reactor-frame.patch') -Algorit
 }
 & (Join-Path $frame 'prepare.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the panel frame failed.' }
-$reactor = (Join-Path $GuineaRoot 'target/framed-panel-reactor').Replace('\', '/')
+$aa = Join-Path $GuineaRoot 'scratchpads/panel-aa'
+if ((Get-FileHash -LiteralPath (Join-Path $aa 'reactor-aa.patch') -Algorithm SHA256).Hash -ne 'D8AD2AC9266237B0DA32E09D2306FE2ED1B1A4D0702AF3C300A89A176F067C0B') {
+    throw 'The panel antialiasing patch changed; validate it before updating this preview.'
+}
+& (Join-Path $aa 'prepare.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing panel antialiasing failed.' }
+$reactor = (Join-Path $GuineaRoot 'target/aa-panel-reactor').Replace('\', '/')
 $patch = 'patch.crates-io.windows-reactor-pre.path="' + $reactor + '"'
 $adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui').Replace('\', '/')
 $adapterPatch = 'patch.crates-io.guinea-winui.path="' + $adapter + '"'
