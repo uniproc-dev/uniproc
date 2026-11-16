@@ -1,7 +1,10 @@
 use app_contracts::features::activity::ActivityState;
+use app_contracts::features::window::WindowPresentationState;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
+use ui::l10n::use_tr;
 use ui::pages::activity::{ActivityPage, ActivityPageMsg};
 use ui::theme::{Palette, scheme_context};
+use windows_reactor::Grid;
 use windows_reactor::{Callback, View};
 
 use crate::routes::ActivityRoute;
@@ -19,29 +22,30 @@ impl Page for Activity {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ActivityPageMsg| message);
         let menu = forward.clone();
         let selection = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| {
+        crate::table_events::watch(
+            cx,
+            Some(Callback::new(move |()| {
                 menu.call(ActivityPageMsg::MenuDismiss)
             })),
             Some(Callback::new(move |()| {
                 selection.call(ActivityPageMsg::Deselect)
             })),
         );
-        if !cx
-            .read::<app_contracts::features::window::WindowPresentationState>()
-            .0
-            .presented
-        {
-            return windows_reactor::Grid::new().into();
+        if !cx.read::<WindowPresentationState>().0.presented {
+            return Grid::new().into();
         }
         let (state, dispatch) = cx.read::<ActivityState>();
         let nav = cx.navigate::<ActivityRoute>();
-        let manage = Callback::new(move |()| { let _ = nav.to(ActivityRoute::Groups); });
-        self.0.view(&state, &dispatch, &l10n, palette, forward, manage)
+        let manage = Callback::new(move |()| {
+            let _ = nav.to(ActivityRoute::Groups);
+        });
+        self.0
+            .view(&state, &dispatch, &l10n, palette, forward, manage)
     }
 }
 

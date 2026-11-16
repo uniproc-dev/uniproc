@@ -1,17 +1,25 @@
+use super::operations::ServiceOperations;
 use crate::routes::ServicesRoute;
+use amethystate::Store;
 use app_contracts::features::services::ServicesState;
+use app_contracts::features::window::WindowPresentationState;
 use domain::features::services::settings::ServicesSettings;
 use guinea::feature::Install;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
 use guinea_plugin_store::StoreAccess;
+use ui::l10n::use_tr;
+use ui::pages::services::OperationsProps;
 use ui::pages::services::ServicesSettingsMaps;
 use ui::pages::services::{ServicesMsg, ServicesPage};
 use ui::theme::{Palette, scheme_context};
+use windows_reactor::Grid;
 use windows_reactor::{Callback, View};
 
-pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<ServicesSettingsMaps> {
+pub(super) fn open_settings(store: &Store) -> anyhow::Result<ServicesSettingsMaps> {
     let settings = store.try_settings::<ServicesSettings>()?;
-    Ok(ServicesSettingsMaps { columns: settings.columns().clone(), order: settings.order().clone(),
+    Ok(ServicesSettingsMaps {
+        columns: settings.columns().clone(),
+        order: settings.order().clone(),
     })
 }
 
@@ -22,7 +30,7 @@ pub struct Services(ServicesPage);
 impl Page for Services {
     type Message = ServicesMsg;
 
-    fn install(_ctx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
+    fn install(_ctx: &Install, store: Store) -> anyhow::Result<Self> {
         Ok(Self(ServicesPage::new(open_settings(&store)?)))
     }
 
@@ -31,27 +39,32 @@ impl Page for Services {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ServicesMsg| message);
         let menu = forward.clone();
-        crate::table_events::watch(cx, Some(Callback::new(move |()| menu.call(ServicesMsg::MenuDismiss))), None,
+        crate::table_events::watch(
+            cx,
+            Some(Callback::new(move |()| menu.call(ServicesMsg::MenuDismiss))),
+            None,
         );
-        if !cx
-            .read::<app_contracts::features::window::WindowPresentationState>()
-            .0
-            .presented
-        {
-            return windows_reactor::Grid::new().into();
+        if !cx.read::<WindowPresentationState>().0.presented {
+            return Grid::new().into();
         }
         let (state, dispatch) = cx.read::<ServicesState>();
         let nav = cx.navigate::<ServicesRoute>();
-        let settings = windows_reactor::Callback::new(move |()| { let _ = nav.to(ServicesRoute::Settings); });
-        let operations = windows_reactor::component::<super::service_operations::ServiceOperations>("services-operations", ui::pages::services::OperationsProps {
-            operations: state.operations.clone(),
-        },
-            ).into();
-        self.0.view(&state, &dispatch, &l10n, palette, forward, settings, operations,
+        let settings = windows_reactor::Callback::new(move |()| {
+            let _ = nav.to(ServicesRoute::Settings);
+        });
+        let operations = windows_reactor::component::<ServiceOperations>(
+            "services-operations",
+            OperationsProps {
+                operations: state.operations.clone(),
+            },
+        )
+        .into();
+        self.0.view(
+            &state, &dispatch, &l10n, palette, forward, settings, operations,
         )
     }
 }

@@ -63,8 +63,8 @@ impl Component for ServiceOperations {
             1.0 - 4.0 * (1.0 - progress).powi(3)
         };
         self.height = self.from + (self.target - self.from) * eased;
-        self.timer = (self.frame < Motion::Frames)
-            .then(|| cx.set_timeout(Motion::Frame, Message::Frame));
+        self.timer =
+            (self.frame < Motion::Frames).then(|| cx.set_timeout(Motion::Frame, Message::Frame));
     }
 
     fn view(&self, _: &OperationsProps, _: &mut ViewContext<Self>) -> View {

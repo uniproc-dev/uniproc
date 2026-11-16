@@ -1,10 +1,13 @@
 use app_contracts::features::settings::SettingsState;
+use app_contracts::features::window::WindowPresentationState;
 use app_contracts::features::wsl::WslState;
 use domain::features::wsl::{WslDeps, WslFeature};
 use guinea::feature::Install;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
+use ui::l10n::use_tr;
 use ui::pages::wsl::{WslMsg, WslPage};
 use ui::theme::{Palette, scheme_context};
+use windows_reactor::Grid;
 use windows_reactor::{Callback, View};
 
 #[derive(Default)]
@@ -24,22 +27,22 @@ impl Page for Wsl {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: WslMsg| message);
         let clear = forward.clone();
-        crate::table_events::watch(cx, None, Some(Callback::new(move |()| clear.call(WslMsg::Select(None)))),
+        crate::table_events::watch(
+            cx,
+            None,
+            Some(Callback::new(move |()| clear.call(WslMsg::Select(None)))),
         );
-        if !cx
-            .read::<app_contracts::features::window::WindowPresentationState>()
-            .0
-            .presented
-        {
-            return windows_reactor::Grid::new().into();
+        if !cx.read::<WindowPresentationState>().0.presented {
+            return Grid::new().into();
         }
         let (state, _) = cx.read::<WslState>();
         let (settings, _) = cx.read::<SettingsState>();
-        self.0.view(&state, &l10n, palette, forward, settings.units.bytes)
+        self.0
+            .view(&state, &l10n, palette, forward, settings.units.bytes)
     }
 }
 

@@ -1,6 +1,8 @@
 use crate::routes::ServicesRoute;
+use amethystate::Store;
 use guinea::feature::Install;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
+use ui::l10n::use_tr;
 use ui::pages::services::{ServicesSettingsMsg, ServicesSettingsPage};
 use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, View};
@@ -11,10 +13,10 @@ pub struct ServicesSettings(ServicesSettingsPage);
 impl Page for ServicesSettings {
     type Message = ServicesSettingsMsg;
 
-    fn install(_cx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
-        Ok(Self(ServicesSettingsPage::new(
-            super::services::open_settings(&store)?,
-        )))
+    fn install(_cx: &Install, store: Store) -> anyhow::Result<Self> {
+        Ok(Self(ServicesSettingsPage::new(super::page::open_settings(
+            &store,
+        )?)))
     }
 
     fn update(&mut self, message: ServicesSettingsMsg, _cx: &mut UpdateCx<'_, Self>) {
@@ -22,7 +24,7 @@ impl Page for ServicesSettings {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ServicesSettingsMsg| message);
         let nav = cx.navigate::<ServicesRoute>();
@@ -82,7 +84,7 @@ mod tests {
         page.settle();
         let rank = settings.order().get(ServiceColumn::ImagePath.id()).unwrap();
         let mut overview =
-            ServicesPage::new(super::super::services::open_settings(&store).unwrap());
+            ServicesPage::new(super::super::page::open_settings(&store).unwrap());
         overview.update(ServicesMsg::Resized(ui::widgets::table::Resized {
             column: guinea::Mark::name(&ServiceColumn::ImagePath),
             width: 410.0,

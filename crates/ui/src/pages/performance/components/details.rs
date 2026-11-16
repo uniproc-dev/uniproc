@@ -4,11 +4,10 @@ use guinea::prelude::Load;
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
 use windows_reactor::{
-    Border, Grid, GridLength, HorizontalAlignment, StackPanel, TextTrimming, Thickness,
-    VerticalAlignment, View,
+    Border, Grid, GridLength, HorizontalAlignment, TextTrimming, Thickness, VerticalAlignment, View,
 };
 
-use super::super::{PerformanceMark, page::PerformanceProps};
+use super::super::{PerformanceMark, resource::ResourceProps};
 use crate::format;
 use crate::theme::{radius, space};
 use crate::widgets::metric_chart::scalar_plot;
@@ -16,13 +15,17 @@ use crate::widgets::text::caption;
 
 const CHART_HEIGHT: f64 = 220.0;
 
-fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, power: bool) -> View {
+fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power: bool) -> View {
     let (view, ceiling) = scalar_plot(
         chart,
         history,
         props.cadence_ms,
         props.palette,
-        if power { 10.0 } else { 130.0 },
+        if power {
+            10.0
+        } else {
+            130.0
+        },
     );
     let reading = if power {
         props
@@ -89,7 +92,11 @@ fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, po
                 )),
             caption(limit)
                 .grid_row(1)
-                .opacity(if history.ready().is_some() { 1.0 } else { 0.0 })
+                .opacity(if history.ready().is_some() {
+                    1.0
+                } else {
+                    0.0
+                })
                 .foreground(props.palette.secondary_text)
                 .horizontal_alignment(HorizontalAlignment::Right),
             Border::new()
@@ -116,32 +123,27 @@ fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, po
         .into()
 }
 
-pub(in crate::pages::performance) fn details(props: &PerformanceProps<'_>) -> View {
-    let content: View = if props.selected == Resource::Cpu {
+pub(in crate::pages::performance) fn details(
+    props: &ResourceProps<'_>,
+    charts: &[Chart; 2],
+) -> View {
+    let content: View = {
         Grid::new()
             .columns([GridLength::Star(1.0); 2])
             .column_spacing(space::Header)
             .children((
                 plot(
                     props,
-                    &props.charts[3],
+                    &charts[0],
                     &props.metrics.cpu_temperature_history,
                     false,
                 ),
                 Border::new().grid_column(1).content(plot(
                     props,
-                    &props.charts[4],
+                    &charts[1],
                     &props.metrics.cpu_power_history,
                     true,
                 )),
-            ))
-            .into()
-    } else {
-        StackPanel::new()
-            .spacing(space::Section)
-            .children((
-                super::statistics::statistics(props),
-                super::temperatures::temperatures(props),
             ))
             .into()
     };

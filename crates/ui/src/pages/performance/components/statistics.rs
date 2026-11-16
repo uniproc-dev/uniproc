@@ -1,7 +1,7 @@
 use app_contracts::features::performance::Resource;
 use windows_reactor::{Border, FontWeight, Grid, GridLength, StackPanel, TextWrapping, View};
 
-use super::super::page::PerformanceProps;
+use super::super::resource::ResourceProps;
 use crate::format;
 use crate::theme::{Palette, space};
 use crate::widgets::text::{caption, subtitle, text};
@@ -18,7 +18,7 @@ fn statistic(label: String, value: String, palette: Palette) -> View {
         .into()
 }
 
-pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) -> View {
+pub(in crate::pages::performance) fn statistics(props: &ResourceProps<'_>) -> View {
     let Some(sample) = props.state.sample.as_ref() else {
         return text(props.l10n.performance_waiting())
             .foreground(props.palette.secondary_text)
@@ -125,7 +125,12 @@ pub(in crate::pages::performance) fn statistics(props: &PerformanceProps<'_>) ->
         return Grid::new()
             .columns([GridLength::Auto, GridLength::Star(1.0).min(150.0)])
             .column_spacing(space::Card)
-            .children((live, Border::new().grid_column(1).content(super::hardware::hardware(props))))
+            .children((
+                live,
+                Border::new()
+                    .grid_column(1)
+                    .content(super::hardware::hardware(props)),
+            ))
             .into();
     }
     let stats = vec![

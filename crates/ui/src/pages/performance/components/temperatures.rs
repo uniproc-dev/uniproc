@@ -2,19 +2,19 @@ use app_contracts::features::agents::{TemperatureCategory, TemperatureStatus};
 use app_contracts::features::performance::Resource;
 use windows_reactor::{Grid, GridLength, StackPanel, TooltipExt, View};
 
-use super::super::page::PerformanceProps;
+use super::super::resource::ResourceProps;
 use crate::format;
 use crate::theme::space;
 use crate::widgets::text::{caption, text};
 
 pub(in crate::pages::performance) fn current_temperature(
-    props: &PerformanceProps<'_>,
+    props: &ResourceProps<'_>,
     resource: Resource,
 ) -> Option<f64> {
     props.state.sample.as_ref()?.temperature(resource)
 }
 
-pub(in crate::pages::performance) fn temperatures(props: &PerformanceProps<'_>) -> View {
+pub(in crate::pages::performance) fn temperatures(props: &ResourceProps<'_>) -> View {
     let category = match props.selected {
         Resource::Cpu => TemperatureCategory::Cpu,
         Resource::Memory => TemperatureCategory::Memory,

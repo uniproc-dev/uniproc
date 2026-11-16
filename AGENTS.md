@@ -78,7 +78,7 @@ process termination is never substituted for an action on a hosted service.
 | contract | `app-contracts/src/features/<f>/{model,state,messages}.rs` |
 | behaviour | `domain/src/features/<f>/actor/{mod,actions,events,tasks}.rs`, `install.rs` |
 | view | `ui/src/pages/<f>/` |
-| wiring | `desktop/src/pages/<f>.rs` or a layout in `desktop/src/layouts/` |
+| wiring | `desktop/src/pages/<f>/page.rs` or a layout in `desktop/src/layouts/` |
 
 - **State** is a `#[reducer]` over `<F>Msg`. Only the feature's actor sends `<F>Msg`,
   through its `Push<State>` port.
@@ -234,6 +234,13 @@ the soft budget does not bound all native or layout work. Measurements are in
 UI text says **service**, never "agent".
 
 Performance has CPU and memory views under `Route::Performance`.
+Desktop pages live in per-feature directories: `mod.rs` declares and exports,
+`page.rs` wires the main page, and settings/feedback/operations stay beside it.
+Performance's layout only selects the resource and section and mounts its children.
+Resources owns the mini charts; kept Cpu and Memory children own their chart handles
+and read shared metrics independently. Cpu owns brushing, hover, composition demand,
+process actions, pins, menus and feedback. It can also be mounted directly without
+Performance. The section is a native view context, not a remount key or window bus.
 Its resource list has its own Performance header on the left; the right header
 contains a native SelectorBar for Overview and Details. The selected resource
 and section are page-local fields retained by keep. Selector changes are read
@@ -539,5 +546,8 @@ This standing instruction was explicitly clarified on 2026-11-13.
 ## Code style
 
 - No comments in code. Rationale goes in the commit message or here.
+- Import types and functions used in bodies instead of repeating fully qualified paths.
+  Keep qualification where it resolves a real name collision or identifies a derive macro.
+- Follow `rustfmt.toml`; expand branches and keep separate operations on separate lines.
 - Destructure messages in a handler's signature.
 - Constants that belong together live in a namespace (`impl Pace { const Report: .. }`).

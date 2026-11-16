@@ -1,10 +1,12 @@
+use amethystate::Store;
 use guinea::feature::Install;
-use guinea::winui::{page, Page, PageCx, UpdateCx};
+use guinea::winui::{Page, PageCx, UpdateCx, page};
+use ui::l10n::use_tr;
 use ui::pages::processes::{ProcessesSettingsMsg, ProcessesSettingsPage};
-use ui::theme::{scheme_context, Palette};
+use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, View};
 
-use super::processes::open_settings;
+use super::open_settings;
 use crate::routes::ProcessesRoute;
 
 #[derive(Default)]
@@ -14,8 +16,10 @@ pub struct ProcessesSettings(ProcessesSettingsPage);
 impl Page for ProcessesSettings {
     type Message = ProcessesSettingsMsg;
 
-    fn install(_ctx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
-        Ok(Self(ProcessesSettingsPage::new(Some(open_settings(&store)?))))
+    fn install(_ctx: &Install, store: Store) -> anyhow::Result<Self> {
+        Ok(Self(ProcessesSettingsPage::new(Some(open_settings(
+            &store,
+        )?))))
     }
 
     fn update(&mut self, message: ProcessesSettingsMsg, _cx: &mut UpdateCx<'_, Self>) {
@@ -23,11 +27,13 @@ impl Page for ProcessesSettings {
     }
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ProcessesSettingsMsg| message);
         let nav = cx.navigate::<ProcessesRoute>();
-        let back = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Overview); });
+        let back = Callback::new(move |()| {
+            let _ = nav.to(ProcessesRoute::Overview);
+        });
         self.0.view(&l10n, palette, forward, back)
     }
 }

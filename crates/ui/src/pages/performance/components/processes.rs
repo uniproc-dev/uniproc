@@ -1,6 +1,7 @@
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
+use windows_reactor::Color;
 
 use app_contracts::features::process_chart::{
     CPU_OTHER_LAYER, CPU_UNATTRIBUTED_LAYER, CpuComposition, CpuParticipant, CpuPeriod,
@@ -43,11 +44,7 @@ pub struct ProcessChartProps<'a> {
     pub chart_context: Callback<PointerEventInfo>,
 }
 
-pub struct ProcessChartView {
-    pub plot: View,
-    pub information: Option<View>,
-    pub period_label: Option<String>,
-}
+use super::super::resource::OverviewChart;
 
 type CpuPoints = Vec<(u64, f32)>;
 
@@ -63,7 +60,7 @@ pub struct ProcessCpuChart {
     viewport: Rc<Cell<Option<(f64, f64)>>>,
 }
 
-fn layer_color(composition: &CpuComposition, id: u64, palette: Palette) -> windows_reactor::Color {
+fn layer_color(composition: &CpuComposition, id: u64, palette: Palette) -> Color {
     match id {
         CPU_OTHER_LAYER => palette.tertiary_text,
         CPU_UNATTRIBUTED_LAYER => palette.secondary_text,
@@ -130,10 +127,8 @@ impl ProcessCpuChart {
         let clip = selected.filter(|_| !self.dismissed.get());
         self.chart.set_series_x_clip(0, None);
         for index in 1..=composition.layers.len() {
-            self.chart.set_series_x_clip(
-                index,
-                clip.map(|p| (p.from, p.to)),
-            );
+            self.chart
+                .set_series_x_clip(index, clip.map(|p| (p.from, p.to)));
         }
         let overlays = if self.dismissed.get() {
             Vec::new()
@@ -170,13 +165,13 @@ impl ProcessCpuChart {
             false,
             overlays,
         );
-        let changed = self
-            .published
-            .borrow()
-            .as_ref()
-            .is_none_or(|(before, colors, before_clip)| {
-                !Arc::ptr_eq(before, composition) || *colors != palette || *before_clip != clip
-            });
+        let changed =
+            self.published
+                .borrow()
+                .as_ref()
+                .is_none_or(|(before, colors, before_clip)| {
+                    !Arc::ptr_eq(before, composition) || *colors != palette || *before_clip != clip
+                });
         if changed && !self.dismissed.get() {
             self.chart.set_bands(
                 composition
@@ -267,7 +262,11 @@ fn percentage_cell(content: View, label: &str, maximum: &str) -> View {
 }
 
 fn percentage_column(
-    id: Column, label: String, tooltip: String, l10n: &L10n, palette: Palette,
+    id: Column,
+    label: String,
+    tooltip: String,
+    l10n: &L10n,
+    palette: Palette,
     reading: fn(&CpuParticipant) -> Option<f32>,
 ) -> ColumnSpec<CpuParticipant, Column> {
     let cell_label = label.clone();
@@ -277,19 +276,37 @@ fn percentage_column(
     let l10n = l10n.clone();
     ColumnSpec::new_with_header(
         id,
-        move || percentage_cell(
-            heading(label.clone(), palette, HorizontalAlignment::Right).tooltip(tooltip.clone()),
-            &label, &maximum,
-        ),
+        move || {
+            percentage_cell(
+                heading(label.clone(), palette, HorizontalAlignment::Right)
+                    .tooltip(tooltip.clone()),
+                &label,
+                &maximum,
+            )
+        },
         0.0,
         move |row: &CpuParticipant| {
-            let value = reading(row).map(format::percent).map(|value| {
-                if row.complete { value } else { l10n.performance_process_at_least(value) }
-            }).unwrap_or_else(|| missing.clone());
-            percentage_cell(cell_text(value).foreground(palette.primary_text)
-                .horizontal_alignment(HorizontalAlignment::Right).into(), &cell_label, &cell_maximum)
+            let value = reading(row)
+                .map(format::percent)
+                .map(|value| {
+                    if row.complete {
+                        value
+                    } else {
+                        l10n.performance_process_at_least(value)
+                    }
+                })
+                .unwrap_or_else(|| missing.clone());
+            percentage_cell(
+                cell_text(value)
+                    .foreground(palette.primary_text)
+                    .horizontal_alignment(HorizontalAlignment::Right)
+                    .into(),
+                &cell_label,
+                &cell_maximum,
+            )
         },
-    ).auto()
+    )
+    .auto()
 }
 
 fn participants(props: &ProcessChartProps<'_>) -> View {
@@ -370,10 +387,22 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
                 .into()
         },
     );
-    let average = percentage_column(Column::Average, props.l10n.performance_process_chart_average(),
-        props.l10n.performance_process_chart_average_tip(), props.l10n, palette, |row| row.average);
-    let peak = percentage_column(Column::Peak, props.l10n.performance_process_chart_peak(),
-        props.l10n.performance_process_chart_peak_tip(), props.l10n, palette, |row| row.peak);
+    let average = percentage_column(
+        Column::Average,
+        props.l10n.performance_process_chart_average(),
+        props.l10n.performance_process_chart_average_tip(),
+        props.l10n,
+        palette,
+        |row| row.average,
+    );
+    let peak = percentage_column(
+        Column::Peak,
+        props.l10n.performance_process_chart_peak(),
+        props.l10n.performance_process_chart_peak_tip(),
+        props.l10n,
+        palette,
+        |row| row.peak,
+    );
     let layers: Vec<_> = rows.iter().map(|row| row.layer).collect();
     let targets: Vec<_> = rows.iter().map(|row| row.id).collect();
     let context = props.context.clone();
@@ -387,14 +416,17 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
             hover.call(index.and_then(|index| layers.get(index).copied()))
         })
         .on_context(move |(index, event): (usize, PointerEventInfo)| {
-            if let Some(&id) = targets.get(index).filter(|&&id| id != CPU_UNATTRIBUTED_LAYER) {
+            if let Some(&id) = targets
+                .get(index)
+                .filter(|&&id| id != CPU_UNATTRIBUTED_LAYER)
+            {
                 context.call((id, event));
             }
         })
         .build()
 }
 
-pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
+pub fn process_chart(props: ProcessChartProps<'_>) -> OverviewChart {
     let composition = &props.state.composition;
     props.chart.prepare(&props);
     let period = props.period.clone();
@@ -460,12 +492,14 @@ pub fn process_chart(props: ProcessChartProps<'_>) -> ProcessChartView {
             )
             .into()
     });
-    ProcessChartView {
+    OverviewChart {
         plot: View::component::<PageLease>(LeaseInput {
             content: Border::new()
                 .mark(PerformanceMark::ProcessHistory)
                 .on_pointer_pressed(move |event: PointerEventInfo| {
-                    if event.is_right_button_pressed { props.chart_context.call(event); }
+                    if event.is_right_button_pressed {
+                        props.chart_context.call(event);
+                    }
                 })
                 .content(plot)
                 .into(),

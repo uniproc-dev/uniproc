@@ -1,4 +1,7 @@
+use app_contracts::features::window::WindowPresentationState;
 use std::sync::Arc;
+use ui::l10n::use_tr;
+use windows_reactor::Grid;
 
 use amethystate::ReactiveMap;
 use app_contracts::features::agents::AgentConnectionState;
@@ -158,15 +161,11 @@ pub(super) struct CpuFeedback;
 #[page]
 impl Page for CpuFeedback {
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
-        if !cx
-            .read::<app_contracts::features::window::WindowPresentationState>()
-            .0
-            .presented
-        {
-            return windows_reactor::Grid::new().into();
+        if !cx.read::<WindowPresentationState>().0.presented {
+            return Grid::new().into();
         }
         let (state, dispatch) = cx.read::<ProcessesState>();
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         ui::widgets::action_failure::action_failure(state.failure.as_ref(), &l10n, move || {
             dispatch.emit(DismissFailure)
         })
@@ -176,6 +175,7 @@ impl Page for CpuFeedback {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use super::super::Cpu;
     use app_contracts::features::agents::{
         ActionOutcome, WindowsAction, WindowsActionRequest, WindowsMachineStats,
         WindowsProcessStats, WindowsProcessorStats, WindowsReport, WindowsReportMessage,
@@ -188,7 +188,7 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
     use std::time::Duration;
-    use ui::pages::performance::PerformanceMsg;
+    use ui::pages::performance::CpuMsg;
     use ui::pages::processes::ProcessesMark;
 
     thread_local! { static SHELL: RefCell<Vec<ShellRequest>> = const { RefCell::new(Vec::new()) }; }
@@ -227,7 +227,7 @@ mod tests {
     fn inspector(
         h: &mut Harness,
     ) -> (
-        Mounted<'_, super::super::performance::Performance>,
+        Mounted<'_, Cpu>,
         u64,
         amethystate::Store,
         &Harness,
@@ -248,7 +248,7 @@ mod tests {
             .unwrap();
         h.install::<domain::features::settings::SettingsFeature>(&())
             .unwrap();
-        let mut page: Mounted<'_, super::super::performance::Performance> =
+        let mut page: Mounted<'_, Cpu> =
             Mounted::mount(h.child(), ()).unwrap();
         page.settle();
         h.settled();
@@ -267,7 +267,7 @@ mod tests {
             .window
             .unwrap()
             .to;
-        page.send(PerformanceMsg::SelectCpuPeriod(Some(CpuPeriod {
+        page.send(CpuMsg::SelectCpuPeriod(Some(CpuPeriod {
             from: end - 500,
             to: end,
         })));
@@ -284,8 +284,8 @@ mod tests {
         (page, id, store, h)
     }
 
-    fn open(page: &mut Mounted<'_, super::super::performance::Performance>, id: u64) {
-        page.send(PerformanceMsg::OpenCpuMenu {
+    fn open(page: &mut Mounted<'_, Cpu>, id: u64) {
+        page.send(CpuMsg::OpenCpuMenu {
             id,
             x: 40.0,
             y: 60.0,

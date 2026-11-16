@@ -1,7 +1,8 @@
 use app_contracts::features::system::SystemState;
-use guinea::winui::{page, Page, PageCx, UpdateCx};
+use guinea::winui::{Page, PageCx, UpdateCx, page};
+use ui::l10n::use_tr;
 use ui::pages::system::ToolsProps;
-use ui::theme::{scheme_context, Palette};
+use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, View};
 
 use crate::routes::SystemRoute;
@@ -21,7 +22,7 @@ impl Page for SystemTools {
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
         let (state, dispatch) = cx.read::<SystemState>();
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let on_back_hover = cx.on(|hovered: bool| hovered);
         let nav = cx.navigate::<SystemRoute>();
@@ -32,7 +33,9 @@ impl Page for SystemTools {
             palette,
             back_hovered: self.back_hovered,
             on_back_hover,
-            back: Callback::new(move |()| { let _ = nav.to(SystemRoute::Overview); }),
+            back: Callback::new(move |()| {
+                let _ = nav.to(SystemRoute::Overview);
+            }),
         })
     }
 }

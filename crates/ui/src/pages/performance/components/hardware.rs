@@ -1,12 +1,12 @@
 use windows_reactor::{Grid, GridLength, View};
 
-use super::super::page::PerformanceProps;
+use super::super::resource::ResourceProps;
 use crate::format;
 use crate::theme::Palette;
 use crate::theme::space;
 use crate::widgets::text::{caption, text};
 
-pub(super) fn hardware(props: &PerformanceProps<'_>) -> View {
+pub(super) fn hardware(props: &ResourceProps<'_>) -> View {
     let Some(sample) = props.state.sample.as_ref() else {
         return text(props.l10n.performance_waiting()).into();
     };

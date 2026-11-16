@@ -1,9 +1,17 @@
+use super::feedback::ProcessesFeedback;
+use amethystate::Store;
 use app_contracts::features::processes::ProcessesState;
+use app_contracts::features::services::ServicesState;
 use app_contracts::features::settings::SettingsState;
+use app_contracts::features::window::WindowPresentationState;
 use domain::features::processes::settings::ProcessesSettings;
+use domain::features::services::ServicesDeps;
+use domain::features::services::ServicesFeature;
 use guinea::feature::Install;
+use guinea::prelude::Dispatch;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use guinea_plugin_store::StoreAccess;
+use ui::l10n::use_tr;
 use ui::pages::processes::{ProcessesMsg, ProcessesPage, ProcessesSettingsMaps};
 use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, Grid, View};
@@ -13,7 +21,7 @@ use crate::routes::ProcessesRoute;
 #[derive(Default)]
 pub struct Processes(ProcessesPage);
 
-pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<ProcessesSettingsMaps> {
+pub(in crate::pages) fn open_settings(store: &Store) -> anyhow::Result<ProcessesSettingsMaps> {
     let settings = store.try_settings::<ProcessesSettings>()?;
     Ok(ProcessesSettingsMaps {
         columns: settings.columns().configs().clone(),
@@ -31,9 +39,8 @@ pub(super) fn open_settings(store: &amethystate::Store) -> anyhow::Result<Proces
 impl Layout for Processes {
     type Message = ProcessesMsg;
 
-    fn install(_ctx: &Install, store: amethystate::Store, services: domain::features::services::ServicesDeps,
-    ) -> anyhow::Result<Self> {
-        _ctx.install::<domain::features::services::ServicesFeature>(&services)?;
+    fn install(_ctx: &Install, store: Store, services: ServicesDeps) -> anyhow::Result<Self> {
+        _ctx.install::<ServicesFeature>(&services)?;
         Ok(Self(ProcessesPage::new(Some(open_settings(&store)?))))
     }
 
@@ -49,41 +56,54 @@ impl Layout for Processes {
         cx.use_effect_guard("uniproc::table_events", (), move || {
             crate::table_events::subscribe(bus, Some(dismiss_menu), None)
         });
-        let feedback: View = cx
-            .mount::<super::processes_feedback::ProcessesFeedback>(&())
-            .into();
-        if !cx
-            .read::<app_contracts::features::window::WindowPresentationState>()
-            .0
-            .presented
-        {
+        let feedback: View = cx.mount::<ProcessesFeedback>(&()).into();
+        if !cx.read::<WindowPresentationState>().0.presented {
             return windows_reactor::Grid::new().into();
         }
         let (state, dispatch) = cx.read::<ProcessesState>();
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let dismiss = forward.clone();
         let selected = (state.selected, state.selected_linux);
-        cx.use_effect("uniproc::processes::menu_needs_a_selection", selected, move || {
-            if selected.0.is_none() { dismiss.call(ProcessesMsg::MenuDismiss); }
-            if selected == (None, None) { dismiss.call(ProcessesMsg::ClearSelection); }
-            None
-        },
+        cx.use_effect(
+            "uniproc::processes::menu_needs_a_selection",
+            selected,
+            move || {
+                if selected.0.is_none() {
+                    dismiss.call(ProcessesMsg::MenuDismiss);
+                }
+                if selected == (None, None) {
+                    dismiss.call(ProcessesMsg::ClearSelection);
+                }
+                None
+            },
         );
         let nav = cx.navigate::<ProcessesRoute>();
-        let open_settings = Callback::new(move |()| { let _ = nav.to(ProcessesRoute::Settings); });
+        let open_settings = Callback::new(move |()| {
+            let _ = nav.to(ProcessesRoute::Settings);
+        });
         let (settings, _) = cx.read::<SettingsState>();
         let units = settings.units;
         let content_only = cx.use_context(ui::pages::processes::content_only_context());
-        let draw = |services: &app_contracts::features::services::ServicesState, service_dispatch: &guinea::prelude::Dispatch| {
-            self.0.view(&state, &dispatch, &l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch, content_only,
+        let draw = |services: &ServicesState, service_dispatch: &Dispatch| {
+            self.0.view(
+                &state,
+                &dispatch,
+                &l10n,
+                palette,
+                forward.clone(),
+                open_settings.clone(),
+                units,
+                services,
+                service_dispatch,
+                content_only,
             )
         };
         let table = if self.0.needs_services() {
-            let (services, service_dispatch) = cx.read::<app_contracts::features::services::ServicesState>();
+            let (services, service_dispatch) = cx.read::<ServicesState>();
             draw(&services, &service_dispatch)
         } else {
-            draw(&Default::default(), &guinea::prelude::Dispatch::nowhere())
+            draw(&Default::default(), &Dispatch::nowhere())
         };
         Grid::new().children((table, feedback)).into()
     }

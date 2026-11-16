@@ -1,7 +1,8 @@
 use app_contracts::features::activity::ActivityState;
-use guinea::winui::{page, Page, PageCx, UpdateCx};
+use guinea::winui::{Page, PageCx, UpdateCx, page};
+use ui::l10n::use_tr;
 use ui::pages::activity::{ActivityGroupsMsg, ActivityGroupsPage};
-use ui::theme::{scheme_context, Palette};
+use ui::theme::{Palette, scheme_context};
 use windows_reactor::{Callback, View};
 
 use crate::routes::ActivityRoute;
@@ -19,12 +20,15 @@ impl Page for ActivityGroups {
 
     fn view(&self, cx: &mut PageCx<'_, '_, Self>) -> View {
         let (state, dispatch) = cx.read::<ActivityState>();
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
         let forward = cx.on(|message: ActivityGroupsMsg| message);
         let nav = cx.navigate::<ActivityRoute>();
-        let back = Callback::new(move |()| { let _ = nav.to(ActivityRoute::Overview); });
-        self.0.view(&state, &dispatch, &l10n, palette, forward, back)
+        let back = Callback::new(move |()| {
+            let _ = nav.to(ActivityRoute::Overview);
+        });
+        self.0
+            .view(&state, &dispatch, &l10n, palette, forward, back)
     }
 }
 
