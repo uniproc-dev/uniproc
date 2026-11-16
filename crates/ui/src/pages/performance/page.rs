@@ -18,7 +18,7 @@ use crate::theme::{Palette, radius, size, space};
 use crate::widgets::card::card;
 use crate::widgets::metric_chart::{MetricChart, Scale, metric_chart, percent_plot};
 use crate::widgets::page::{PageMark, page_title};
-use crate::widgets::text::{body_medium, caption, subtitle};
+use crate::widgets::text::{body_medium, caption, title};
 
 struct Layout;
 
@@ -29,6 +29,8 @@ impl Layout {
     const ChartMinHeight: f64 = 180.0;
     const ChartMinWidth: f64 = 320.0;
     const InformationMinHeight: f64 = 200.0;
+    const TitleGap: f64 = 6.0;
+    const GraphLabelGap: f64 = 2.0;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -236,7 +238,7 @@ fn overview(props: &PerformanceProps<'_>) -> View {
             GridLength::Star(1.0).min(Layout::ChartMinHeight),
             GridLength::Auto,
         ])
-        .row_spacing(space::Compact)
+        .row_spacing(Layout::GraphLabelGap)
         .children((
             Grid::new()
                 .columns([GridLength::Star(1.0), GridLength::Auto])
@@ -347,7 +349,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .columns([GridLength::Auto, GridLength::Star(1.0)])
         .column_spacing(space::Section)
         .children((
-            subtitle(label(&props, props.selected)),
+            title(label(&props, props.selected)),
             body_medium(identity(&props))
                 .grid_column(1)
                 .horizontal_alignment(HorizontalAlignment::Right)
@@ -362,7 +364,7 @@ pub fn performance_view(props: PerformanceProps<'_>) -> View {
         .mark(PerformanceMark::Details)
         .margin(Thickness::new(0.0, 0.0, space::Card, 0.0))
         .rows([GridLength::Auto, GridLength::Star(1.0)])
-        .row_spacing(space::Control)
+        .row_spacing(Layout::TitleGap)
         .children((title, Border::new().grid_row(1).content(content)));
     let read_section = props.read_section;
     let select_section = props.select_section.clone();

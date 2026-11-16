@@ -9,6 +9,7 @@ impl FontSize {
     const BodyLarge: f64 = 18.0;
     const BodyMedium: f64 = 16.0;
     const Subtitle: f64 = 20.0;
+    const Title: f64 = 28.0;
     const Display: f64 = 36.0;
 }
 
@@ -42,4 +43,8 @@ pub fn subtitle(content: impl Into<String>) -> TextBlock {
     text(content)
         .font_size(FontSize::Subtitle)
         .font_weight(FontWeight::SEMI_BOLD)
+}
+
+pub fn title(content: impl Into<String>) -> TextBlock {
+    text(content).font_size(FontSize::Title)
 }
