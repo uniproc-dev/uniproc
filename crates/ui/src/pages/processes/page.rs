@@ -420,7 +420,7 @@ impl ProcessesPage {
         self.selected_multiple.set(false);
         let body = match &state.rows {
             Load::Ready(rows) => {
-                self.table(state, rows, dispatch, l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch)
+                self.table(state, rows, dispatch, l10n, palette, forward.clone(), open_settings.clone(), units, services, service_dispatch, content_only)
             }
             Load::Failed(err) => text(l10n.processes_failed(err.to_string())).into(),
             _ => loading(),
@@ -569,6 +569,7 @@ impl ProcessesPage {
         units: Units,
         services: &ServicesState,
         service_dispatch: &Dispatch,
+        content_only: bool,
     ) -> View {
         let collapsed_sections: HashSet<SectionId> =
             enabled_keys(self.collapsed_sections.as_ref())
@@ -858,7 +859,7 @@ impl ProcessesPage {
             memory_as_percent: self.memory_as_percent,
             units,
             actions,
-            group_by_type,
+            group_by_type: (!content_only).then_some(group_by_type),
             sort_column: state.sort_column,
             descending: state.descending,
             palette,
@@ -872,8 +873,12 @@ impl ProcessesPage {
         let reorder_forward = forward.clone();
         let resize_forward = forward;
 
+        let mut look = Look::standard(palette);
+        if content_only {
+            look.separator = windows_reactor::Color::transparent();
+        }
         let table = table(display_rows, columns)
-            .look(Look::standard(palette))
+            .look(look)
             .corner_radius(radius::Card)
             .selection(spans.first().map(|span| span.start), on_press)
             .selected_spans(spans);

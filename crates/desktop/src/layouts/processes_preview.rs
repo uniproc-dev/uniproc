@@ -115,11 +115,13 @@ impl Layout for ProcessesPreview {
         let window = Self::default();
         #[cfg(feature = "panel-preview")]
         window.input.install(cx)?;
+        guicons::set_theme(super::main_window::icon_theme(window.scheme));
         Ok(window)
     }
 
     fn update(&mut self, scheme: ColorScheme, _: &mut UpdateCx<'_, Self>) {
         self.scheme = scheme;
+        guicons::set_theme(super::main_window::icon_theme(scheme));
     }
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {

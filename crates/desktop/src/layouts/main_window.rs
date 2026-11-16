@@ -28,7 +28,7 @@ fn window_theme(theme: AppTheme) -> WindowTheme {
     }
 }
 
-fn icon_theme(scheme: ColorScheme) -> guicons::Theme {
+pub(super) fn icon_theme(scheme: ColorScheme) -> guicons::Theme {
     match scheme {
         ColorScheme::Dark => guicons::Theme::Dark,
         ColorScheme::Light => guicons::Theme::Light,

@@ -493,18 +493,22 @@ fn mode_button(mode: ProcessView, mark: ProcessesMark, label: String, artwork: V
         .on_click(move || choose.call(mode)).content(artwork).tooltip(label)
 }
 
-fn name_header(label: String, l10n: &L10n, place: &Place, group_by_type: &GroupByType) -> View {
+fn name_header(label: String, l10n: &L10n, place: &Place, group_by_type: Option<&GroupByType>) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
+    let label: View = heading_label(label, palette)
+        .vertical_alignment(VerticalAlignment::Bottom)
+        .margin(Thickness::new(
+            space::Cell + Chevron::Slot + NameLine::Spacing,
+            0.0,
+            0.0,
+            0.0,
+        ))
+        .into();
+    let Some(group_by_type) = group_by_type else {
+        return with_column_menu(&place.menu, header(sorted, [label]));
+    };
     with_column_menu(&place.menu, header(sorted, [
-        heading_label(label, palette)
-            .vertical_alignment(VerticalAlignment::Bottom)
-            .margin(Thickness::new(
-                space::Cell + Chevron::Slot + NameLine::Spacing,
-                0.0,
-                0.0,
-                0.0,
-            ))
-            .into(),
+        label,
         StackPanel::new()
             .orientation(Orientation::Horizontal)
             .horizontal_alignment(HorizontalAlignment::Right)
@@ -684,10 +688,10 @@ fn gpu_engine_label(l10n: &L10n, row: &ProcessRow) -> String {
         .unwrap_or_default()
 }
 
-fn name_column(place: Place, actions: NameCellActions, group_by_type: GroupByType, l10n: L10n) -> Column {
+fn name_column(place: Place, actions: NameCellActions, group_by_type: Option<GroupByType>, l10n: L10n) -> Column {
     let header_l10n = l10n.clone();
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
-    let header = move || name_header(header_l10n.processes_col_name(), &header_l10n, &place, &group_by_type);
+    let header = move || name_header(header_l10n.processes_col_name(), &header_l10n, &place, group_by_type.as_ref());
     ColumnSpec::new_with_header(ProcessColumn::Name, header, width, move |d: &DisplayRow| {
         let cell = NameCell {
             actions: &actions,
@@ -768,7 +772,7 @@ pub(crate) struct ColumnInputs<'a> {
     pub(crate) memory_as_percent: bool,
     pub(crate) units: Units,
     pub(crate) actions: NameCellActions,
-    pub(crate) group_by_type: GroupByType,
+    pub(crate) group_by_type: Option<GroupByType>,
     pub(crate) sort_column: ProcessColumn,
     pub(crate) descending: bool,
     pub(crate) palette: Palette,
