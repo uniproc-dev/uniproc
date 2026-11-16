@@ -319,7 +319,9 @@ With no explicit brush, this mode composes the live visible 60-second window and
 the participant table visible. A brush freezes inspection as usual; PressedAway removes
 only that brush and resumes live composition. Selected period and effective composition
 period are separate: a live full-window composition must never freeze the chart or
-be echoed into native X selection. Heavy live composition runs only while CPU Overview
+be echoed into native X selection. Live layers use the full retained reference
+points with no additional temporal clip, sharing the total curve's moving viewport;
+only an explicit brush clips layers and their outlines. Heavy live composition runs only while CPU Overview
 is active and the window is presented.
 
 CPU participant rows use the same `widgets::process_menu` as Processes. Performance

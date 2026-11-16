@@ -55,7 +55,7 @@ type CpuPoints = Vec<(u64, f32)>;
 pub struct ProcessCpuChart {
     chart: Rc<Chart>,
     applied: Cell<Option<CpuPeriod>>,
-    published: RefCell<Option<(Arc<CpuComposition>, Palette)>>,
+    published: RefCell<Option<(Arc<CpuComposition>, Palette, Option<CpuPeriod>)>>,
     brushing: Rc<Cell<bool>>,
     dismissed: Cell<bool>,
     latest: Rc<RefCell<CpuPoints>>,
@@ -127,14 +127,12 @@ impl ProcessCpuChart {
             self.chart.set_x_range(None);
         }
         let points = self.frozen.borrow().clone().unwrap_or(points);
+        let clip = selected.filter(|_| !self.dismissed.get());
         self.chart.set_series_x_clip(0, None);
         for index in 1..=composition.layers.len() {
             self.chart.set_series_x_clip(
                 index,
-                composition
-                    .period
-                    .filter(|_| !self.dismissed.get())
-                    .map(|p| (p.from, p.to)),
+                clip.map(|p| (p.from, p.to)),
             );
         }
         let overlays = if self.dismissed.get() {
@@ -176,7 +174,9 @@ impl ProcessCpuChart {
             .published
             .borrow()
             .as_ref()
-            .is_none_or(|(before, colors)| !Arc::ptr_eq(before, composition) || *colors != palette);
+            .is_none_or(|(before, colors, before_clip)| {
+                !Arc::ptr_eq(before, composition) || *colors != palette || *before_clip != clip
+            });
         if changed && !self.dismissed.get() {
             self.chart.set_bands(
                 composition
@@ -192,11 +192,11 @@ impl ProcessCpuChart {
                         },
                     })
                     .collect(),
-                composition.period.map(|p| (p.from, p.to)),
+                clip.map(|p| (p.from, p.to)),
             );
             self.chart
                 .set_band_interpolation(BandInterpolation::Monotone);
-            *self.published.borrow_mut() = Some((composition.clone(), palette));
+            *self.published.borrow_mut() = Some((composition.clone(), palette, clip));
         }
         self.sync_selection(selected);
         self.chart.set_highlighted_band(props.hovered);
