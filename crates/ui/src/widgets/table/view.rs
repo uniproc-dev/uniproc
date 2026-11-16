@@ -238,6 +238,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         header_cells.extend(handles);
 
         let header = Grid::new()
+            .background(look.header_fill)
             .columns(laid.lengths.clone())
             .min_width(laid.least)
             .grid_row(0)

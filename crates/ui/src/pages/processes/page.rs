@@ -875,6 +875,7 @@ impl ProcessesPage {
 
         let mut look = Look::standard(palette);
         if content_only {
+            look.header_fill = palette.panel_footer_fill;
             look.separator = windows_reactor::Color::transparent();
         }
         let table = table(display_rows, columns)

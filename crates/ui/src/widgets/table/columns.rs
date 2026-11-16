@@ -57,6 +57,7 @@ pub struct Reordered {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     pub row_height: f64,
+    pub header_fill: Color,
     pub hovered: Color,
     pub selected: Color,
     pub inset: (f64, f64),
@@ -76,6 +77,7 @@ impl Default for Look {
 
         Self {
             row_height: 32.0,
+            header_fill: Color::transparent(),
             hovered: grey(24),
             selected: grey(40),
             inset: (4.0, 1.0),
@@ -95,6 +97,7 @@ impl Look {
         use crate::theme::{radius, size, space};
         Self {
             row_height: size::ProcessRow,
+            header_fill: Color::transparent(),
             hovered: palette.row_hovered,
             selected: palette.row_selected,
             inset: (space::Compact, space::Hairline),
