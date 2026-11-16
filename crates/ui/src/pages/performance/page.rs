@@ -59,6 +59,7 @@ pub enum PerformanceMsg {
     CpuMenuCommand(crate::widgets::process_menu::MenuCommand),
     DismissCpuMenu,
     OpenCpuChartMenu { x: f64, y: f64 },
+    PositionCpuMenu { x: f64, y: f64 },
     TogglePersistentCpuComposition,
 }
 

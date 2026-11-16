@@ -104,6 +104,15 @@ impl Layout for Performance {
                 self.cpu_menu = None;
                 self.cpu_chart_menu = Some((x, y));
             }
+            PerformanceMsg::PositionCpuMenu { x, y } => {
+                if let Some(menu) = &mut self.cpu_menu {
+                    menu.x = x;
+                    menu.y = y;
+                }
+                if let Some(anchor) = &mut self.cpu_chart_menu {
+                    *anchor = (x, y);
+                }
+            }
             PerformanceMsg::TogglePersistentCpuComposition => {
                 let (state, dispatch) = cx.read::<app_contracts::features::process_chart::ProcessChartState>();
                 dispatch.emit(app_contracts::features::process_chart::SetPersistentCpuComposition(!state.persistent));
@@ -203,8 +212,15 @@ impl Layout for Performance {
                 cx.on(|()| PerformanceMsg::TogglePersistentCpuComposition), dismiss)
         }));
         let feedback: View = cx.mount::<super::performance_menu::CpuFeedback>(&()).into();
-        windows_reactor::Grid::new()
-            .children((content, ui::widgets::popup_menu::popup_layer(menu), feedback))
+        let position = cx.on(|point: windows_reactor::PointerEventInfo| {
+            PerformanceMsg::PositionCpuMenu { x: point.x, y: point.y }
+        });
+        windows_reactor::Border::new()
+            .on_pointer_pressed(move |point: windows_reactor::PointerEventInfo| {
+                if point.is_right_button_pressed { position.call(point); }
+            })
+            .content(windows_reactor::Grid::new()
+                .children((content, ui::widgets::popup_menu::popup_layer(menu), feedback)))
             .into()
     }
 }
@@ -362,7 +378,27 @@ mod tests {
         h.publish(WindowsReportMessage::Report(Arc::new(report(40.0)))).settle();
         h.settled();
         page.send(PerformanceMsg::OpenCpuChartMenu { x: 40.0, y: 60.0 });
+        page.send(PerformanceMsg::PositionCpuMenu { x: 320.0, y: 180.0 });
         page.settle();
+        {
+            use guinea::winui::harness::{Node, PropertyId, PropertyValue};
+            fn path_to<'a>(node: &'a Node, id: &str, path: &mut Vec<&'a Node>) -> bool {
+                path.push(node);
+                if node.id.as_deref() == Some(id) || node.children.iter().any(|child| path_to(child, id, path)) {
+                    return true;
+                }
+                path.pop();
+                false
+            }
+            let tree = page.tree();
+            let mut path = Vec::new();
+            assert!(path_to(&tree, PerformanceMark::ChartMenu.name(), &mut path));
+            assert!(path.iter().any(|node| node.id.as_deref() == Some(ui::widgets::selection::SelectionMark::Keeper.name())));
+            let placed = path[path.len() - 3];
+            let spacer = placed.children[0].at;
+            assert_eq!(page.property(spacer, PropertyId::Width), Some(&PropertyValue::F64(320.0)));
+            assert_eq!(page.property(spacer, PropertyId::Height), Some(&PropertyValue::F64(180.0)));
+        }
         page.click(PerformanceMark::PersistentComposition).settle();
         h.settled();
         page.settle();

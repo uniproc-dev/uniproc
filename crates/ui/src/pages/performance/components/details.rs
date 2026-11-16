@@ -14,6 +14,8 @@ use crate::theme::{radius, space};
 use crate::widgets::metric_chart::scalar_plot;
 use crate::widgets::text::caption;
 
+const CHART_HEIGHT: f64 = 220.0;
+
 fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, power: bool) -> View {
     let (view, ceiling) = scalar_plot(
         chart,
@@ -71,7 +73,7 @@ fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, po
         .rows([
             GridLength::Auto,
             GridLength::Auto,
-            GridLength::Star(1.0).min(160.0),
+            GridLength::Pixel(CHART_HEIGHT),
             GridLength::Auto,
         ])
         .row_spacing(space::Compact)
@@ -94,6 +96,7 @@ fn plot(props: &PerformanceProps<'_>, chart: &Chart, history: &Load<History>, po
                 .mark(mark)
                 .grid_row(2)
                 .min_height(160.0)
+                .height(CHART_HEIGHT)
                 .min_width(260.0)
                 .corner_radius(radius::Control)
                 .border_brush(props.palette.divider_stroke)
@@ -144,6 +147,7 @@ pub(in crate::pages::performance) fn details(props: &PerformanceProps<'_>) -> Vi
     };
     Border::new()
         .mark(PerformanceMark::DetailBody)
+        .vertical_alignment(VerticalAlignment::Top)
         .content(content)
         .into()
 }

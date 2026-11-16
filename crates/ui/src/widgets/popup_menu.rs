@@ -153,7 +153,10 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
         .columns([GridLength::Star(1.0), GridLength::Auto])
         .children((
             Border::new().grid_row(0).grid_column(0).width(x).height(y),
-            card,
+            Border::new()
+                .mark(crate::widgets::selection::SelectionMark::Keeper)
+                .grid_row(1).grid_column(1)
+                .content(card),
         ));
 
     let receiver_id = backdrop.name();
