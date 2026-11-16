@@ -50,6 +50,13 @@ mod tests {
         assert_eq!(window.state::<ProcessesState>().selected, Some(42));
         window.click(TableMark::EmptyArea).settle();
         assert_eq!(window.state::<ProcessesState>().selected, None);
+        window.navigate(crate::routes::ProcessesRoute::Settings);
+        window.settle();
+        assert!(window.is_mounted::<crate::pages::ProcessesSettings>());
+        window.navigate(crate::routes::ProcessesRoute::Overview);
+        window.settle();
+        assert!(window.items().iter().any(fixture));
+        assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
         window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
         window.settle();
         assert!(window.find(TableMark::Scroll).is_none());
@@ -64,9 +71,8 @@ mod tests {
 impl Layout for ProcessesPreview {
     type Message = ColorScheme;
 
-    fn install(cx: &Install, processes: domain::features::processes::ProcessesDeps) -> anyhow::Result<Self> {
+    fn install(cx: &Install) -> anyhow::Result<Self> {
         cx.install::<domain::features::settings::SettingsFeature>(&())?;
-        cx.install::<domain::features::processes::ProcessesFeature>(&processes)?;
         cx.install::<domain::features::window_presentation::WindowPresentationFeature>(
             &domain::features::window_presentation::WindowPresentationSource::Native,
         )?;
@@ -105,7 +111,7 @@ impl Layout for ProcessesPreview {
                 ..Default::default()
             })
             .backdrop(WindowBackdrop::Mica).theme(theme));
-        let content: View = cx.mount::<crate::pages::Processes>(&()).into();
+        let content: View = cx.mount::<crate::layouts::ProcessesArea>(&()).into();
         let content = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),
             Some(crate::menu::apply_menu_acrylic as ui::widgets::popup_menu::MenuMaterialBridge),
