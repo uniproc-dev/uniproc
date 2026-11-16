@@ -19,27 +19,45 @@ pub fn processes_panel(
     palette: Palette,
     open: Option<Callback<()>>,
 ) -> View {
-    let open_window = Border::new()
+    let open_window = Button::new()
+        .grid_column(2)
         .horizontal_alignment(HorizontalAlignment::Right)
-        .content(Button::new()
-            .mark(ProcessesPanelMark::OpenMainWindow)
-            .style(ButtonStyle::Subtle)
-            .is_enabled(open.is_some())
-            .on_click(move || {
-                if let Some(open) = &open {
-                    open.call(());
-                }
-            })
-            .content(StackPanel::new()
-                .orientation(Orientation::Horizontal)
-                .spacing(space::Control)
-                .children((
-                    text(l10n.processes_panel_open_window())
-                        .vertical_alignment(VerticalAlignment::Center),
-                    Border::new()
-                        .vertical_alignment(VerticalAlignment::Center)
-                        .content(icon!(open_external).size(size::Icon).build_element()),
-                ))));
+        .vertical_alignment(VerticalAlignment::Center)
+        .height(40.0)
+        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::xy(space::Cell, 6.0)))
+        .mark(ProcessesPanelMark::OpenMainWindow)
+        .style(ButtonStyle::Subtle)
+        .is_enabled(open.is_some())
+        .on_click(move || {
+            if let Some(open) = &open {
+                open.call(());
+            }
+        })
+        .content(StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(space::Control)
+            .children((
+                text(l10n.processes_panel_open_window())
+                    .vertical_alignment(VerticalAlignment::Center),
+                Border::new()
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .content(icon!(open_external).size(size::Icon).build_element()),
+            )));
+    let settings = Button::new()
+        .mark(ProcessesPanelMark::Settings)
+        .style(ButtonStyle::Subtle)
+        .width(40.0)
+        .height(40.0)
+        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(6.0)))
+        .horizontal_content_alignment(HorizontalAlignment::Center)
+        .vertical_content_alignment(VerticalAlignment::Center)
+        .horizontal_alignment(HorizontalAlignment::Left)
+        .vertical_alignment(VerticalAlignment::Center)
+        .automation_name(l10n.processes_panel_settings())
+        .on_click(|| {})
+        .content(FontIcon::new().glyph("\u{e713}").font_size(24.0)
+            .foreground(palette.primary_text))
+        .tooltip(l10n.processes_panel_settings());
     Grid::new()
         .rows([GridLength::Star(1.0), GridLength::Auto])
         .children((
@@ -53,29 +71,10 @@ pub fn processes_panel(
                 .content(
                     Grid::new().children((
                         Border::new()
-                            .padding(Thickness::new(
-                                space::Card * 2.0,
-                                space::Card + space::Hairline,
-                                space::Card * 2.0,
-                                space::Card,
-                            ))
-                            .content(open_window),
-                        Button::new()
-                            .mark(ProcessesPanelMark::Settings)
-                            .style(ButtonStyle::Subtle)
-                            .width(40.0)
-                            .height(40.0)
-                            .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(6.0)))
-                            .horizontal_content_alignment(HorizontalAlignment::Center)
-                            .vertical_content_alignment(VerticalAlignment::Center)
-                            .margin(Thickness::xy(space::Cell, 0.0))
-                            .horizontal_alignment(HorizontalAlignment::Left)
-                            .vertical_alignment(VerticalAlignment::Center)
-                            .automation_name(l10n.processes_panel_settings())
-                            .on_click(|| {})
-                            .content(FontIcon::new().glyph("\u{e713}").font_size(24.0)
-                                .foreground(palette.primary_text))
-                            .tooltip(l10n.processes_panel_settings()),
+                            .padding(Thickness::xy(space::Cell, 0.0))
+                            .content(Grid::new()
+                                .columns([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
+                                .children((settings, open_window))),
                         Rectangle::new()
                             .height(space::Hairline)
                             .vertical_alignment(VerticalAlignment::Top)
