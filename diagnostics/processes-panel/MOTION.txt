@@ -1,0 +1,40 @@
+Native panel motion candidate, 2026-11-16
+
+Build: diagnostics/processes-panel/build.ps1 (debug by default).
+Start: target/debug/uniproc.exe --processes-panel.
+The Windows service is unchanged.
+
+The content stays at its final local position with a fixed 600x500 DIP layout.
+The monitor-sized HWND moves during transitions; its size does not animate.
+The body and cached shadow move in one DeferWindowPos batch, sharing the same
+integer physical-pixel delta at every DPI. Composition.Offset is not animated.
+Before a native move, both regions use the intersection of the previous and
+next workarea clips. After the move, both receive the exact current clip.
+After hiding, the empty hidden HWND returns to the monitor origin.
+
+Reproducibility
+- Base: Guinea's frozen target/aa-panel-reactor, validated by the existing
+  build chain. The two modified source hashes are in motion-files.json.
+- reactor-motion.patch SHA256:
+  FC023F1736126E1308435241D1A681D9C6CB3649BBD6D6C04F6E8B7BBD95DF48.
+- prepare-motion.ps1 creates only the consumer's target/motion-panel-reactor.
+  No source in the Guinea checkout or its frozen forks was modified.
+- Replaying the patch on fresh baseline copies reproduced both compiled hashes.
+
+Checks
+- 354 library tests passed. New regressions cover workarea clipping and full
+  final height, and shared body/shadow deltas at 100/125/150/200 percent DPI.
+  The shadow test also exercises the previous floor/round disagreement.
+- The separate native stress probe passed show, reverse, hide, reopen and close
+  on the same HWND. It checked final monitor bounds, full 600x500 body, topmost
+  state, corner and halo input passthrough, and shadow destruction with its owner.
+  It sent no keyboard or mouse input and did not take foreground focus.
+- Guinea's owner reviewed the final diff and logs with no remaining blockers
+  for showing this debug candidate. This is not a published upstream fix.
+- Logs: target/motion-native-tests.log, target/motion-native-stress-final.log,
+  target/panel-motion-build-final.log.
+
+Limits
+No new rendered-frame barrier or capture API was added. These checks establish
+the code and native geometry invariants, not absence of ghosting in captured
+video. The running debug widget is provided for the user's visual evaluation.

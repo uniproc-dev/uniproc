@@ -1,0 +1,343 @@
+diff --git a/src/native/winui/window/panel.rs b/src/native/winui/window/panel.rs
+index f0f9647..3db9bc4 100644
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -33,7 +33,9 @@ pub(super) struct Panel {
+     duration: Cell<f32>,
+     from_x: Cell<f32>,
+     current_x: Cell<f32>,
+-    controller: RefCell<Option<api::AnimationController>>,
++    generation: Cell<usize>,
++    screen_origin: (i32, i32),
++    native_delta: Cell<(i32, i32)>,
+     hotkey: Cell<Option<(u32,u32)>>,
+     vertical: bool,
+     origin_x: f32,
+@@ -44,8 +46,6 @@ pub(super) struct Panel {
+     hwnd: HWND,
+     visual: api::Visual,
+     transition: Cell<super::panel_state::Transition>,
+-    completion: RefCell<Option<windows_core::EventRevoker>>,
+-    batch: RefCell<Option<api::CompositionScopedBatch>>,
+     weak: RefCell<Option<Box<Weak<Panel>>>>,
+ }
+ 
+@@ -140,7 +140,7 @@ impl Panel {
+         let shadow = if host.is_some_and(|host| host.shadow) {
+             Some(shadow::Shadow::new(hwnd, size, radius, scale, screen, info.rcWork)?)
+         } else { None };
+-        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), controller: RefCell::new(None), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, transition: Cell::new(super::panel_state::Transition::default()), completion: RefCell::new(None), batch: RefCell::new(None), weak: RefCell::new(None) });
++        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
+         let weak = Box::new(Rc::downgrade(&panel));
+         let address = &*weak as *const Weak<Panel> as usize;
+         if unsafe { SetWindowSubclass(hwnd, Some(subclass), address, address) } == 0 { return Err(windows_core::Error::from_thread()); }
+@@ -155,7 +155,6 @@ impl Panel {
+                 }
+             }
+         })?);
+-        panel.region(panel.hidden_offset)?;
+         // Tool-window policy belongs to this native host, not consumer code.
+         unsafe {
+             let style = GetWindowLongPtrW(hwnd, GWL_EXSTYLE);
+@@ -165,7 +164,7 @@ impl Panel {
+             eprintln!("panel monitor host={}x{} content={}x{} dpi={}", rect.right - rect.left, rect.bottom - rect.top, size.0, size.1, GetDpiForWindow(hwnd));
+         }
+         panel.prepare_frame()?;
+-        panel.visual.SetOffset(panel.position(panel.hidden_offset))?;
++        panel.visual.SetOffset(panel.position(panel.shown_offset))?;
+         panel.region(panel.hidden_offset)?;
+         eprintln!("panel placement target=({},{}) hidden={} axis={} work-bottom={} gap={}", panel.origin_x, panel.shown_offset, panel.hidden_offset, if vertical { "y" } else { "x" }, info.rcWork.bottom, host.map_or(0., |host| host.bottom_gap));
+         Ok(panel)
+@@ -199,6 +198,7 @@ impl Panel {
+     }
+     pub fn show(&self) -> windows_core::Result<()> {
+         self.prepare_frame()?;
++        self.region(self.current_x.get())?;
+         self.window.ShowWithActivation(false)?;
+         if let Some(shadow) = &self.shadow { shadow.show(); }
+         self.animate(true)
+@@ -211,50 +211,50 @@ impl Panel {
+         self.transition.set(transition);
+         eprintln!("panel animation show={show} generation={generation}");
+         self.from_x.set(self.current_x.get());
+-        self.completion.borrow_mut().take();
+-        self.batch.borrow_mut().take();
+-        let compositor = self.visual.cast::<api::CompositionObject>()?.Compositor()?;
+-        let batch = compositor.CreateScopedBatch(api::CompositionBatchTypes::Animation)?;
+-        let animation = compositor.CreateVector3KeyFrameAnimation()?;
+-        let (duration, a, b) = if show { (333, Vector2 { x: 0.1, y: 0.9 }, Vector2 { x: 0.2, y: 1.0 }) } else { (167, Vector2 { x: 0.7, y: 0.0 }, Vector2 { x: 1.0, y: 0.5 }) };
+-        animation.cast::<api::KeyFrameAnimation>()?.SetDuration(windows_time::TimeSpan::from_millis(duration))?;
+-        let easing = compositor.CreateCubicBezierEasingFunction(a, b)?;
+-        animation.InsertKeyFrame(0., self.position(self.from_x.get()))?;
+-        animation.InsertKeyFrameWithEasingFunction(1., self.position(if show { self.shown_offset } else { self.hidden_offset }), &easing)?;
+-        let hwnd = self.hwnd as usize;
+-        let completion = batch.Completed(move |_, _| { unsafe { PostMessageW(hwnd as HWND, FINISHED, generation, 0); } })?;
+-        self.visual.cast::<api::CompositionObject>()?.StartAnimation("Offset", &animation)?;
+-        let controller = self.visual.cast::<api::ICompositionObject4>()?.TryGetAnimationController("Offset")?;
+-        controller.Pause()?;
+-        controller.SetProgress(0.)?;
+-        *self.controller.borrow_mut() = Some(controller);
++        self.generation.set(generation);
++        let duration = if show { 333 } else { 167 };
+         self.duration.set(duration as f32 / 1000.);
+         self.started.set(Some(std::time::Instant::now()));
+         if unsafe { SetTimer(self.hwnd, REGION_TIMER, 8, None) } == 0 { return Err(windows_core::Error::from_thread()); }
+-        batch.End()?;
+-        *self.completion.borrow_mut() = Some(completion);
+-        *self.batch.borrow_mut() = Some(batch);
+         Ok(())
+     }
+ 
+     fn region(&self, x: f32) -> windows_core::Result<()> {
+-        self.current_x.set(x);
+         let position = self.position(x);
+-        if let Some(shadow) = &self.shadow { shadow.position(position.x,position.y)?; }
++        let target = self.position(self.shown_offset);
++        let dx = ((position.x-target.x)*self.scale).round() as i32;
++        let dy = ((position.y-target.y)*self.scale).round() as i32;
++        let previous = self.native_delta.get();
+         unsafe {
+-            let region = panel_region(position.x, position.y, self.width, self.height, self.scale, self.radius, self.work_clip)?;
++            let region = motion_region(target.x, target.y, self.width, self.height, self.scale, self.radius, self.work_clip, (dx,dy))?;
++            let old = motion_region(target.x, target.y, self.width, self.height, self.scale, self.radius, self.work_clip, previous)?;
++            let merged=CombineRgn(region,region,old,RGN_AND);
++            DeleteObject(old);
++            if merged==0 { let error=windows_core::Error::from_thread(); DeleteObject(region); return Err(error); }
+             // USER32 takes ownership only on success. The bounding HWND remains fullscreen.
+-            if SetWindowRgn(self.hwnd, region, 1) == 0 { let error = windows_core::Error::from_thread(); DeleteObject(region); return Err(error); }
++            if SetWindowRgn(self.hwnd, region, 0) == 0 { let error = windows_core::Error::from_thread(); DeleteObject(region); return Err(error); }
++            let shadow = self.shadow.as_ref().map(|shadow| shadow.prepare_position(target.x,target.y,(dx,dy),previous)).transpose()?.flatten();
++            let mut batch = BeginDeferWindowPos(if shadow.is_some() { 2 } else { 1 });
++            if batch.is_null() { return Err(windows_core::Error::from_thread()); }
++            batch = DeferWindowPos(batch, self.hwnd, HWND_TOPMOST, self.screen_origin.0+dx, self.screen_origin.1+dy, 0, 0, SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
++            if batch.is_null() { return Err(windows_core::Error::from_thread()); }
++            if let Some((hwnd,left,top)) = shadow {
++                batch = DeferWindowPos(batch,hwnd,HWND_TOPMOST,left,top,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER);
++                if batch.is_null() { return Err(windows_core::Error::from_thread()); }
++            }
++            if EndDeferWindowPos(batch) == 0 { return Err(windows_core::Error::from_thread()); }
++            self.native_delta.set((dx,dy));
++            self.current_x.set(x);
++            let region=motion_region(target.x,target.y,self.width,self.height,self.scale,self.radius,self.work_clip,(dx,dy))?;
++            if SetWindowRgn(self.hwnd,region,0)==0 { let error=windows_core::Error::from_thread(); DeleteObject(region); return Err(error); }
++            if let (Some(surface),Some((_,left,top)))=(&self.shadow,shadow) { surface.finish_position(left,top)?; }
+         }
+         Ok(())
+     }
+ 
+     fn sync_region(&self) -> windows_core::Result<()> {
+-        let Some(controller) = self.controller.borrow().clone() else { return Ok(()); };
+         let Some(started) = self.started.get() else { return Ok(()); };
+         let progress = (started.elapsed().as_secs_f32() / self.duration.get()).clamp(0., 1.);
+-        // The same progress drives composition and the native input/clip region.
+-        controller.SetProgress(progress)?;
+         let show = self.transition.get().desired;
+         let (a, b) = if show { ((0.1, 0.9), (0.2, 1.)) } else { ((0.7, 0.), (1., 0.5)) };
+         let eased = cubic(progress, a, b);
+@@ -263,13 +263,13 @@ impl Panel {
+         self.region(self.from_x.get() + (to - self.from_x.get()) * eased)?;
+         if progress >= 1. {
+             unsafe { KillTimer(self.hwnd, REGION_TIMER); }
+-            self.controller.borrow_mut().take();
+-            controller.Resume()?; // End naturally; batch.Completed owns the native hide.
++            self.started.set(None);
++            if unsafe { PostMessageW(self.hwnd, FINISHED, self.generation.get(), 0) } == 0 { return Err(windows_core::Error::from_thread()); }
+         }
+         Ok(())
+     }
+ 
+-    pub fn close(&self) { if let Some(shadow) = &self.shadow { shadow.destroy(); } let mut state = self.transition.get(); state.closed = true; self.transition.set(state); }
++    pub fn close(&self) { self.started.set(None); unsafe { KillTimer(self.hwnd, REGION_TIMER); } if let Some(shadow) = &self.shadow { shadow.destroy(); } let mut state = self.transition.get(); state.closed = true; self.transition.set(state); }
+ }
+ 
+ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, w: WPARAM, l: LPARAM, _: usize, data: usize) -> LRESULT {
+@@ -296,13 +296,11 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, w: WPARAM, l: LPARA
+                 eprintln!("panel completed generation={w}");
+                 if panel.transition.get().is_current(w) {
+                     unsafe { KillTimer(hwnd, REGION_TIMER); }
+-                    panel.controller.borrow_mut().take();
++                    panel.started.set(None);
+                     let x = if panel.transition.get().desired { panel.shown_offset } else { panel.hidden_offset };
+-                    let _ = panel.visual.SetOffset(panel.position(x));
+-                    if let Ok(object) = panel.visual.cast::<api::CompositionObject>() { let _ = object.StopAnimation("Offset"); }
+                     let _ = panel.region(x);
+                 }
+-                if panel.transition.get().should_hide(w) { eprintln!("panel completed hide generation={w}"); if let Some(shadow) = &panel.shadow { shadow.hide(); } unsafe { ShowWindow(hwnd, SW_HIDE); } }
++                if panel.transition.get().should_hide(w) { eprintln!("panel completed hide generation={w}"); if let Some(shadow) = &panel.shadow { shadow.hide(); } unsafe { ShowWindow(hwnd, SW_HIDE); if SetWindowPos(hwnd, HWND_TOPMOST, panel.screen_origin.0, panel.screen_origin.1, 0, 0, SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER)!=0 { panel.native_delta.set((0,0)); } } }
+                 return Some(0);
+             }
+             _ => {}
+@@ -344,6 +342,24 @@ fn noise_tiles(size: (f64,f64), scale: f64) -> (usize,usize) {
+     ((size.0*scale/256.).ceil().max(1.) as usize, (size.1*scale/256.).ceil().max(1.) as usize)
+ }
+ 
++fn shifted_clip(clip: (f32,f32,f32,f32), dx: i32, dy: i32, scale: f32) -> (f32,f32,f32,f32) {
++    let x = dx as f32 / scale;
++    let y = dy as f32 / scale;
++    (clip.0-x,clip.1-y,clip.2-x,clip.3-y)
++}
++
++fn motion_region(x: f32, y: f32, width: f32, height: f32, scale: f32, radius: f32, clip: (f32,f32,f32,f32), delta: (i32,i32)) -> windows_core::Result<*mut core::ffi::c_void> {
++    let region=panel_region(x,y,width,height,scale,radius,shifted_clip(clip,delta.0,delta.1,scale))?;
++    unsafe {
++        let work=CreateRectRgn((clip.0*scale).round() as i32-delta.0,(clip.1*scale).round() as i32-delta.1,(clip.2*scale).round() as i32-delta.0,(clip.3*scale).round() as i32-delta.1);
++        if work.is_null() { let error=windows_core::Error::from_thread(); DeleteObject(region); return Err(error); }
++        let result=CombineRgn(region,region,work,RGN_AND);
++        DeleteObject(work);
++        if result==0 { let error=windows_core::Error::from_thread(); DeleteObject(region); return Err(error); }
++    }
++    Ok(region)
++}
++
+ fn panel_region(x: f32, y: f32, width: f32, height: f32, scale: f32, radius: f32, clip: (f32,f32,f32,f32)) -> windows_core::Result<*mut core::ffi::c_void> {
+     let (l,t,r,b) = clipped_region(x,y,width,height,scale,clip);
+     unsafe {
+@@ -387,12 +403,9 @@ impl Drop for Panel {
+         if self.hotkey.get().is_some() { unsafe { UnregisterHotKey(self.hwnd, HOTKEY); } }
+         self.escape.get_mut().take();
+         if let Some(weak) = self.weak.get_mut().take() { unsafe { RemoveWindowSubclass(self.hwnd, Some(subclass), &*weak as *const Weak<Panel> as usize); } }
+-        self.completion.get_mut().take();
+-        if let Ok(object) = self.visual.cast::<api::CompositionObject>() { let _ = object.StopAnimation("Offset"); }
+     }
+ }
+ 
+-// Invert the compositor's cubic time curve; position uses its actual playback progress.
+ fn cubic(progress: f32, a: (f32, f32), b: (f32, f32)) -> f32 {
+     if progress <= 0. { return 0.; }
+     if progress >= 1. { return 1.; }
+@@ -421,6 +434,34 @@ fn clipped_region(x: f32, y: f32, width: f32, height: f32, scale: f32, clip: (f3
+ mod tests {
+     use super::*;
+     #[test]
++    fn native_origin_motion_keeps_the_workarea_edge_and_reaches_full_height() {
++        use windows_sys::Win32::Graphics::Gdi::{GetRgnBox, PtInRegion};
++        for scale in [1.,1.25,1.5,2.] {
++            for step in 0..=100 {
++                let y=1081.-561.*step as f32/100.;
++                let dy=((y-520.)*scale).round() as i32;
++                let region=motion_region(660.,520.,600.,500.,scale,8.,(0.,0.,1920.,1032.),(0,dy)).unwrap();
++                unsafe {
++                    assert_eq!(PtInRegion(region,(960.*scale) as i32,(1032.*scale) as i32-dy),0);
++                    let mut bounds=windows_sys::Win32::Foundation::RECT::default();
++                    let kind=GetRgnBox(region,&mut bounds);
++                    if kind != windows_sys::Win32::Graphics::Gdi::NULLREGION {
++                        assert!(bounds.bottom+dy <= (1032.*scale) as i32);
++                        assert_eq!(bounds.bottom+dy,((1020.*scale) as i32+dy).min((1032.*scale) as i32));
++                    }
++                    DeleteObject(region);
++                }
++            }
++            let shown=motion_region(660.,520.,600.,500.,scale,8.,(0.,0.,1920.,1032.),(0,0)).unwrap();
++            unsafe {
++                let mut bounds=windows_sys::Win32::Foundation::RECT::default();
++                GetRgnBox(shown,&mut bounds);
++                assert_eq!(bounds.bottom-bounds.top,(500.*scale) as i32);
++                DeleteObject(shown);
++            }
++        }
++    }
++    #[test]
+     fn native_region_keeps_fractional_corner_coverage() {
+         use windows_sys::Win32::Graphics::Gdi::PtInRegion;
+         for scale in [1.,1.25,1.5,2.] {
+diff --git a/src/native/winui/window/panel/shadow.rs b/src/native/winui/window/panel/shadow.rs
+index 29d4d7d..fc1985b 100644
+--- a/src/native/winui/window/panel/shadow.rs
++++ b/src/native/winui/window/panel/shadow.rs
+@@ -12,7 +12,6 @@ const PADDING: f32 = 48.;
+ 
+ pub(super) struct Shadow {
+     handle: Box<Cell<HWND>>,
+-    owner: HWND,
+     screen: RECT,
+     work: RECT,
+     scale: f32,
+@@ -55,7 +54,7 @@ impl Shadow {
+         let padding = (PADDING*scale).ceil() as i32;
+         let width = (size.0*scale as f64).ceil() as i32 + 2*padding;
+         let height = (size.1*scale as f64).ceil() as i32 + 2*padding;
+-        let this = Self { handle, owner, screen,work,scale,padding,width,height };
++        let this = Self { handle, screen,work,scale,padding,width,height };
+         let pixels = pixels((width,height),padding,(radius*scale as f64).round() as i32,scale)?;
+         this.upload(&pixels)?;
+         eprintln!("panel shadow ready: cached={}x{} sigma={}px input-transparent=true owned=true",width,height,12.*scale);
+@@ -87,23 +86,32 @@ impl Shadow {
+         Ok(())
+     }
+ 
+-    pub fn position(&self, x: f32, y: f32) -> windows_core::Result<()> {
++    pub fn prepare_position(&self, x: f32, y: f32, delta: (i32,i32), previous: (i32,i32)) -> windows_core::Result<Option<(HWND,i32,i32)>> {
+         let hwnd = self.handle.get();
++        if hwnd.is_null() { return Ok(None); }
++        let base=shadow_origin(self.screen.left,self.screen.top,self.padding,self.scale,x,y,(0,0));
++        let (left,top)=shadow_origin(self.screen.left,self.screen.top,self.padding,self.scale,x,y,delta);
++        self.apply_clip(left,top,Some((base.0+previous.0,base.1+previous.1)))?;
++        Ok(Some((hwnd,left,top)))
++    }
++    pub fn finish_position(&self,left:i32,top:i32) -> windows_core::Result<()> {
++        self.apply_clip(left,top,None)
++    }
++    fn apply_clip(&self,left:i32,top:i32,previous:Option<(i32,i32)>) -> windows_core::Result<()> {
++        let hwnd=self.handle.get();
+         if hwnd.is_null() { return Ok(()); }
+-        let left = self.screen.left+(x*self.scale).floor() as i32-self.padding;
+-        let top = self.screen.top+(y*self.scale).floor() as i32-self.padding;
++        let mut clip=((self.work.left-left).clamp(0,self.width),(self.work.top-top).clamp(0,self.height),
++            (self.work.right-left).clamp(0,self.width),(self.work.bottom-top).clamp(0,self.height));
++        if let Some((old_left,old_top))=previous {
++            clip.0=clip.0.max((self.work.left-old_left).clamp(0,self.width));
++            clip.1=clip.1.max((self.work.top-old_top).clamp(0,self.height));
++            clip.2=clip.2.min((self.work.right-old_left).clamp(0,self.width));
++            clip.3=clip.3.min((self.work.bottom-old_top).clamp(0,self.height));
++        }
+         unsafe {
+-            let region = CreateRectRgn((self.work.left-left).clamp(0,self.width),(self.work.top-top).clamp(0,self.height),
+-                (self.work.right-left).clamp(0,self.width),(self.work.bottom-top).clamp(0,self.height));
++            let region = CreateRectRgn(clip.0,clip.1,clip.2.max(clip.0),clip.3.max(clip.1));
+             if region.is_null() { return Err(windows_core::Error::from_thread()); }
+             if SetWindowRgn(hwnd,region,0) == 0 { let error=windows_core::Error::from_thread();DeleteObject(region);return Err(error); }
+-            // Pixels are uploaded once. Animation only moves the cached surface.
+-            if SetWindowPos(hwnd,HWND_TOPMOST,left,top,0,0,SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER) == 0 { return Err(windows_core::Error::from_thread()); }
+-            // Showing an owned topmost window can leave the owner demoted by
+-            // AppWindow's presenter. The host policy applies to the body too.
+-            if GetWindowLongPtrW(self.owner,GWL_EXSTYLE) & WS_EX_TOPMOST as isize == 0 {
+-                if SetWindowPos(self.owner,HWND_TOPMOST,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER) == 0 { return Err(windows_core::Error::from_thread()); }
+-            }
+         }
+         Ok(())
+     }
+@@ -113,6 +121,10 @@ impl Shadow {
+ }
+ impl Drop for Shadow { fn drop(&mut self) { self.destroy(); } }
+ 
++fn shadow_origin(screen_left:i32,screen_top:i32,padding:i32,scale:f32,x:f32,y:f32,delta:(i32,i32)) -> (i32,i32) {
++    (screen_left+(x*scale).floor() as i32-padding+delta.0,screen_top+(y*scale).floor() as i32-padding+delta.1)
++}
++
+ fn mask(size: (i32,i32), rect: RECT, radius: i32) -> windows_core::Result<image::GrayImage> {
+     let mut mask = image::GrayImage::new(size.0 as u32,size.1 as u32);
+     unsafe {
+@@ -163,6 +175,23 @@ fn pixels(size: (i32,i32), padding: i32, radius: i32, scale: f32) -> windows_cor
+ mod tests {
+     use super::*;
+     #[test]
++    fn shadow_and_body_share_integer_motion_at_fractional_dpi() {
++        let mut legacy_diverged=false;
++        for scale in [1.,1.25,1.5,2.] {
++            let base=shadow_origin(0,0,48,scale,660.,520.,(0,0));
++            for reverse in [false,true] {
++                for step in 0..=100 {
++                    let y=if reverse { 520.+561.*step as f32/100. } else { 1081.-561.*step as f32/100. };
++                    let dy=((y-520.)*scale).round() as i32;
++                    let moved=shadow_origin(0,0,48,scale,660.,520.,(0,dy));
++                    assert_eq!((moved.0-base.0,moved.1-base.1),(0,dy));
++                    legacy_diverged|=(y*scale).floor() as i32-48 != moved.1;
++                }
++            }
++        }
++        assert!(legacy_diverged);
++    }
++    #[test]
+     fn shadow_matte_has_fractional_corner_coverage() {
+         let matte=coverage_mask((40,40),RECT{left:4,top:4,right:36,bottom:36},8).unwrap();
+         assert_eq!(matte.get_pixel(20,20).0[0],255);
