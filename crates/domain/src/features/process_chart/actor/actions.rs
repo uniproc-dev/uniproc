@@ -3,6 +3,7 @@ use super::*;
 #[handler]
 fn period(In(this, SelectCpuPeriod(period), cx): In<ProcessChartActor, SelectCpuPeriod>) {
     this.period = period.filter(|p| p.from < p.to);
+    this.top.clear();
     this.push.send(ProcessChartMsg::Selected(this.period));
     if this.period.is_none() {
         this.frozen = None;

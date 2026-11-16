@@ -65,6 +65,10 @@ fn streamed(In(this, message, cx): In<ProcessChartActor, Streamed>) {
 fn inspected(In(this, Inspected { epoch, composition }, cx): In<ProcessChartActor, Inspected>) {
     this.inspecting = false;
     if epoch == this.inspection_epoch {
+        if composition.period.is_some() {
+            this.top = composition.layers.iter().map(|layer| layer.id)
+                .filter(|id| *id != CPU_OTHER_LAYER && *id != CPU_UNATTRIBUTED_LAYER).collect();
+        }
         this.push
             .send(ProcessChartMsg::Composition(Arc::new(composition)));
     }

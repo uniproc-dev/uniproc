@@ -41,6 +41,7 @@ pub(super) struct ProcessChartActor {
     interval: u64,
     period: Option<CpuPeriod>,
     persistent: bool,
+    top: Vec<u64>,
     frozen: Option<Book>,
     frozen_window: Option<CpuPeriod>,
     report_at: Option<u64>,
@@ -72,6 +73,7 @@ impl ProcessChartActor {
             interval,
             period: None,
             persistent: settings.persistent().get(),
+            top: Vec::new(),
             frozen: None,
             frozen_window: None,
             report_at: None,
@@ -123,8 +125,9 @@ impl ProcessChartActor {
         });
         let period = self.period.or(window.filter(|_| persistent));
         let epoch = self.inspection_epoch;
+        let top = self.top.clone();
         Some(async move {
-            let mut composition = book.compose_at(period, window);
+            let mut composition = book.compose_at(period, window, &top);
             book.align_reference(&mut composition, window);
             Inspected { epoch, composition }
         })

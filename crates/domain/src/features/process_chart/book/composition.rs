@@ -144,13 +144,14 @@ impl Book {
 
     #[cfg(test)]
     pub fn compose(&self, requested: Option<CpuPeriod>) -> CpuComposition {
-        self.compose_at(requested, None)
+        self.compose_at(requested, None, &[])
     }
 
     pub fn compose_at(
         &self,
         requested: Option<CpuPeriod>,
         frozen: Option<CpuPeriod>,
+        held: &[u64],
     ) -> CpuComposition {
         let Some(last) = self.totals.back() else {
             return CpuComposition::default();
@@ -306,12 +307,24 @@ impl Book {
                 .then_with(|| contributions[b].area.total_cmp(&contributions[a].area))
                 .then_with(|| records[a].key.cmp(&records[b].key))
         });
-        let top: Vec<_> = order
-            .iter()
-            .copied()
-            .filter(|&i| contributions[i].area > 0.0)
-            .take(4)
-            .collect();
+        let mut top: Vec<_> = held.iter().filter_map(|id| {
+            order.iter().copied().find(|&i| records[i].cell.id == *id)
+        }).take(4).collect();
+        for &candidate in &order {
+            if top.contains(&candidate) { continue; }
+            if top.len() < 4 {
+                top.push(candidate);
+                continue;
+            }
+            let weakest = (0..top.len()).min_by(|&a, &b| {
+                contributions[top[a]].area.total_cmp(&contributions[top[b]].area)
+            }).unwrap();
+            let previous = contributions[top[weakest]].area;
+            let margin = (previous * 0.15).max(duration * 0.3);
+            if contributions[candidate].area > previous + margin {
+                top[weakest] = candidate;
+            }
+        }
         let mut layer_ids: Vec<_> = top.iter().map(|&i| records[i].cell.id).collect();
         layer_ids.extend([CPU_OTHER_LAYER, CPU_UNATTRIBUTED_LAYER]);
         let mut bands: Vec<Vec<(u64, f32, f32)>> = vec![Vec::new(); layer_ids.len()];
@@ -408,6 +421,28 @@ mod tests {
             processes: 1,
             percent: Some(value),
         }
+    }
+
+    #[test]
+    fn near_equal_consumers_keep_their_layers_until_a_clear_challenger_appears() {
+        let mut book = Book::default();
+        let readings = |last| vec![reading("a", 3.0), reading("b", 2.7),
+            reading("c", 2.5), reading("d", 2.0), reading("e", last)];
+        book.take(0, 1000, readings(1.9));
+        book.take_total(0, 1000, Some(20.0), Some(12000.0));
+        let first = book.compose(Some(CpuPeriod { from: 0, to: 1000 }));
+        let held: Vec<_> = first.layers.iter().take(4).map(|layer| layer.id).collect();
+        book.take(1000, 2000, readings(2.1));
+        book.take_total(1000, 2000, Some(20.0), Some(12000.0));
+        let close = book.compose_at(Some(CpuPeriod { from: 1000, to: 2000 }), None, &held);
+        assert_eq!(close.layers.iter().take(4).map(|layer| layer.id).collect::<Vec<_>>(), held);
+        assert_eq!(close.rows.iter().find(|row| &*row.name == "e").unwrap().layer, CPU_OTHER_LAYER);
+        book.take(2000, 3000, readings(2.5));
+        book.take_total(2000, 3000, Some(20.0), Some(12000.0));
+        let clear = book.compose_at(Some(CpuPeriod { from: 2000, to: 3000 }), None, &held);
+        assert_eq!(clear.layers.iter().take(3).map(|layer| layer.id).collect::<Vec<_>>(), held[..3]);
+        assert_ne!(clear.rows.iter().find(|row| &*row.name == "e").unwrap().layer, CPU_OTHER_LAYER);
+        assert_eq!(clear.rows.iter().find(|row| &*row.name == "d").unwrap().layer, CPU_OTHER_LAYER);
     }
 
     #[test]

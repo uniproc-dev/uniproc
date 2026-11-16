@@ -242,8 +242,8 @@ CPU Details currently contains only Temperature and Power charts. CPU identity
 and instruction metadata are intentionally not shown. Power is an optional
 reading in watts; the current published SDK does not expose it, so the production
 adapter supplies None and the page shows no-data feedback. The upstream power
-work is paused by Ignat; do not replace it with TDP/frequency estimates or resume
-that backend work without his instruction. See BACKLOG.md for the pending source.
+work was resumed by Ignat on 2026-11-16. Do not replace it with TDP/frequency
+estimates. See BACKLOG.md for the pending source.
 The CPU package temperature chart uses a bounded shared MetricsState history,
 with unavailable readings clearing it rather than becoming zero Celsius.
 Disk and Network are separate section headings in its resource list, without charts
@@ -334,7 +334,11 @@ The displayed range freezes while recording continues; clearing returns to live 
 Composition runs in background work with one running and one latest pending request.
 Immutable imbl histories share chunks, and epochs reject obsolete period results.
 
-The fixed top four consumers are ranked for the entire period. Other consumers
+The four individual consumers are ranked for the entire period. During live
+composition, existing individual layers retain their
+order until a challenger exceeds the weakest participant by both 15% and a
+0.3-percentage-point contribution over the displayed window. An explicit brush
+starts a fresh ranking. Other consumers
 share one layer; unattributed load is the positive difference from the original
 machine total. Counter excess is reported, never normalized away. The native table
 lists participants with CPU time, average load and matching swatches. Missing process
