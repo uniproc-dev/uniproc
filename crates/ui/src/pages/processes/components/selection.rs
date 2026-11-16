@@ -1,3 +1,4 @@
+use std::collections::HashSet;
 use windows_reactor::InputModifiers;
 
 use super::grouping::Selection;
@@ -20,18 +21,29 @@ impl SelectionSet {
 
     pub(crate) fn individuals(&self) -> Self {
         let mut entries = Vec::new();
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         for (key, pids) in &self.entries {
             if let Selection::Linux(pid) = key {
-                if seen.insert(Selection::Linux(*pid)) { entries.push((Selection::Linux(*pid), Vec::new())); }
+                if seen.insert(Selection::Linux(*pid)) {
+                    entries.push((Selection::Linux(*pid), Vec::new()));
+                }
             } else {
                 for pid in pids {
-                    if seen.insert(Selection::Process(*pid)) { entries.push((Selection::Process(*pid), vec![*pid])); }
+                    if seen.insert(Selection::Process(*pid)) {
+                        entries.push((Selection::Process(*pid), vec![*pid]));
+                    }
                 }
             }
         }
-        let individual = |key| match key { Selection::Group(pid) => Selection::Process(pid), key => key };
-        Self { entries, anchor: self.anchor.map(individual), focus: self.focus.map(individual) }
+        let individual = |key| match key {
+            Selection::Group(pid) => Selection::Process(pid),
+            key => key,
+        };
+        Self {
+            entries,
+            anchor: self.anchor.map(individual),
+            focus: self.focus.map(individual),
+        }
     }
 
     pub(crate) fn primary(&self) -> Option<Selection> {
@@ -51,7 +63,7 @@ impl SelectionSet {
     }
 
     pub(crate) fn pids(&self) -> Vec<u32> {
-        let mut seen = std::collections::HashSet::new();
+        let mut seen = HashSet::new();
         self.entries
             .iter()
             .flat_map(|(_, pids)| pids)
@@ -70,7 +82,7 @@ impl SelectionSet {
         let Some(clicked) = order.iter().find(|(candidate, _)| *candidate == key) else {
             return self.clone();
         };
-        let selected: std::collections::HashSet<_> = self.pids().into_iter().collect();
+        let selected: HashSet<_> = self.pids().into_iter().collect();
         let contains = if matches!(key, Selection::Linux(_)) {
             self.entries.iter().any(|(candidate, _)| *candidate == key)
         } else {
@@ -99,8 +111,7 @@ impl SelectionSet {
                     }
                 };
                 next.focus = Some(key);
-                let mut keys: std::collections::HashSet<_> =
-                    next.entries.iter().map(|(key, _)| *key).collect();
+                let mut keys: HashSet<_> = next.entries.iter().map(|(key, _)| *key).collect();
                 for entry in &order[start.min(end)..=start.max(end)] {
                     if keys.insert(entry.0) {
                         next.entries.push(entry.clone());
@@ -116,7 +127,7 @@ impl SelectionSet {
         next.anchor = Some(key);
         next.focus = Some(key);
         if contains {
-            let removing: std::collections::HashSet<_> = clicked.1.iter().copied().collect();
+            let removing: HashSet<_> = clicked.1.iter().copied().collect();
             next.entries = next
                 .entries
                 .into_iter()

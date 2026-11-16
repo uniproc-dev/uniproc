@@ -1,7 +1,7 @@
+use amethystate::Store;
 use app_contracts::features::sidebar::SidebarState;
 use guinea::prelude::*;
 use guinea_plugin_store::StoreAccess;
-use amethystate::Store;
 
 use super::actor::{Refresh, SidebarActor};
 use super::settings::SidebarSettings;

@@ -1,27 +1,27 @@
 use amethystate::{Field, ReactiveMap};
 use app_contracts::features::processes::ProcessColumn;
 use guicons::icon;
-use guinea::winui::MarkExt;
 use guinea::Mark;
+use guinea::winui::MarkExt;
 use windows_reactor::{
     Border, Button, ButtonStyle, Callback, Grid, GridLength, Orientation, StackPanel, Thickness,
     VerticalAlignment, View,
 };
 
+use super::components::Step;
 use super::components::column_layout::ColumnLayout;
 use super::components::columns::{column_label, section_label};
 use super::components::grouping::{SectionId, SectionOrder};
-use super::components::Step;
 use super::marks::ProcessesSettingsMark;
 use super::page::ProcessesSettingsMaps;
 use crate::l10n::L10n;
-use crate::theme::{setting, size, space, Palette};
-use crate::widgets::breadcrumb::{breadcrumb, Breadcrumb};
+use crate::theme::{Palette, setting, size, space};
+use crate::widgets::breadcrumb::{Breadcrumb, breadcrumb};
 use crate::widgets::button::action_button;
-use crate::widgets::settings_column::settings_column;
 use crate::widgets::setting_card::{
-    card_words, choice, expander_rows, setting_card, setting_expander, setting_switch, SettingCard,
+    SettingCard, card_words, choice, expander_rows, setting_card, setting_expander, setting_switch,
 };
+use crate::widgets::settings_column::settings_column;
 use crate::widgets::text::text;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -133,7 +133,12 @@ impl ProcessesSettingsPage {
         }
     }
 
-    fn memory_card(&self, l10n: &L10n, palette: Palette, forward: &Callback<ProcessesSettingsMsg>) -> View {
+    fn memory_card(
+        &self,
+        l10n: &L10n,
+        palette: Palette,
+        forward: &Callback<ProcessesSettingsMsg>,
+    ) -> View {
         let forward = forward.clone();
         let choice = choice(
             ProcessesSettingsMark::MemoryValues,
@@ -281,9 +286,15 @@ fn expander(
     setting_expander()
         .mark(group.mark())
         .is_expanded(open)
-        .on_is_expanded_changed(move |open: bool| expanded.call(ProcessesSettingsMsg::Expand(group, open)))
+        .on_is_expanded_changed(move |open: bool| {
+            expanded.call(ProcessesSettingsMsg::Expand(group, open))
+        })
         .header(header)
-        .content(expander_rows(rows.into_iter().chain([("reset".to_string(), reset)]).collect()))
+        .content(expander_rows(
+            rows.into_iter()
+                .chain([("reset".to_string(), reset)])
+                .collect(),
+        ))
         .into()
 }
 
@@ -319,13 +330,21 @@ fn reset_row(
     message: ProcessesSettingsMsg,
 ) -> View {
     let forward = forward.clone();
-    let button = action_button(mark, l10n.processes_settings_reset(), None, enabled, move || {
-        forward.call(message);
-    });
+    let button = action_button(
+        mark,
+        l10n.processes_settings_reset(),
+        None,
+        enabled,
+        move || {
+            forward.call(message);
+        },
+    );
     Grid::new()
         .columns([GridLength::Star(1.0), GridLength::Auto])
         .children((
-            text(label).vertical_alignment(VerticalAlignment::Center).grid_column(0),
+            text(label)
+                .vertical_alignment(VerticalAlignment::Center)
+                .grid_column(0),
             Grid::new()
                 .grid_column(1)
                 .vertical_alignment(VerticalAlignment::Center)
@@ -393,8 +412,11 @@ fn row(mark: impl Mark, label: String, (moves, control): (View, Option<View>)) -
                 .into(),
         );
     }
-    let line = Border::new()
-        .mark(mark)
-        .content(Grid::new().columns(columns).column_spacing(space::Card).children(cells));
+    let line = Border::new().mark(mark).content(
+        Grid::new()
+            .columns(columns)
+            .column_spacing(space::Card)
+            .children(cells),
+    );
     (key, line.into())
 }

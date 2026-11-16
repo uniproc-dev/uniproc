@@ -8,6 +8,7 @@ mod parts;
 mod platform;
 mod route_memory;
 mod routes;
+
 #[cfg(test)]
 mod test_agent;
 #[cfg(test)]
@@ -16,10 +17,10 @@ mod test_system;
 mod test_support;
 #[cfg(test)]
 mod services_e2e;
+mod menu;
+mod table_events;
 mod tracing_init;
 mod window_press;
-mod table_events;
-mod menu;
 mod xaml_resources;
 
 mod meta {
@@ -42,7 +43,8 @@ static ALLOC: trace::allocations::Allocator = trace::allocations::allocator(std:
 
 #[cfg(all(feature = "trace-allocations", feature = "dhat-heap"))]
 #[global_allocator]
-static ALLOC: trace::allocations::Allocator<dhat::Alloc> = trace::allocations::allocator(dhat::Alloc);
+static ALLOC: trace::allocations::Allocator<dhat::Alloc> =
+    trace::allocations::allocator(dhat::Alloc);
 
 fn main() -> anyhow::Result<()> {
     #[cfg(feature = "dhat-heap")]
@@ -51,7 +53,9 @@ fn main() -> anyhow::Result<()> {
         .build();
 
     #[cfg(feature = "trace-allocations")]
-    let _allocations = trace::allocations::Profiler::install(trace::allocations::Config { history_capacity: 4096 })?;
+    let _allocations = trace::allocations::Profiler::install(trace::allocations::Config {
+        history_capacity: 4096,
+    })?;
 
     tracing_init::init()?;
     domain::features::agent_link::wait_for_the_copy_it_replaces();
@@ -63,7 +67,11 @@ fn main() -> anyhow::Result<()> {
         *started.borrow_mut() = trace::perfetto::from_env(&sink)?;
         app::app(cx)
     });
-    let trace_result = recording.borrow_mut().take().map(|recording| recording.finish()).transpose();
+    let trace_result = recording
+        .borrow_mut()
+        .take()
+        .map(|recording| recording.finish())
+        .transpose();
     app_result?;
     trace_result?;
     Ok(())

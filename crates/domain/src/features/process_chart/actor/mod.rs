@@ -121,7 +121,11 @@ impl ProcessChartActor {
         let book = self.frozen.as_ref().unwrap_or(&self.book).clone();
         let persistent = self.persistent && self.active && self.presented;
         let window = self.frozen_window.or_else(|| {
-            if persistent { book.inspection_window() } else { None }
+            if persistent {
+                book.inspection_window()
+            } else {
+                None
+            }
         });
         let period = self.period.or(window.filter(|_| persistent));
         let epoch = self.inspection_epoch;

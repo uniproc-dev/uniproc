@@ -1,4 +1,7 @@
+use super::super::book::Reading;
 use super::*;
+use std::collections::BTreeMap;
+use std::time::Duration;
 
 #[handler]
 fn transport(In(this, event, cx): In<ProcessChartActor, CpuTransport>) {
@@ -53,7 +56,7 @@ fn streamed(In(this, message, cx): In<ProcessChartActor, Streamed>) {
                 .latest()
                 .keyed("cpu-watch-retry")
                 .spawn(async move {
-                    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+                    tokio::time::sleep(Duration::from_secs(1)).await;
                     Retry(epoch)
                 });
         }
@@ -66,8 +69,12 @@ fn inspected(In(this, Inspected { epoch, composition }, cx): In<ProcessChartActo
     this.inspecting = false;
     if epoch == this.inspection_epoch {
         if composition.period.is_some() {
-            this.top = composition.layers.iter().map(|layer| layer.id)
-                .filter(|id| *id != CPU_OTHER_LAYER && *id != CPU_UNATTRIBUTED_LAYER).collect();
+            this.top = composition
+                .layers
+                .iter()
+                .map(|layer| layer.id)
+                .filter(|id| *id != CPU_OTHER_LAYER && *id != CPU_UNATTRIBUTED_LAYER)
+                .collect();
         }
         this.push
             .send(ProcessChartMsg::Composition(Arc::new(composition)));
@@ -87,23 +94,21 @@ fn report(In(this, event, _): In<ProcessChartActor, WindowsReportMessage>) {
     }
 }
 
-fn readings(report: &WindowsReport) -> Vec<super::super::book::Reading> {
-    let mut groups = std::collections::BTreeMap::<String, super::super::book::Reading>::new();
+fn readings(report: &WindowsReport) -> Vec<Reading> {
+    let mut groups = BTreeMap::<String, Reading>::new();
     for p in report.processes.iter().filter(|p| p.pid != 0) {
         let key = if p.image_path.is_empty() {
             format!("name:{}", p.name.to_lowercase())
         } else {
             format!("path:{}", p.image_path.to_lowercase())
         };
-        let group = groups
-            .entry(key.clone())
-            .or_insert_with(|| super::super::book::Reading {
-                key,
-                name: p.name.clone(),
-                image: p.image_path.clone(),
-                processes: 0,
-                percent: Some(0.0),
-            });
+        let group = groups.entry(key.clone()).or_insert_with(|| Reading {
+            key,
+            name: p.name.clone(),
+            image: p.image_path.clone(),
+            processes: 0,
+            percent: Some(0.0),
+        });
         group.processes += 1;
         group.percent = group
             .percent

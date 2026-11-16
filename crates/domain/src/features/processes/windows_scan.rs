@@ -26,8 +26,9 @@ mod taskbar {
 
     fn title_of(hwnd: HWND) -> String {
         let mut buffer = [0u16; 512];
-        let len = unsafe { InternalGetWindowText(hwnd, PWSTR(buffer.as_mut_ptr()), buffer.len() as i32) }
-            .max(0) as usize;
+        let len =
+            unsafe { InternalGetWindowText(hwnd, PWSTR(buffer.as_mut_ptr()), buffer.len() as i32) }
+                .max(0) as usize;
         String::from_utf16_lossy(&buffer[..len])
     }
 
@@ -73,7 +74,10 @@ mod taskbar {
     unsafe extern "system" fn find_core(hwnd: HWND, lparam: LPARAM) -> BOOL {
         let search = unsafe { &mut *(lparam.0 as *mut CoreSearch) };
         let matches = class_of(hwnd) == UWP_CORE
-            && search.title.as_ref().is_none_or(|title| title_of(hwnd) == *title);
+            && search
+                .title
+                .as_ref()
+                .is_none_or(|title| title_of(hwnd) == *title);
         if matches {
             search.pid = Some(pid_of(hwnd));
             BOOL(0)
@@ -133,7 +137,10 @@ mod taskbar {
     pub fn app_windows() -> AppWindows {
         let mut windows = AppWindows::default();
         unsafe {
-            let _ = EnumWindows(Some(collect), LPARAM(&mut windows as *mut AppWindows as isize));
+            let _ = EnumWindows(
+                Some(collect),
+                LPARAM(&mut windows as *mut AppWindows as isize),
+            );
         }
         windows
     }

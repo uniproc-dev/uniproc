@@ -24,5 +24,12 @@ plugin! {
 
 #[builds]
 fn platform(_app: &mut PluginBuilder, deps: PlatformDeps) -> anyhow::Result<Platform> {
-    Ok(Platform(deps.processes, deps.services, deps.system, deps.wsl, deps.agent_link, deps.activity))
+    Ok(Platform(
+        deps.processes,
+        deps.services,
+        deps.system,
+        deps.wsl,
+        deps.agent_link,
+        deps.activity,
+    ))
 }

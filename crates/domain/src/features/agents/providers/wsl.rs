@@ -14,6 +14,7 @@ use guinea::prelude::*;
 use ogurpchik::auth::handshake::{HandshakeMode, Protocol, authenticate_client};
 use ogurpchik::endpoint::Endpoint;
 use ogurpchik::rpc::{RpcSession, Side, spawn_session};
+use std::fmt::Formatter;
 use std::io::Write;
 use std::os::windows::process::CommandExt;
 use std::process::{Child, Command, Stdio};
@@ -100,7 +101,11 @@ fn launch_agent(distro: &str, agent_path: &str, secret: &str) -> anyhow::Result<
 
 fn generate_secret() -> String {
     let mut secret = String::with_capacity(64);
-    for byte in Uuid::new_v4().as_bytes().iter().chain(Uuid::new_v4().as_bytes()) {
+    for byte in Uuid::new_v4()
+        .as_bytes()
+        .iter()
+        .chain(Uuid::new_v4().as_bytes())
+    {
         secret.push_str(&format!("{byte:02x}"));
     }
     secret
@@ -139,7 +144,9 @@ impl Listener {
     async fn deliver(&self, pushed: Pushed) -> Result<(), capnp::Error> {
         let gone = || capnp::Error::failed("nobody watches the WSL agent any more".into());
         let (taken, answer) = oneshot::channel();
-        self.updates.unbounded_send(Delivery { pushed, taken }).map_err(|_| gone())?;
+        self.updates
+            .unbounded_send(Delivery { pushed, taken })
+            .map_err(|_| gone())?;
         answer.await.map_err(|_| gone())
     }
 }
@@ -150,7 +157,11 @@ impl agent_listener::Server for Listener {
         params: agent_listener::UpdateParams,
         _: agent_listener::UpdateResults,
     ) -> Result<(), capnp::Error> {
-        let pushed = match params.get().map_err(anyhow::Error::from).and_then(decode::update) {
+        let pushed = match params
+            .get()
+            .map_err(anyhow::Error::from)
+            .and_then(decode::update)
+        {
             Ok(update) => Pushed::Update(update),
             Err(err) => Pushed::Unreadable(err),
         };
@@ -230,11 +241,7 @@ impl RpcService for WslRpc {
             .await
             .map_err(|e| anyhow!("{e:#}"))?;
 
-        authenticate_client(
-            &mut conn,
-            &HandshakeMode::hmac(secret.into_bytes()),
-            LINUX,
-        )
+        authenticate_client(&mut conn, &HandshakeMode::hmac(secret.into_bytes()), LINUX)
             .await
             .map_err(|e| anyhow!("{e:#}"))?;
 
@@ -244,7 +251,10 @@ impl RpcService for WslRpc {
         }))
     }
 
-    async fn dispatch(session: Self::Session, request: Self::Request) -> anyhow::Result<Self::Reply> {
+    async fn dispatch(
+        session: Self::Session,
+        request: Self::Request,
+    ) -> anyhow::Result<Self::Reply> {
         let client = session.remote();
 
         match request {
@@ -259,7 +269,9 @@ impl RpcService for WslRpc {
             } => {
                 let mut request = client.watch_request();
                 spec(interval, request.get().init_spec());
-                request.get().set_listener(capnp_rpc::new_client(Listener { updates }));
+                request
+                    .get()
+                    .set_listener(capnp_rpc::new_client(Listener { updates }));
                 let handle = request.send().promise.await?.get()?.get_handle()?;
                 compio::runtime::spawn(async move {
                     let _handle = handle;
@@ -291,8 +303,10 @@ pub struct WslClient {
 }
 
 impl std::fmt::Debug for WslClient {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WslClient").field("rpc", &self.rpc).finish_non_exhaustive()
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WslClient")
+            .field("rpc", &self.rpc)
+            .finish_non_exhaustive()
     }
 }
 
@@ -332,7 +346,11 @@ impl WslClient {
         let mut feed = self.feed.lock().await;
         loop {
             let interval = (self.interval)();
-            if feed.watch.as_ref().is_none_or(|(held, _)| *held != interval) {
+            if feed
+                .watch
+                .as_ref()
+                .is_none_or(|(held, _)| *held != interval)
+            {
                 feed.watch = None;
                 feed.reports = LinuxReports::default();
                 feed.watch = Some((interval, self.watch(interval).await?));
@@ -375,8 +393,14 @@ impl AgentBackend for WslBackend {
     type ScanMessage = RemoteScanResult;
     const NAME: &'static str = "WSL";
 
-    async fn connect(timeout: Duration, update_interval_ms: Field<u64>) -> anyhow::Result<Self::Client> {
-        WslClient::connect(timeout, move || Duration::from_millis(update_interval_ms.get())).await
+    async fn connect(
+        timeout: Duration,
+        update_interval_ms: Field<u64>,
+    ) -> anyhow::Result<Self::Client> {
+        WslClient::connect(timeout, move || {
+            Duration::from_millis(update_interval_ms.get())
+        })
+        .await
     }
 
     async fn ping(client: &Self::Client) -> anyhow::Result<i32> {
@@ -388,7 +412,10 @@ impl AgentBackend for WslBackend {
     }
 
     #[instrument(skip(client, cx), level = "debug", fields(target = "wsl"), err)]
-    async fn perform_scan(client: &Self::Client, cx: &AsyncContext<GenericAgentActor<Self>>) -> anyhow::Result<()> {
+    async fn perform_scan(
+        client: &Self::Client,
+        cx: &AsyncContext<GenericAgentActor<Self>>,
+    ) -> anyhow::Result<()> {
         let report = client.report().await?;
         cx.publish(RemoteScanResult::Scan(RemoteScan {
             schema_id: SCHEMA_ID,
@@ -400,8 +427,14 @@ impl AgentBackend for WslBackend {
         Ok(())
     }
 
-    fn create_runtime_event(state: AgentConnectionState, latency: Option<i32>) -> Self::RuntimeEvent {
-        WslAgentRuntimeEvent { state, latency_ms: latency }
+    fn create_runtime_event(
+        state: AgentConnectionState,
+        latency: Option<i32>,
+    ) -> Self::RuntimeEvent {
+        WslAgentRuntimeEvent {
+            state,
+            latency_ms: latency,
+        }
     }
 
     fn scan_unavailable(state: AgentConnectionState) -> Self::ScanMessage {

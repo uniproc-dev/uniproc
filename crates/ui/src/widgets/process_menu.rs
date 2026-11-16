@@ -1,20 +1,20 @@
 use std::sync::Arc;
 
-use app_contracts::features::agents::ProcessPriority;
-use app_contracts::features::services::ServicesState;
 use crate::widgets::service_menu::ServiceMenuCommand;
+use app_contracts::features::agents::ProcessPriority;
 use app_contracts::features::processes::{
-    GroupCommand, PinnedProcess, ProcessColumn, ProcessCommand, ProcessRow, ProcessStatus, ProcessWindow,
-    WindowCommand,
+    GroupCommand, PinnedProcess, ProcessColumn, ProcessCommand, ProcessRow, ProcessStatus,
+    ProcessWindow, WindowCommand,
 };
+use app_contracts::features::services::ServicesState;
 use guicons::icon;
 use windows_reactor::{Border, Callback};
 
 use crate::pages::processes::ProcessesMark;
 
 use crate::l10n::L10n;
-use crate::theme::{size, Palette};
-use crate::widgets::popup_menu::{popup_menu, MenuLine, PopupMenu, PopupContent};
+use crate::theme::{Palette, size};
+use crate::widgets::popup_menu::{MenuLine, PopupContent, PopupMenu, popup_menu};
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum MenuTarget {
@@ -30,14 +30,16 @@ pub enum MenuTarget {
 impl MenuTarget {
     pub fn pin(&self) -> Option<(Arc<str>, PinnedProcess)> {
         match self {
-            Self::Process(row) | Self::Group { leader: row } | Self::Absent { image: row } => Some((
-                row.name.clone(),
-                PinnedProcess {
-                    exe_path: row.exe_path.to_string(),
-                    package_full_name: row.package_full_name.to_string(),
-                    display_name: row.display_name.to_string(),
-                },
-            )),
+            Self::Process(row) | Self::Group { leader: row } | Self::Absent { image: row } => {
+                Some((
+                    row.name.clone(),
+                    PinnedProcess {
+                        exe_path: row.exe_path.to_string(),
+                        package_full_name: row.package_full_name.to_string(),
+                        display_name: row.display_name.to_string(),
+                    },
+                ))
+            }
             Self::Window { .. } | Self::Service { .. } | Self::Many | Self::Columns => None,
         }
     }
@@ -76,7 +78,10 @@ pub enum MenuCommand {
     Group(GroupCommand),
     ShowPriority,
     Process(ProcessCommand),
-    Window { handle: isize, command: WindowCommand },
+    Window {
+        handle: isize,
+        command: WindowCommand,
+    },
     Service(ServiceMenuCommand),
     ToggleColumn(ProcessColumn),
     OpenSettings,
@@ -140,7 +145,12 @@ fn is_suspended(row: &ProcessRow) -> bool {
     row.details.status == ProcessStatus::Suspended
 }
 
-fn group_lines(leader: &ProcessRow, members: &[ProcessRow], pinned: bool, l10n: &L10n) -> Vec<Line> {
+fn group_lines(
+    leader: &ProcessRow,
+    members: &[ProcessRow],
+    pinned: bool,
+    l10n: &L10n,
+) -> Vec<Line> {
     let count = members.len() as i64;
     let acting: Vec<&ProcessRow> = members.iter().filter(|row| row.takes_actions()).collect();
     let mut lines = Vec::from(pin_lines(pinned, l10n));
@@ -169,14 +179,23 @@ fn group_lines(leader: &ProcessRow, members: &[ProcessRow], pinned: bool, l10n: 
             MenuCommand::Group(GroupCommand::Resume),
         ));
     }
-    lines.push(Line::entry(
-        ProcessesMark::MenuPriority,
-        icon!(top_speed).size(size::Icon).build_element(),
-        l10n.processes_menu_priority(),
-        MenuCommand::ShowPriority,
-    ).enabled_if(!acting.is_empty()));
+    lines.push(
+        Line::entry(
+            ProcessesMark::MenuPriority,
+            icon!(top_speed).size(size::Icon).build_element(),
+            l10n.processes_menu_priority(),
+            MenuCommand::ShowPriority,
+        )
+        .enabled_if(!acting.is_empty()),
+    );
     lines.push(Line::Separator);
-    lines.extend(file_lines(members.iter().find(|row| !row.exe_path.is_empty()).unwrap_or(leader), l10n));
+    lines.extend(file_lines(
+        members
+            .iter()
+            .find(|row| !row.exe_path.is_empty())
+            .unwrap_or(leader),
+        l10n,
+    ));
     lines
 }
 
@@ -229,20 +248,36 @@ fn process_lines(row: &ProcessRow, pinned: bool, l10n: &L10n) -> Vec<Line> {
 
 fn priority_lines(current: Option<ProcessPriority>, l10n: &L10n) -> Vec<Line> {
     [
-        (ProcessPriority::Realtime, ProcessesMark::MenuPriorityRealtime, l10n.processes_menu_priority_realtime()),
-        (ProcessPriority::High, ProcessesMark::MenuPriorityHigh, l10n.processes_menu_priority_high()),
+        (
+            ProcessPriority::Realtime,
+            ProcessesMark::MenuPriorityRealtime,
+            l10n.processes_menu_priority_realtime(),
+        ),
+        (
+            ProcessPriority::High,
+            ProcessesMark::MenuPriorityHigh,
+            l10n.processes_menu_priority_high(),
+        ),
         (
             ProcessPriority::AboveNormal,
             ProcessesMark::MenuPriorityAboveNormal,
             l10n.processes_menu_priority_above_normal(),
         ),
-        (ProcessPriority::Normal, ProcessesMark::MenuPriorityNormal, l10n.processes_menu_priority_normal()),
+        (
+            ProcessPriority::Normal,
+            ProcessesMark::MenuPriorityNormal,
+            l10n.processes_menu_priority_normal(),
+        ),
         (
             ProcessPriority::BelowNormal,
             ProcessesMark::MenuPriorityBelowNormal,
             l10n.processes_menu_priority_below_normal(),
         ),
-        (ProcessPriority::Idle, ProcessesMark::MenuPriorityLow, l10n.processes_menu_priority_low()),
+        (
+            ProcessPriority::Idle,
+            ProcessesMark::MenuPriorityLow,
+            l10n.processes_menu_priority_low(),
+        ),
     ]
     .into_iter()
     .map(|(priority, mark, label)| {
@@ -251,7 +286,12 @@ fn priority_lines(current: Option<ProcessPriority>, l10n: &L10n) -> Vec<Line> {
         } else {
             Border::new().width(size::Icon).height(size::Icon).into()
         };
-        Line::entry(mark, icon, label, MenuCommand::Process(ProcessCommand::Priority(priority)))
+        Line::entry(
+            mark,
+            icon,
+            label,
+            MenuCommand::Process(ProcessCommand::Priority(priority)),
+        )
     })
     .collect()
 }
@@ -320,7 +360,12 @@ fn column_lines(columns: &[(ProcessColumn, bool)], l10n: &L10n) -> Vec<Line> {
             } else {
                 Border::new().width(size::Icon).height(size::Icon).into()
             };
-            Some(Line::entry(mark, icon, column_label(l10n, column), MenuCommand::ToggleColumn(column)))
+            Some(Line::entry(
+                mark,
+                icon,
+                column_label(l10n, column),
+                MenuCommand::ToggleColumn(column),
+            ))
         })
         .collect();
     lines.push(Line::Separator);
@@ -356,15 +401,32 @@ pub fn context_menu(menu: &OpenMenu, inputs: MenuInputs<'_>) -> PopupContent {
         on_dismiss,
     } = inputs;
     if let MenuTarget::Service { name } = &menu.target {
-        return crate::widgets::service_menu::service_menu((menu.x, menu.y), name, services, l10n, palette,
-            Callback::new(move |kind| on_command.call(MenuCommand::Service(kind))), on_dismiss);
+        return crate::widgets::service_menu::service_menu(
+            (menu.x, menu.y),
+            name,
+            services,
+            l10n,
+            palette,
+            Callback::new(move |kind| on_command.call(MenuCommand::Service(kind))),
+            on_dismiss,
+        );
     }
     let lines = match &menu.target {
         MenuTarget::Many | MenuTarget::Group { .. } if menu.priority => {
-            let current = members.first().and_then(|row| row.details.priority).filter(|priority| members.iter().all(|row| row.details.priority == Some(*priority)));
+            let current = members
+                .first()
+                .and_then(|row| row.details.priority)
+                .filter(|priority| {
+                    members
+                        .iter()
+                        .all(|row| row.details.priority == Some(*priority))
+                });
             priority_lines(current, l10n)
         }
-        MenuTarget::Many => members.first().map(|row| group_lines(row, members, pinned, l10n)).unwrap_or_default(),
+        MenuTarget::Many => members
+            .first()
+            .map(|row| group_lines(row, members, pinned, l10n))
+            .unwrap_or_default(),
         MenuTarget::Process(row) if menu.priority => priority_lines(row.details.priority, l10n),
         MenuTarget::Process(row) => process_lines(row, pinned, l10n),
         MenuTarget::Group { leader } => group_lines(leader, members, pinned, l10n),

@@ -3,10 +3,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use app_contracts::features::agents::{
-    Architecture, DpiAwareness, ExtendedCfg, GpuEngineId, GpuEngineKind, IoPriority, Isolation, Mitigations,
-    ProcessPriority, ProcessRunState, SignatureStatus, StackProtection, UacVirtualization, WindowsAction,
-    WindowsGpu, WindowsGpuEngine, WindowsMachineStats, WindowsProcessStats, WindowsProcessorStats, WindowsReport,
-    WindowsServiceState, WindowsServiceStats, WindowsServiceStartType, WindowsSystemStats, WindowsCpuInventory,
+    Architecture, DpiAwareness, ExtendedCfg, GpuEngineId, GpuEngineKind, IoPriority, Isolation,
+    Mitigations, ProcessPriority, ProcessRunState, SignatureStatus, StackProtection,
+    UacVirtualization, WindowsAction, WindowsCpuInventory, WindowsGpu, WindowsGpuEngine,
+    WindowsMachineStats, WindowsProcessStats, WindowsProcessorStats, WindowsReport,
+    WindowsServiceStartType, WindowsServiceState, WindowsServiceStats, WindowsSystemStats,
 };
 use uniproc_windows_agent::api::{self, MachineMetric, MachineMetrics, MetricSpec, ProcessMetrics};
 
@@ -50,7 +51,11 @@ struct ProcessGpu {
 impl Reports {
     #[tracing::instrument(skip_all, level = "debug", fields(full = update.changes.full, passports = update.changes.passports.len(), left = update.changes.left.len()))]
     pub fn report(&mut self, update: &api::Update) -> WindowsReport {
-        let api::Update { snapshot, sample, changes } = update;
+        let api::Update {
+            snapshot,
+            sample,
+            changes,
+        } = update;
         self.keep_passports(&snapshot.processes.value, changes);
         self.keep_states(&snapshot.states.value, changes);
         if changes.full || changes.services {
@@ -58,7 +63,9 @@ impl Reports {
         }
 
         let elapsed = machine_time(self.machine_cpu, sample.machine.cpu);
-        let wall = self.sampled_at.map_or(0, |before| sample.sampled_at.saturating_sub(before));
+        let wall = self
+            .sampled_at
+            .map_or(0, |before| sample.sampled_at.saturating_sub(before));
         let gpu = self.process_gpu(sample, wall);
         let columns = &sample.columns;
         let mut cpu_times = HashMap::with_capacity(sample.pids.len());
@@ -79,9 +86,9 @@ impl Reports {
                 let passport = self.passports.get(&key)?;
                 let gpu = gpu.get(&row);
                 Some(WindowsProcessStats {
-                    cpu_percent: before
-                        .zip(cpu_time)
-                        .map_or(0.0, |(before, now)| share(now.saturating_sub(before), elapsed)),
+                    cpu_percent: before.zip(cpu_time).map_or(0.0, |(before, now)| {
+                        share(now.saturating_sub(before), elapsed)
+                    }),
                     cpu_cycles: at(&columns.cpu_cycles, row),
                     working_set_bytes: at(&columns.working_set, row),
                     vm_working_set_bytes: read(&columns.vm_working_set, row),
@@ -135,7 +142,9 @@ impl Reports {
     }
 
     pub fn machine_sample(&mut self, sample: &api::Sample) -> WindowsMachineStats {
-        let wall = self.sampled_at.map_or(0, |before| sample.sampled_at.saturating_sub(before));
+        let wall = self
+            .sampled_at
+            .map_or(0, |before| sample.sampled_at.saturating_sub(before));
         let machine = self.machine(&sample.machine, wall);
         self.machine_cpu = sample.machine.cpu;
         self.processors = sample.machine.processors.clone();
@@ -152,14 +161,21 @@ impl Reports {
         let mut busiest: HashMap<usize, ProcessGpu> = HashMap::new();
         for entry in engines {
             let row = entry.row as usize;
-            let (Some(&pid), Some(&sequence_number)) = (sample.pids.get(row), sample.sequence_numbers.get(row)) else {
+            let (Some(&pid), Some(&sequence_number)) =
+                (sample.pids.get(row), sample.sequence_numbers.get(row))
+            else {
                 continue;
             };
             let key = ((pid, sequence_number), (entry.adapter_luid, entry.engine));
             let before = self.gpu_times.get(&key).copied();
             times.insert(key, entry.running_time);
-            let percent = before.map_or(0.0, |before| share(entry.running_time.wrapping_sub(before), wall));
-            let engine = GpuEngineId { adapter_luid: entry.adapter_luid, ordinal: entry.engine };
+            let percent = before.map_or(0.0, |before| {
+                share(entry.running_time.wrapping_sub(before), wall)
+            });
+            let engine = GpuEngineId {
+                adapter_luid: entry.adapter_luid,
+                ordinal: entry.engine,
+            };
             match busiest.get(&row) {
                 Some(kept) if kept.percent >= percent => {}
                 _ => {
@@ -173,7 +189,11 @@ impl Reports {
 
     fn keep_states(&mut self, states: &api::ProcessStates, changes: &api::Changes) {
         if changes.full {
-            self.states = states.states.iter().map(|state| (state_key(state), run_state(state))).collect();
+            self.states = states
+                .states
+                .iter()
+                .map(|state| (state_key(state), run_state(state)))
+                .collect();
             return;
         }
         for left in &changes.left {
@@ -183,7 +203,11 @@ impl Reports {
             return;
         }
         let changed: HashSet<Key> = changes.states.iter().copied().collect();
-        for state in states.states.iter().filter(|state| changed.contains(&state_key(state))) {
+        for state in states
+            .states
+            .iter()
+            .filter(|state| changed.contains(&state_key(state)))
+        {
             self.states.insert(state_key(state), run_state(state));
         }
     }
@@ -193,18 +217,31 @@ impl Reports {
         let memory = sample.memory.unwrap_or_default();
         let disk = sample.disk.unwrap_or_default();
         let network = sample.network.unwrap_or_default();
-        let whole = breakdown(self.machine_cpu.map(Times::of_machine), sample.cpu.map(Times::of_machine));
+        let whole = breakdown(
+            self.machine_cpu.map(Times::of_machine),
+            sample.cpu.map(Times::of_machine),
+        );
         let processors = match (self.processors.as_deref(), sample.processors.as_deref()) {
             (Some(before), Some(now)) if before.len() == now.len() => before
                 .iter()
                 .zip(now)
-                .map(|(before, now)| breakdown(Some(Times::of_processor(before)), Some(Times::of_processor(now))))
+                .map(|(before, now)| {
+                    breakdown(
+                        Some(Times::of_processor(before)),
+                        Some(Times::of_processor(now)),
+                    )
+                })
                 .collect(),
-            (_, Some(now)) => now.iter().map(|_| WindowsProcessorStats::default()).collect(),
+            (_, Some(now)) => now
+                .iter()
+                .map(|_| WindowsProcessorStats::default())
+                .collect(),
             _ => Arc::from([]),
         };
         WindowsMachineStats {
-            cpu_package_power_watts: sample.cpu_package_power_watts.filter(|watts| watts.is_finite() && *watts >= 0.0),
+            cpu_package_power_watts: sample
+                .cpu_package_power_watts
+                .filter(|watts| watts.is_finite() && *watts >= 0.0),
             system_stats: sample
                 .system_stats
                 .as_ref()
@@ -228,7 +265,10 @@ impl Reports {
                     hypervisor_present: value.hypervisor_present,
                 })
             }),
-            cpu_name: sample.cpu_name.as_ref().map(|name| Arc::from(name.as_str())),
+            cpu_name: sample
+                .cpu_name
+                .as_ref()
+                .map(|name| Arc::from(name.as_str())),
             total_physical_bytes: memory.total_physical,
             available_physical_bytes: memory.available_physical,
             commit_limit_bytes: memory.commit_limit,
@@ -272,8 +312,9 @@ impl Reports {
                             ordinal: engine.ordinal,
                             kind: engine_kind(engine.kind),
                             name: Arc::from(engine.name.as_str()),
-                            busy_percent: before
-                                .map_or(0.0, |before| share(engine.running_time.wrapping_sub(before), wall)),
+                            busy_percent: before.map_or(0.0, |before| {
+                                share(engine.running_time.wrapping_sub(before), wall)
+                            }),
                             frequency_hz: engine.frequency,
                             max_frequency_hz: engine.max_frequency,
                         }
@@ -286,7 +327,8 @@ impl Reports {
                     dedicated_usage_bytes: adapter.dedicated_usage,
                     shared_limit_bytes: adapter.shared_limit,
                     shared_usage_bytes: adapter.shared_usage,
-                    temperature_celsius: (adapter.temperature > 0).then(|| adapter.temperature as f32 / 10.0),
+                    temperature_celsius: (adapter.temperature > 0)
+                        .then(|| adapter.temperature as f32 / 10.0),
                     fan_rpm: adapter.fan_rpm,
                     power_percent: adapter.power as f32 / 10.0,
                     memory_frequency_hz: adapter.memory_frequency,
@@ -300,7 +342,10 @@ impl Reports {
 
     fn keep_passports(&mut self, processes: &[api::ProcessInfo], changes: &api::Changes) {
         if changes.full {
-            self.passports = processes.iter().map(|info| (key(info), passport(info))).collect();
+            self.passports = processes
+                .iter()
+                .map(|info| (key(info), passport(info)))
+                .collect();
             return;
         }
         for left in &changes.left {
@@ -342,7 +387,11 @@ fn at32(column: &Option<Arc<[u32]>>, row: usize) -> u32 {
 }
 
 fn wrapping(column: &Option<Arc<[u32]>>, row: usize) -> u32 {
-    column.as_deref().and_then(|values| values.get(row)).copied().unwrap_or_default()
+    column
+        .as_deref()
+        .and_then(|values| values.get(row))
+        .copied()
+        .unwrap_or_default()
 }
 
 fn state_key(state: &api::ProcessState) -> Key {
@@ -638,7 +687,10 @@ pub fn command(action: WindowsAction) -> api::Command {
         WindowsAction::Kill { pid } => api::Command::Kill { pid },
         WindowsAction::Suspend { pid } => api::Command::Suspend { pid },
         WindowsAction::Resume { pid } => api::Command::Resume { pid },
-        WindowsAction::SetPriority { pid, priority: p } => api::Command::SetPriority { pid, priority: priority(p) },
+        WindowsAction::SetPriority { pid, priority: p } => api::Command::SetPriority {
+            pid,
+            priority: priority(p),
+        },
         WindowsAction::SetAffinity { pid, mask } => api::Command::SetAffinity { pid, mask },
         WindowsAction::ServiceStart { name } => api::Command::ServiceStart { name },
         WindowsAction::ServiceStop { name } => api::Command::ServiceStop { name },

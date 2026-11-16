@@ -1,4 +1,5 @@
 use anyhow::Result;
+use std::path::Path;
 use windows_core::HSTRING;
 
 pub fn executable_path(command: &str) -> Result<String> {
@@ -26,7 +27,7 @@ pub fn executable_path(command: &str) -> Result<String> {
             .filter(|(_, ch)| ch.is_whitespace())
             .map(|(at, _)| &expanded[..at])
             .chain(std::iter::once(expanded.as_str()));
-        if let Some(path) = candidates.find(|path| std::path::Path::new(path).is_file()) {
+        if let Some(path) = candidates.find(|path| Path::new(path).is_file()) {
             return Ok(path.to_owned());
         }
     }

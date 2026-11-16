@@ -16,27 +16,69 @@ pub fn selection_indicator() -> windows_reactor::Border {
         .margin(Thickness::new(5.0, 0.0, 0.0, 0.0))
 }
 
-pub fn selection_indicator_for(height: f64, band: crate::widgets::table_cell::Highlight) -> windows_reactor::View {
-    use windows_reactor::{Border, CornerRadius, HorizontalAlignment, ThemeBrush, Thickness, VerticalAlignment};
-    if band.top && band.bottom { return selection_indicator().into(); }
+pub fn selection_indicator_for(
+    height: f64,
+    band: crate::widgets::table_cell::Highlight,
+) -> windows_reactor::View {
+    use windows_reactor::{
+        Border, CornerRadius, HorizontalAlignment, ThemeBrush, Thickness, VerticalAlignment,
+    };
+    if band.top && band.bottom {
+        return selection_indicator().into();
+    }
     let reach = (height + 16.0) / 2.0;
-    let bar = Border::new().width(3.0).background(ThemeBrush::Accent)
+    let bar = Border::new()
+        .width(3.0)
+        .background(ThemeBrush::Accent)
         .horizontal_alignment(HorizontalAlignment::Left)
         .margin(Thickness::new(5.0, 0.0, 0.0, 0.0))
-        .corner_radius(CornerRadius::new(if band.top { 2.0 } else { 0.0 }, if band.top { 2.0 } else { 0.0 }, if band.bottom { 2.0 } else { 0.0 }, if band.bottom { 2.0 } else { 0.0 }));
+        .corner_radius(CornerRadius::new(
+            if band.top {
+                2.0
+            } else {
+                0.0
+            },
+            if band.top {
+                2.0
+            } else {
+                0.0
+            },
+            if band.bottom {
+                2.0
+            } else {
+                0.0
+            },
+            if band.bottom {
+                2.0
+            } else {
+                0.0
+            },
+        ));
     match (band.top, band.bottom) {
-        (true, false) => bar.height(reach).vertical_alignment(VerticalAlignment::Bottom),
+        (true, false) => bar
+            .height(reach)
+            .vertical_alignment(VerticalAlignment::Bottom),
         (false, true) => bar.height(reach).vertical_alignment(VerticalAlignment::Top),
         _ => bar.vertical_alignment(VerticalAlignment::Stretch),
-    }.into()
+    }
+    .into()
 }
 
-pub fn selected_cell(content: impl Into<windows_reactor::View>, selected: bool, mark: impl guinea::Mark) -> windows_reactor::View {
+pub fn selected_cell(
+    content: impl Into<windows_reactor::View>,
+    selected: bool,
+    mark: impl guinea::Mark,
+) -> windows_reactor::View {
     use guinea::winui::MarkExt;
-    use windows_reactor::{keyed, Grid};
+    use windows_reactor::{Grid, keyed};
     let mut layers = vec![keyed("content", content.into())];
-    if selected { layers.push(keyed("selection", selection_indicator().mark(mark))); }
-    Grid::new().height(crate::theme::size::ProcessRow).keyed_children(layers).into()
+    if selected {
+        layers.push(keyed("selection", selection_indicator().mark(mark)));
+    }
+    Grid::new()
+        .height(crate::theme::size::ProcessRow)
+        .keyed_children(layers)
+        .into()
 }
 
 pub fn keep_place<T, K: PartialEq>(
@@ -63,7 +105,10 @@ pub struct Pinned<T, K> {
 
 impl<T, K> Default for Pinned<T, K> {
     fn default() -> Self {
-        Self { place: None, held: None }
+        Self {
+            place: None,
+            held: None,
+        }
     }
 }
 
@@ -74,14 +119,22 @@ impl<T: Clone, K: PartialEq + Clone> Pinned<T, K> {
             *self = Self::default();
             return placed;
         };
-        if self.place.as_ref().is_some_and(|(pinned, _)| pinned != &selected) {
+        if self
+            .place
+            .as_ref()
+            .is_some_and(|(pinned, _)| pinned != &selected)
+        {
             *self = Self::default();
         }
         let holds = |item: &T| key(item) == selected;
         if !placed.iter().any(holds)
             && let Some(held) = self.held.clone()
         {
-            let at = self.place.as_ref().map_or(0, |(_, at)| *at).min(placed.len());
+            let at = self
+                .place
+                .as_ref()
+                .map_or(0, |(_, at)| *at)
+                .min(placed.len());
             placed.insert(at, held);
         }
         self.place = keep_place(&mut placed, selected.clone(), holds, self.place.take());

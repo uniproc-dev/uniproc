@@ -39,7 +39,11 @@ pub(super) fn sort_rows(rows: &mut [ServiceRow], column: ServiceColumn, descendi
             ServiceColumn::ServiceType => a.service_type.cmp(&b.service_type),
         };
         let ord = ord.then_with(|| a.name.cmp(&b.name));
-        if descending { ord.reverse() } else { ord }
+        if descending {
+            ord.reverse()
+        } else {
+            ord
+        }
     });
 }
 

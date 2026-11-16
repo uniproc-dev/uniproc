@@ -1,7 +1,7 @@
+use amethystate::Store;
 use app_contracts::features::settings::SettingsState;
 use guinea::prelude::*;
 use guinea_plugin_store::StoreAccess;
-use amethystate::Store;
 
 use super::actor::SettingsActor;
 use super::settings::GeneralSettings;

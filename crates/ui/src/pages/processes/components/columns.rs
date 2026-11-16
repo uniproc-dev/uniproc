@@ -1,34 +1,47 @@
+use super::super::page::ProcessesMsg;
 pub(crate) use crate::widgets::process_menu::column_label;
-use app_contracts::machine::MachineSummary;
 use crate::widgets::selection::selection_indicator_for as selection_bar_for;
+use crate::widgets::table::CellFn;
+use app_contracts::machine::MachineSummary;
+use context::IconCache;
+use context::IconRequest;
 use std::rc::Rc;
+use std::sync::Arc;
 
+use crate::widgets::table::{
+    ColumnSpec, heading_frame as header_frame, heading_label, heading_menu as with_column_menu,
+    heading_sort,
+};
 use app_contracts::features::agents::{Architecture, EnvironmentKind, Isolation};
 use app_contracts::features::processes::{
-    ProcessView, HostedService, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus, ProcessWindow,
+    HostedService, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus, ProcessView,
+    ProcessWindow,
 };
 use app_contracts::features::settings::Units;
 use guicons::icon;
-use crate::widgets::table::{ColumnSpec, heading_frame as header_frame, heading_label, heading_menu as with_column_menu, heading_sort};
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, EncodedImage, Grid, GridLength, HorizontalAlignment,
-    Image, Orientation, PointerEventInfo, ResourceOverrides, StackPanel, TextTrimming, TextWrapping, ThemeBrush, Thickness,
-    Tooltip, TooltipExt, VerticalAlignment, View,
+    Border, Button, ButtonStyle, Callback, Color, EncodedImage, Grid, GridLength,
+    HorizontalAlignment, Image, Orientation, PointerEventInfo, ResourceOverrides, StackPanel,
+    TextTrimming, TextWrapping, ThemeBrush, Thickness, Tooltip, TooltipExt, VerticalAlignment,
+    View,
 };
 
-use crate::format::{self, percent, Rate};
+use crate::format::{self, Rate, percent};
 use crate::l10n::L10n;
-use crate::theme::{accent_color, size, space, Palette};
+use crate::theme::{Palette, accent_color, size, space};
 use crate::widgets::distro_icon::distro_icon;
 use crate::widgets::separator;
-use crate::widgets::table_cell::{self, metric_cell, Heat, Metric};
+use crate::widgets::table_cell::{self, Heat, Metric, metric_cell};
 use crate::widgets::text::{body_medium, body_strong, caption, text};
 
 use guinea::winui::MarkExt;
 
 use super::super::marks::ProcessesMark;
 use super::column_layout::ColumnLayout;
-use super::grouping::{is_idle, is_service_host, Child, DisplayRow, DropEdge, ProcessName, SectionId, SectionRow, WslRow};
+use super::grouping::{
+    Child, DisplayRow, DropEdge, ProcessName, SectionId, SectionRow, WslRow, is_idle,
+    is_service_host,
+};
 use super::section_drag::SectionGesture;
 
 struct Chevron;
@@ -64,9 +77,13 @@ fn memory_heat_color(row: &ProcessRow, accent: Color, palette: Palette) -> Color
 
 fn expand_chevron(expanded: bool) -> View {
     if expanded {
-        icon!(chevron_down_regular).size(Chevron::Size).build_element()
+        icon!(chevron_down_regular)
+            .size(Chevron::Size)
+            .build_element()
     } else {
-        icon!(chevron_right_regular).size(Chevron::Size).build_element()
+        icon!(chevron_right_regular)
+            .size(Chevron::Size)
+            .build_element()
     }
 }
 
@@ -75,11 +92,14 @@ fn fallback_process_icon() -> View {
 }
 
 fn window_kind() -> View {
-    Border::new().mark(ProcessesMark::WindowKind)
-        .width(Chevron::Size + 2.0).height(Chevron::Size + 2.0)
+    Border::new()
+        .mark(ProcessesMark::WindowKind)
+        .width(Chevron::Size + 2.0)
+        .height(Chevron::Size + 2.0)
         .horizontal_alignment(HorizontalAlignment::Center)
         .vertical_alignment(VerticalAlignment::Center)
-        .content(icon!(window_kind).size(Chevron::Size + 2.0).build_element()).into()
+        .content(icon!(window_kind).size(Chevron::Size + 2.0).build_element())
+        .into()
 }
 
 fn chevron_slot(content: Option<View>, on_press: Option<Callback<()>>, height: f64) -> View {
@@ -127,7 +147,10 @@ impl NameLine {
 
 fn name_line(line: NameLine) -> View {
     let mut words: Vec<View> = vec![Border::new().grid_column(0).content(line.label).into()];
-    words.extend(line.count.map(|count| Border::new().grid_column(1).content(count).into()));
+    words.extend(
+        line.count
+            .map(|count| Border::new().grid_column(1).content(count).into()),
+    );
     let label_and_count = Grid::new()
         .grid_column(2)
         .columns([GridLength::Star(1.0), GridLength::Auto])
@@ -162,7 +185,7 @@ pub(crate) struct GroupByType {
 
 #[derive(Clone)]
 pub(crate) struct NameCellActions {
-    pub(crate) icons: Rc<context::IconCache>,
+    pub(crate) icons: Rc<IconCache>,
     pub(crate) toggle_group: Callback<String>,
     pub(crate) toggle_process: Callback<u32>,
     pub(crate) section_gesture: Callback<SectionGesture>,
@@ -173,20 +196,24 @@ fn indent(depth: u8) -> f64 {
 }
 
 fn runs_from_package(exe_path: &str, package_full_name: &str) -> bool {
-    let Some(name) = package_full_name.split('_').next().filter(|name| !name.is_empty()) else {
+    let Some(name) = package_full_name
+        .split('_')
+        .next()
+        .filter(|name| !name.is_empty())
+    else {
         return false;
     };
     let folder = format!("\\{}_", name.to_ascii_lowercase());
     exe_path.to_ascii_lowercase().contains(&folder)
 }
 
-fn process_icon(icons: &context::IconCache, row: &ProcessRow) -> View {
+fn process_icon(icons: &IconCache, row: &ProcessRow) -> View {
     if is_service_host(row) {
         return table_cell::service_icon();
     }
-    let package = Some(&*row.package_full_name)
-        .filter(|package| runs_from_package(&row.exe_path, package));
-    let png = icons.icon(context::IconRequest {
+    let package =
+        Some(&*row.package_full_name).filter(|package| runs_from_package(&row.exe_path, package));
+    let png = icons.icon(IconRequest {
         path: &row.exe_path,
         package_full_name: package,
     });
@@ -196,14 +223,14 @@ fn process_icon(icons: &context::IconCache, row: &ProcessRow) -> View {
     }
 }
 
-fn window_icon(icons: &context::IconCache, window: &ProcessWindow, owner: &ProcessRow) -> View {
+fn window_icon(icons: &IconCache, window: &ProcessWindow, owner: &ProcessRow) -> View {
     match icons.window_icon(window.handle) {
         Some(png) => png_icon(png),
         None => process_icon(icons, owner),
     }
 }
 
-fn png_icon(png: std::sync::Arc<[u8]>) -> View {
+fn png_icon(png: Arc<[u8]>) -> View {
     Image::new()
         .width(size::Icon)
         .height(size::Icon)
@@ -233,7 +260,11 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
     } else if d.has_children && d.tree {
         let toggle = cell.actions.toggle_process.clone();
         let pid = d.row.pid;
-        chevron_slot(Some(expand_chevron(d.is_expanded)), Some(Callback::new(move |()| toggle.call(pid))), d.height())
+        chevron_slot(
+            Some(expand_chevron(d.is_expanded)),
+            Some(Callback::new(move |()| toggle.call(pid))),
+            d.height(),
+        )
     } else if d.has_children {
         let toggle = cell.actions.toggle_group.clone();
         let group = d.row.name.to_string();
@@ -263,7 +294,10 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
             .into()
     };
     let count = if d.absent {
-        Some(note(ProcessesMark::NotRunning, cell.l10n.processes_not_running()))
+        Some(note(
+            ProcessesMark::NotRunning,
+            cell.l10n.processes_not_running(),
+        ))
     } else if d.exited {
         Some(note(ProcessesMark::Exited, cell.l10n.processes_exited()))
     } else if d.has_children && !d.tree {
@@ -272,22 +306,21 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
         None
     };
     let label = match (&d.row.owner, &d.wsl) {
-        (Some(owner), _) if !d.has_children && d.child.is_none() => {
-            cell.l10n.processes_owned_name(
-                owner.others as i64,
-                owner.name.to_string(),
-                d.row.display_name.to_string(),
-            )
-        }
+        (Some(owner), _) if !d.has_children && d.child.is_none() => cell.l10n.processes_owned_name(
+            owner.others as i64,
+            owner.name.to_string(),
+            d.row.display_name.to_string(),
+        ),
         (_, Some(WslRow::Environment { pid_ns, .. })) if d.row.display_name.is_empty() => {
             cell.l10n.processes_wsl_namespace(pid_ns.to_string())
         }
         _ => d.row.display_name.to_string(),
     };
     let icon = match &d.wsl {
-        Some(WslRow::Environment { kind: EnvironmentKind::DockerContainer, .. }) => {
-            icon!(docker).size(size::Icon).build_element()
-        }
+        Some(WslRow::Environment {
+            kind: EnvironmentKind::DockerContainer,
+            ..
+        }) => icon!(docker).size(size::Icon).build_element(),
         Some(WslRow::Environment { .. }) => distro_icon(&d.row.name),
         Some(WslRow::Process { .. }) => icon!(proc_regular).size(size::Icon).build_element(),
         None => process_icon(&cell.actions.icons, &d.row),
@@ -306,14 +339,34 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
             .into(),
         count,
     });
-    let line = if d.depth > 1 && !d.has_children && !d.absent && d.wsl.is_none()
-        && d.row.windows.as_ref().is_some_and(|windows| !windows.is_empty())
+    let line = if d.depth > 1
+        && !d.has_children
+        && !d.absent
+        && d.wsl.is_none()
+        && d.row
+            .windows
+            .as_ref()
+            .is_some_and(|windows| !windows.is_empty())
     {
-        Grid::new().children((line, Border::new()
-            .horizontal_alignment(HorizontalAlignment::Left)
-            .margin(Thickness::new(space::Cell + indent(depth - 1), 0.0, 0.0, 0.0))
-            .width(Chevron::Slot).height(d.height()).content(window_kind()))).into()
-    } else { line };
+        Grid::new()
+            .children((
+                line,
+                Border::new()
+                    .horizontal_alignment(HorizontalAlignment::Left)
+                    .margin(Thickness::new(
+                        space::Cell + indent(depth - 1),
+                        0.0,
+                        0.0,
+                        0.0,
+                    ))
+                    .width(Chevron::Slot)
+                    .height(d.height())
+                    .content(window_kind()),
+            ))
+            .into()
+    } else {
+        line
+    };
 
     let line = table_cell::dimmed(line, d.exited || d.absent);
 
@@ -434,7 +487,12 @@ fn section_name_cell(cell: &NameCell<'_>, d: &DisplayRow, section: &SectionRow) 
 }
 
 fn section_grip(gesture: &Callback<SectionGesture>, section: SectionId) -> Border {
-    let (pressed, moved, released, lost) = (gesture.clone(), gesture.clone(), gesture.clone(), gesture.clone());
+    let (pressed, moved, released, lost) = (
+        gesture.clone(),
+        gesture.clone(),
+        gesture.clone(),
+        gesture.clone(),
+    );
     Border::new()
         .mark(ProcessesMark::SectionGrip)
         .background(Color::transparent())
@@ -450,7 +508,9 @@ fn section_grip(gesture: &Callback<SectionGesture>, section: SectionId) -> Borde
         })
         .on_pointer_moved(move |pointer: PointerEventInfo| {
             if pointer.is_left_button_pressed {
-                moved.call(SectionGesture::Move { at: pointer.window_y });
+                moved.call(SectionGesture::Move {
+                    at: pointer.window_y,
+                });
             }
         })
         .on_pointer_released(move |_: PointerEventInfo| {
@@ -466,7 +526,12 @@ fn sort_mark(sorted: Option<bool>) -> Option<View> {
 }
 
 fn header(sorted: Option<bool>, parts: impl IntoIterator<Item = View>) -> Grid {
-    header_frame().children(sort_mark(sorted).into_iter().chain(parts).collect::<Vec<View>>())
+    header_frame().children(
+        sort_mark(sorted)
+            .into_iter()
+            .chain(parts)
+            .collect::<Vec<View>>(),
+    )
 }
 
 fn group_by_type_toggle(group_by_type: &GroupByType) -> View {
@@ -479,21 +544,45 @@ fn group_by_type_toggle(group_by_type: &GroupByType) -> View {
     Button::new()
         .mark(ProcessesMark::GroupByType)
         .style(ButtonStyle::Subtle)
-        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)))
+        .resource_overrides(
+            ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)),
+        )
         .on_click(move || toggle.call(()))
         .content(icon.size(size::Icon).build_element())
         .into()
 }
 
-fn mode_button(mode: ProcessView, mark: ProcessesMark, label: String, artwork: View, group: &GroupByType, palette: Palette) -> View {
+fn mode_button(
+    mode: ProcessView,
+    mark: ProcessesMark,
+    label: String,
+    artwork: View,
+    group: &GroupByType,
+    palette: Palette,
+) -> View {
     let choose = group.choose.clone();
-    Button::new().mark(mark).style(ButtonStyle::Subtle)
-        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)))
-        .background(if group.mode == mode { palette.row_selected } else { Color::transparent() })
-        .on_click(move || choose.call(mode)).content(artwork).tooltip(label)
+    Button::new()
+        .mark(mark)
+        .style(ButtonStyle::Subtle)
+        .resource_overrides(
+            ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)),
+        )
+        .background(if group.mode == mode {
+            palette.row_selected
+        } else {
+            Color::transparent()
+        })
+        .on_click(move || choose.call(mode))
+        .content(artwork)
+        .tooltip(label)
 }
 
-fn name_header(label: String, l10n: &L10n, place: &Place, group_by_type: Option<&GroupByType>) -> View {
+fn name_header(
+    label: String,
+    l10n: &L10n,
+    place: &Place,
+    group_by_type: Option<&GroupByType>,
+) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
     let label = if place.panel {
         body_strong(label).foreground(palette.primary_text)
@@ -512,23 +601,48 @@ fn name_header(label: String, l10n: &L10n, place: &Place, group_by_type: Option<
     let Some(group_by_type) = group_by_type else {
         return with_column_menu(&place.menu, header(sorted, [label]));
     };
-    with_column_menu(&place.menu, header(sorted, [
-        label,
-        StackPanel::new()
-            .orientation(Orientation::Horizontal)
-            .horizontal_alignment(HorizontalAlignment::Right)
-            .vertical_alignment(VerticalAlignment::Bottom)
-            .margin(Thickness::new(0.0, 0.0, space::Cell, 0.0))
-            .children((
-                mode_button(ProcessView::Apps, ProcessesMark::AppsView, l10n.processes_apps_view(),
-                    icon!(proc_regular).size(size::Icon).build_element(), group_by_type, palette),
-                mode_button(ProcessView::Tree, ProcessesMark::TreeView, l10n.processes_tree_view(),
-                    icon!(process_tree).size(size::Icon).build_element(), group_by_type, palette),
-                mode_button(ProcessView::List, ProcessesMark::FlatView, l10n.processes_flat_view(),
-                    icon!(flat_list).size(size::Icon).build_element(), group_by_type, palette),
-                group_by_type_toggle(group_by_type),
-            )).into(),
-    ]))
+    with_column_menu(
+        &place.menu,
+        header(
+            sorted,
+            [
+                label,
+                StackPanel::new()
+                    .orientation(Orientation::Horizontal)
+                    .horizontal_alignment(HorizontalAlignment::Right)
+                    .vertical_alignment(VerticalAlignment::Bottom)
+                    .margin(Thickness::new(0.0, 0.0, space::Cell, 0.0))
+                    .children((
+                        mode_button(
+                            ProcessView::Apps,
+                            ProcessesMark::AppsView,
+                            l10n.processes_apps_view(),
+                            icon!(proc_regular).size(size::Icon).build_element(),
+                            group_by_type,
+                            palette,
+                        ),
+                        mode_button(
+                            ProcessView::Tree,
+                            ProcessesMark::TreeView,
+                            l10n.processes_tree_view(),
+                            icon!(process_tree).size(size::Icon).build_element(),
+                            group_by_type,
+                            palette,
+                        ),
+                        mode_button(
+                            ProcessView::List,
+                            ProcessesMark::FlatView,
+                            l10n.processes_flat_view(),
+                            icon!(flat_list).size(size::Icon).build_element(),
+                            group_by_type,
+                            palette,
+                        ),
+                        group_by_type_toggle(group_by_type),
+                    ))
+                    .into(),
+            ],
+        ),
+    )
 }
 
 fn metric_header(label: String, value: String, place: &Place) -> View {
@@ -543,35 +657,43 @@ fn metric_header(label: String, value: String, place: &Place) -> View {
     } else {
         heading_label(label, palette)
     };
-    with_column_menu(&place.menu, header(sorted, [
-        StackPanel::new()
-            .horizontal_alignment(HorizontalAlignment::Right)
-            .vertical_alignment(VerticalAlignment::Bottom)
-            .margin(Thickness::xy(space::Cell, 0.0))
-            .children((
-                value
-                    .text_wrapping(TextWrapping::NoWrap)
-                    .text_trimming(TextTrimming::CharacterEllipsis)
-                    .horizontal_alignment(HorizontalAlignment::Right),
-                label
-                    .text_wrapping(TextWrapping::NoWrap)
-                    .text_trimming(TextTrimming::CharacterEllipsis)
-                    .horizontal_alignment(HorizontalAlignment::Right),
-            ))
-            .into(),
-    ]))
+    with_column_menu(
+        &place.menu,
+        header(
+            sorted,
+            [StackPanel::new()
+                .horizontal_alignment(HorizontalAlignment::Right)
+                .vertical_alignment(VerticalAlignment::Bottom)
+                .margin(Thickness::xy(space::Cell, 0.0))
+                .children((
+                    value
+                        .text_wrapping(TextWrapping::NoWrap)
+                        .text_trimming(TextTrimming::CharacterEllipsis)
+                        .horizontal_alignment(HorizontalAlignment::Right),
+                    label
+                        .text_wrapping(TextWrapping::NoWrap)
+                        .text_trimming(TextTrimming::CharacterEllipsis)
+                        .horizontal_alignment(HorizontalAlignment::Right),
+                ))
+                .into()],
+        ),
+    )
 }
 
 fn text_header(label: String, place: &Place, align: HorizontalAlignment) -> View {
-    with_column_menu(&place.menu, header(place.sorted, [
-        heading_label(label, place.palette)
-            .text_wrapping(TextWrapping::NoWrap)
-            .text_trimming(TextTrimming::CharacterEllipsis)
-            .horizontal_alignment(align)
-            .vertical_alignment(VerticalAlignment::Bottom)
-            .margin(Thickness::xy(space::Cell, 0.0))
-            .into(),
-    ]))
+    with_column_menu(
+        &place.menu,
+        header(
+            place.sorted,
+            [heading_label(label, place.palette)
+                .text_wrapping(TextWrapping::NoWrap)
+                .text_trimming(TextTrimming::CharacterEllipsis)
+                .horizontal_alignment(align)
+                .vertical_alignment(VerticalAlignment::Bottom)
+                .margin(Thickness::xy(space::Cell, 0.0))
+                .into()],
+        ),
+    )
 }
 
 #[derive(Clone)]
@@ -610,7 +732,13 @@ fn process_name_value(d: &DisplayRow) -> Option<String> {
     }
 }
 
-fn text_column<F>(id: ProcessColumn, label: String, place: Place, align: HorizontalAlignment, value: F) -> Column
+fn text_column<F>(
+    id: ProcessColumn,
+    label: String,
+    place: Place,
+    align: HorizontalAlignment,
+    value: F,
+) -> Column
 where
     F: Fn(&DisplayRow) -> Option<String> + 'static,
 {
@@ -649,14 +777,28 @@ fn detail_row(d: &DisplayRow, scope: DetailScope) -> Option<&ProcessRow> {
     }
 }
 
-fn detail_column<F>(id: ProcessColumn, l10n: &L10n, place: Place, scope: DetailScope, text: F) -> Column
+fn detail_column<F>(
+    id: ProcessColumn,
+    l10n: &L10n,
+    place: Place,
+    scope: DetailScope,
+    text: F,
+) -> Column
 where
     F: Fn(&L10n, &ProcessRow) -> String + 'static,
 {
     let words = l10n.clone();
-    text_column(id, column_label(l10n, id), place, HorizontalAlignment::Left, move |d| {
-        detail_row(d, scope).map(|row| text(&words, row)).filter(|shown| !shown.is_empty())
-    })
+    text_column(
+        id,
+        column_label(l10n, id),
+        place,
+        HorizontalAlignment::Left,
+        move |d| {
+            detail_row(d, scope)
+                .map(|row| text(&words, row))
+                .filter(|shown| !shown.is_empty())
+        },
+    )
 }
 
 fn status_label(l10n: &L10n, status: ProcessStatus) -> String {
@@ -704,10 +846,22 @@ fn gpu_engine_label(l10n: &L10n, row: &ProcessRow) -> String {
         .unwrap_or_default()
 }
 
-fn name_column(place: Place, actions: NameCellActions, group_by_type: Option<GroupByType>, l10n: L10n) -> Column {
+fn name_column(
+    place: Place,
+    actions: NameCellActions,
+    group_by_type: Option<GroupByType>,
+    l10n: L10n,
+) -> Column {
     let header_l10n = l10n.clone();
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
-    let header = move || name_header(header_l10n.processes_col_name(), &header_l10n, &place, group_by_type.as_ref());
+    let header = move || {
+        name_header(
+            header_l10n.processes_col_name(),
+            &header_l10n,
+            &place,
+            group_by_type.as_ref(),
+        )
+    };
     ColumnSpec::new_with_header(ProcessColumn::Name, header, width, move |d: &DisplayRow| {
         let cell = NameCell {
             actions: &actions,
@@ -795,13 +949,13 @@ pub(crate) struct ColumnInputs<'a> {
     pub(crate) palette: Palette,
     pub(crate) l10n: &'a L10n,
     pub(crate) header_menu: Callback<()>,
-    pub(crate) target: Callback<super::super::page::ProcessesMsg>,
+    pub(crate) target: Callback<ProcessesMsg>,
 }
 
 #[derive(Default)]
 pub(crate) struct CellsCache {
     context: Option<CellsContext>,
-    cells: Rc<[crate::widgets::table::CellFn<DisplayRow>]>,
+    cells: Rc<[CellFn<DisplayRow>]>,
 }
 
 #[derive(PartialEq)]
@@ -816,12 +970,15 @@ struct CellsContext {
     accent: Color,
     palette: Palette,
     l10n: L10n,
-    target: Callback<super::super::page::ProcessesMsg>,
+    target: Callback<ProcessesMsg>,
     icons_revision: u64,
 }
 
 #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.columns")]
-pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) -> (Vec<Column>, Rc<[crate::widgets::table::CellFn<DisplayRow>]>) {
+pub(crate) fn build_columns(
+    inputs: ColumnInputs<'_>,
+    cache: &mut CellsCache,
+) -> (Vec<Column>, Rc<[CellFn<DisplayRow>]>) {
     let ColumnInputs {
         panel,
         layout,
@@ -843,18 +1000,32 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
     let disk = Rate::disk(units);
     let units = units.bytes;
 
-    let net_max =rows.iter().map(|r| r.net_bytes).max().unwrap_or(0).max(1) as f32;
+    let net_max = rows.iter().map(|r| r.net_bytes).max().unwrap_or(0).max(1) as f32;
     let disk_max = rows.iter().map(|r| r.disk_bytes).max().unwrap_or(0).max(1) as f32;
-    let net_total = rows.iter().map(|r| r.net_bytes).fold(0, u64::saturating_add);
+    let net_total = rows
+        .iter()
+        .map(|r| r.net_bytes)
+        .fold(0, u64::saturating_add);
     let disk_total: u64 = rows.iter().map(|r| r.disk_bytes).sum();
     let memory_total_bytes = machine.as_ref().map_or(0, |m| m.memory_total_bytes);
-    let cpu_total = machine.as_ref().map(|m| percent(m.cpu_percent)).unwrap_or_default();
-    let gpu_total = machine.as_ref().map(|m| percent(m.gpu_percent)).unwrap_or_default();
+    let cpu_total = machine
+        .as_ref()
+        .map(|m| percent(m.cpu_percent))
+        .unwrap_or_default();
+    let gpu_total = machine
+        .as_ref()
+        .map(|m| percent(m.gpu_percent))
+        .unwrap_or_default();
     let gpu_memory_total = machine
         .as_ref()
         .map(|m| format::bytes(units, m.gpu_memory_used_bytes))
         .unwrap_or_default();
-    let gpu_memory_max = rows.iter().map(|r| r.gpu_memory_bytes).max().unwrap_or(0).max(1) as f32;
+    let gpu_memory_max = rows
+        .iter()
+        .map(|r| r.gpu_memory_bytes)
+        .max()
+        .unwrap_or(0)
+        .max(1) as f32;
     let memory_share = move |bytes: u64| {
         if memory_total_bytes > 0 {
             bytes as f32 / memory_total_bytes as f32
@@ -863,7 +1034,9 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
         }
     };
     let memory_used = match (machine.as_ref(), memory_as_percent) {
-        (Some(m), true) if m.memory_total_bytes > 0 => percent(memory_share(m.memory_used_bytes) * 100.0),
+        (Some(m), true) if m.memory_total_bytes > 0 => {
+            percent(memory_share(m.memory_used_bytes) * 100.0)
+        }
         (Some(m), false) => format::bytes(units, m.memory_used_bytes),
         _ => String::new(),
     };
@@ -878,10 +1051,26 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
     let context = CellsContext {
         memory_as_percent,
         units: display_units,
-        memory_total_bytes: if shown.contains(&ProcessColumn::Memory) { memory_total_bytes } else { 0 },
-        net_max: if shown.contains(&ProcessColumn::Net) { net_max } else { 0.0 },
-        disk_max: if shown.contains(&ProcessColumn::Disk) { disk_max } else { 0.0 },
-        gpu_memory_max: if shown.contains(&ProcessColumn::GpuMemory) { gpu_memory_max } else { 0.0 },
+        memory_total_bytes: if shown.contains(&ProcessColumn::Memory) {
+            memory_total_bytes
+        } else {
+            0
+        },
+        net_max: if shown.contains(&ProcessColumn::Net) {
+            net_max
+        } else {
+            0.0
+        },
+        disk_max: if shown.contains(&ProcessColumn::Disk) {
+            disk_max
+        } else {
+            0.0
+        },
+        gpu_memory_max: if shown.contains(&ProcessColumn::GpuMemory) {
+            gpu_memory_max
+        } else {
+            0.0
+        },
         columns: shown,
         accent,
         palette,
@@ -925,7 +1114,11 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
                     place,
                     value: |r: &ProcessRow| (percent(r.cpu_percent), r.cpu_percent < Cpu::Zero),
                     heat: move |r: &ProcessRow| {
-                        let load = if is_idle(r) { 0.0 } else { r.cpu_percent / 100.0 };
+                        let load = if is_idle(r) {
+                            0.0
+                        } else {
+                            r.cpu_percent / 100.0
+                        };
                         (load, accent)
                     },
                     threshold: Cpu::HeatThreshold,
@@ -943,7 +1136,12 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
                         };
                         (shown, r.memory_bytes == 0)
                     },
-                    heat: move |r: &ProcessRow| (memory_share(r.memory_bytes), memory_heat_color(r, accent, palette)),
+                    heat: move |r: &ProcessRow| {
+                        (
+                            memory_share(r.memory_bytes),
+                            memory_heat_color(r, accent, palette),
+                        )
+                    },
                     threshold: Heat::Threshold,
                 }),
                 ProcessColumn::Net => metric_column(MetricColumn {
@@ -951,7 +1149,9 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
                     label: l10n.processes_col_net(),
                     total: format::rate(network, net_total),
                     place,
-                    value: move |r: &ProcessRow| (format::rate(network, r.net_bytes), r.net_bytes == 0),
+                    value: move |r: &ProcessRow| {
+                        (format::rate(network, r.net_bytes), r.net_bytes == 0)
+                    },
                     heat: move |r: &ProcessRow| (r.net_bytes as f32 / net_max, accent),
                     threshold: Heat::Threshold,
                 }),
@@ -960,7 +1160,9 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
                     label: l10n.processes_col_disk(),
                     total: format::rate(disk, disk_total),
                     place,
-                    value: move |r: &ProcessRow| (format::rate(disk, r.disk_bytes), r.disk_bytes == 0),
+                    value: move |r: &ProcessRow| {
+                        (format::rate(disk, r.disk_bytes), r.disk_bytes == 0)
+                    },
                     heat: move |r: &ProcessRow| (r.disk_bytes as f32 / disk_max, accent),
                     threshold: Heat::Threshold,
                 }),
@@ -978,37 +1180,68 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>, cache: &mut CellsCache) ->
                     label: l10n.processes_col_gpu_memory(),
                     total: gpu_memory_total.clone(),
                     place,
-                    value: move |r: &ProcessRow| (format::bytes(units, r.gpu_memory_bytes), r.gpu_memory_bytes == 0),
-                    heat: move |r: &ProcessRow| (r.gpu_memory_bytes as f32 / gpu_memory_max, accent),
+                    value: move |r: &ProcessRow| {
+                        (
+                            format::bytes(units, r.gpu_memory_bytes),
+                            r.gpu_memory_bytes == 0,
+                        )
+                    },
+                    heat: move |r: &ProcessRow| {
+                        (r.gpu_memory_bytes as f32 / gpu_memory_max, accent)
+                    },
                     threshold: Heat::Threshold,
                 }),
-                ProcessColumn::Status => detail_column(column.column, l10n, place, DetailScope::Process, |l10n, r| {
-                    status_label(l10n, r.details.status)
-                }),
-                ProcessColumn::Publisher => detail_column(column.column, l10n, place, DetailScope::Group, |_, r| {
-                    r.details.publisher.to_string()
-                }),
+                ProcessColumn::Status => detail_column(
+                    column.column,
+                    l10n,
+                    place,
+                    DetailScope::Process,
+                    |l10n, r| status_label(l10n, r.details.status),
+                ),
+                ProcessColumn::Publisher => {
+                    detail_column(column.column, l10n, place, DetailScope::Group, |_, r| {
+                        r.details.publisher.to_string()
+                    })
+                }
                 ProcessColumn::User => {
-                    detail_column(column.column, l10n, place, DetailScope::Group, |_, r| r.details.user.to_string())
+                    detail_column(column.column, l10n, place, DetailScope::Group, |_, r| {
+                        r.details.user.to_string()
+                    })
                 }
-                ProcessColumn::CommandLine => detail_column(column.column, l10n, place, DetailScope::Process, |_, r| {
-                    r.details.command_line.to_string()
-                }),
+                ProcessColumn::CommandLine => {
+                    detail_column(column.column, l10n, place, DetailScope::Process, |_, r| {
+                        r.details.command_line.to_string()
+                    })
+                }
                 ProcessColumn::ImagePath => {
-                    detail_column(column.column, l10n, place, DetailScope::Group, |_, r| r.exe_path.to_string())
+                    detail_column(column.column, l10n, place, DetailScope::Group, |_, r| {
+                        r.exe_path.to_string()
+                    })
                 }
-                ProcessColumn::GpuEngine => {
-                    detail_column(column.column, l10n, place, DetailScope::Process, gpu_engine_label)
+                ProcessColumn::GpuEngine => detail_column(
+                    column.column,
+                    l10n,
+                    place,
+                    DetailScope::Process,
+                    gpu_engine_label,
+                ),
+                ProcessColumn::Platform => {
+                    detail_column(column.column, l10n, place, DetailScope::Group, |l10n, r| {
+                        platform_label(l10n, r.details.architecture)
+                    })
                 }
-                ProcessColumn::Platform => detail_column(column.column, l10n, place, DetailScope::Group, |l10n, r| {
-                    platform_label(l10n, r.details.architecture)
-                }),
-                ProcessColumn::Elevated => detail_column(column.column, l10n, place, DetailScope::Process, |l10n, r| {
-                    elevated_label(l10n, r.details.elevated)
-                }),
-                ProcessColumn::Isolation => detail_column(column.column, l10n, place, DetailScope::Group, |l10n, r| {
-                    isolation_label(l10n, r.details.isolation)
-                }),
+                ProcessColumn::Elevated => detail_column(
+                    column.column,
+                    l10n,
+                    place,
+                    DetailScope::Process,
+                    |l10n, r| elevated_label(l10n, r.details.elevated),
+                ),
+                ProcessColumn::Isolation => {
+                    detail_column(column.column, l10n, place, DetailScope::Group, |l10n, r| {
+                        isolation_label(l10n, r.details.isolation)
+                    })
+                }
             }
         })
         .collect();

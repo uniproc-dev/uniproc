@@ -1,3 +1,4 @@
+use crate::widgets::table_cell::Highlight;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -68,12 +69,13 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
                 let on_select = on_select.clone();
                 Callback::new(move |()| on_select.call(Some(index)))
             });
-            let selected = painted.iter().find(|run| run.contains(&index)).map(|run| {
-                crate::widgets::table_cell::Highlight {
+            let selected = painted
+                .iter()
+                .find(|run| run.contains(&index))
+                .map(|run| Highlight {
                     top: index == run.start,
                     bottom: index + 1 == run.end,
-                }
-            });
+                });
             let row = super::row_surface(cells, look, selected, None, on_press);
             if on_hover.is_some() || on_context.is_some() {
                 let mut wrapped = Border::new().background(Color::transparent()).content(row);

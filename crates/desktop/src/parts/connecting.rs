@@ -3,18 +3,21 @@ use app_contracts::features::agents::AgentConnectionState;
 use domain::features::agent_link::{AgentLinkDeps, AgentLinkFeature};
 use domain::features::agents::providers::windows::SERVICE_DISPLAY_NAME;
 use guinea::feature::Install;
-use guinea::winui::{page, Page, PageCx};
-use ui::theme::{scheme_context, Palette};
+use guinea::winui::{Page, PageCx, page};
+use ui::ServiceTrouble;
+use ui::SplashProps;
+use ui::l10n::use_tr;
+use ui::theme::{Palette, scheme_context};
 use ui::widgets::nothing;
 use windows_reactor::{Callback, View};
 
 #[derive(Default)]
 pub struct Connecting;
 
-fn trouble(windows: AgentConnectionState) -> Option<ui::ServiceTrouble<'static>> {
+fn trouble(windows: AgentConnectionState) -> Option<ServiceTrouble<'static>> {
     match windows {
-        AgentConnectionState::GaveUp => Some(ui::ServiceTrouble::Unreachable(SERVICE_DISPLAY_NAME)),
-        AgentConnectionState::Outdated => Some(ui::ServiceTrouble::Outdated(SERVICE_DISPLAY_NAME)),
+        AgentConnectionState::GaveUp => Some(ServiceTrouble::Unreachable(SERVICE_DISPLAY_NAME)),
+        AgentConnectionState::Outdated => Some(ServiceTrouble::Outdated(SERVICE_DISPLAY_NAME)),
         _ => None,
     }
 }
@@ -31,9 +34,9 @@ impl Page for Connecting {
         if !link.awaiting_first_connection() {
             return nothing();
         }
-        let l10n = ui::l10n::use_tr(cx);
+        let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
-        ui::splash_view(ui::SplashProps {
+        ui::splash_view(SplashProps {
             l10n: &l10n,
             palette,
             in_process_offered: link.in_process_offered,

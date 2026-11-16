@@ -1,7 +1,12 @@
+use super::ROOTS;
+use super::bindings::HWND;
+use super::bindings::PostMessageW;
+use super::bindings::WM_CLOSE;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
+use windows_reactor::Callback;
 
 use app_contracts::features::window::{Deactivated, PressedAway};
 use guinea::{actor::event_bus::EventBus, feature::Install, winui::WindowContextExt};
@@ -34,7 +39,7 @@ impl WindowInput {
             own_window.set(0);
             if let Some((window, pressed, deactivated)) = hooks {
                 drop((pressed, deactivated));
-                super::ROOTS.with_borrow_mut(|roots| {
+                ROOTS.with_borrow_mut(|roots| {
                     roots.remove(&window);
                 });
             }
@@ -46,19 +51,13 @@ impl WindowInput {
         *self.bus.borrow_mut() = Some(bus);
     }
 
-    pub fn hide(&self) -> windows_reactor::Callback<()> {
+    pub fn hide(&self) -> Callback<()> {
         let window = self.window.clone();
-        windows_reactor::Callback::new(move |()| {
+        Callback::new(move |()| {
             if window.get() != 0 {
-                if let Err(error) = unsafe {
-                    super::bindings::PostMessageW(
-                        window.get() as super::bindings::HWND,
-                        super::bindings::WM_CLOSE as u32,
-                        0,
-                        0,
-                    )
-                    .ok()
-                } {
+                if let Err(error) =
+                    unsafe { PostMessageW(window.get() as HWND, WM_CLOSE as u32, 0, 0).ok() }
+                {
                     tracing::warn!(%error, "could not hide the Processes panel");
                 }
             }

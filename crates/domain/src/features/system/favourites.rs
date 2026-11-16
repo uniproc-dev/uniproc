@@ -34,11 +34,16 @@ pub(super) fn frequent(
         .into_iter()
         .filter_map(|(id, used)| SystemTool::from_id(&id).map(|tool| (tool, used)))
         .filter(|(tool, used)| {
-            used.count > 0 && !pinned.contains(tool) && now_ms.saturating_sub(used.last_ms) <= Recent::window_ms()
+            used.count > 0
+                && !pinned.contains(tool)
+                && now_ms.saturating_sub(used.last_ms) <= Recent::window_ms()
         })
         .collect();
     used.sort_by(|(_, a), (_, b)| b.count.cmp(&a.count).then(b.last_ms.cmp(&a.last_ms)));
-    used.into_iter().take(Recent::Shown).map(|(tool, _)| tool).collect()
+    used.into_iter()
+        .take(Recent::Shown)
+        .map(|(tool, _)| tool)
+        .collect()
 }
 
 #[cfg(test)]

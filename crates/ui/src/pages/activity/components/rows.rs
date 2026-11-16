@@ -1,15 +1,19 @@
+use crate::widgets::table::Look;
+use crate::widgets::table_cell::Highlight;
 use std::collections::{HashSet, hash_map::DefaultHasher};
 use std::hash::{Hash, Hasher};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use app_contracts::features::activity::{ActivityRow, Came, Launcher, Series, Went};
 use app_contracts::features::agents::ProcessInstance;
 use guicons::icon;
-use guinea::winui::MarkExt;
 use guinea::Mark;
+use guinea::winui::MarkExt;
 use windows_reactor::{
-    keyed, Border, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment,
-    ItemsRepeater, KeyedView, ThemeBrush, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, Thickness, VerticalAlignment, View, VirtualSource,
+    Border, Callback, Color, CornerRadius, Grid, GridLength, HorizontalAlignment, ItemsRepeater,
+    KeyedView, Orientation, PointerEventInfo, StackPanel, TextTrimming, TextWrapping, ThemeBrush,
+    Thickness, VerticalAlignment, View, VirtualSource, keyed,
 };
 
 use super::super::marks::ActivityMark;
@@ -17,7 +21,7 @@ use super::facts::{facts, went_facts};
 use super::lasted::lasted;
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{accent_color, size, space, Palette};
+use crate::theme::{Palette, accent_color, size, space};
 use crate::widgets::text::caption;
 
 struct Line;
@@ -53,21 +57,37 @@ struct Item {
 fn item_view(item: &Item) -> View {
     let mut layers: Vec<View> = Vec::new();
     if item.selected {
-        layers.push(Border::new().mark(ActivityMark::SelectedIndicator)
-            .width(Line::Stripe).corner_radius(2.0).background(ThemeBrush::Accent)
-            .horizontal_alignment(HorizontalAlignment::Left)
-            .vertical_alignment(VerticalAlignment::Stretch)
-            .margin(Thickness::new(5.0, space::Control, 0.0, space::Control)).into());
+        layers.push(
+            Border::new()
+                .mark(ActivityMark::SelectedIndicator)
+                .width(Line::Stripe)
+                .corner_radius(2.0)
+                .background(ThemeBrush::Accent)
+                .horizontal_alignment(HorizontalAlignment::Left)
+                .vertical_alignment(VerticalAlignment::Stretch)
+                .margin(Thickness::new(5.0, space::Control, 0.0, space::Control))
+                .into(),
+        );
     } else if let Some(hue) = item.row.hue() {
-        layers.push(Border::new().mark(ActivityMark::Stripe).width(Line::Stripe)
-            .horizontal_alignment(HorizontalAlignment::Left)
-            .margin(Thickness::xy(space::Compact, space::Control))
-            .corner_radius(CornerRadius::uniform(Line::Stripe / 2.0))
-            .background(item.palette.hue(hue)).into());
+        layers.push(
+            Border::new()
+                .mark(ActivityMark::Stripe)
+                .width(Line::Stripe)
+                .horizontal_alignment(HorizontalAlignment::Left)
+                .margin(Thickness::xy(space::Compact, space::Control))
+                .corner_radius(CornerRadius::uniform(Line::Stripe / 2.0))
+                .background(item.palette.hue(hue))
+                .into(),
+        );
     }
     layers.push(row_view(item));
-    crate::widgets::table::row_surface(Grid::new().children(layers), crate::widgets::table::Look::standard(item.palette),
-        item.selected.then_some(crate::widgets::table_cell::Highlight::Whole), Some(ActivityMark::Selected.name()), None)
+    crate::widgets::table::row_surface(
+        Grid::new().children(layers),
+        Look::standard(item.palette),
+        item.selected.then_some(Highlight::Whole),
+        Some(ActivityMark::Selected.name()),
+        None,
+    )
 }
 
 fn key(instance: ProcessInstance) -> String {
@@ -77,20 +97,28 @@ fn key(instance: ProcessInstance) -> String {
 pub fn rows(list: Rows) -> View {
     let count = list.rows.len() + usize::from(list.earlier > 0);
     let mut revision = DefaultHasher::new();
-    for row in list.rows.iter() { row.key().hash(&mut revision); }
+    for row in list.rows.iter() {
+        row.key().hash(&mut revision);
+    }
     (list.earlier > 0).hash(&mut revision);
     let list = Rc::new(list);
     let keys = list.clone();
-    let margin = crate::widgets::table::Look::standard(list.palette).rows_margin();
+    let margin = Look::standard(list.palette).rows_margin();
     let source = VirtualSource::new(
         revision.finish(),
         count,
-        move |index| keys.rows.get(index).map(|row| key(row.key())).unwrap_or_else(|| "earlier".into()),
+        move |index| {
+            keys.rows
+                .get(index)
+                .map(|row| key(row.key()))
+                .unwrap_or_else(|| "earlier".into())
+        },
         move |index| {
             let Some(row) = list.rows.get(index) else {
                 return caption(list.l10n.activity_earlier(list.earlier as i64))
                     .foreground(list.palette.secondary_text)
-                    .margin(Thickness::uniform(space::Cell)).into();
+                    .margin(Thickness::uniform(space::Cell))
+                    .into();
             };
             item_view(&Item {
                 row: row.clone(),
@@ -102,11 +130,18 @@ pub fn rows(list: Rows) -> View {
             })
         },
     );
-    ItemsRepeater::new().mark(ActivityMark::Rows).horizontal_alignment(HorizontalAlignment::Stretch).margin(margin).virtual_source(source).into()
+    ItemsRepeater::new()
+        .mark(ActivityMark::Rows)
+        .horizontal_alignment(HorizontalAlignment::Stretch)
+        .margin(margin)
+        .virtual_source(source)
+        .into()
 }
 
 fn centered(content: impl Into<String>) -> View {
-    crate::widgets::table_cell::cell_text(content).vertical_alignment(VerticalAlignment::Center).into()
+    crate::widgets::table_cell::cell_text(content)
+        .vertical_alignment(VerticalAlignment::Center)
+        .into()
 }
 
 fn secondary(content: impl Into<String>, palette: Palette) -> View {
@@ -129,7 +164,12 @@ fn spaced(parts: Vec<KeyedView>) -> View {
 
 fn line(at: String, glyph: View, main: View, trailing: View, palette: Palette) -> View {
     Grid::new()
-        .columns([GridLength::Pixel(Line::Time), GridLength::Pixel(Line::Icon), GridLength::Star(1.0), GridLength::Auto])
+        .columns([
+            GridLength::Pixel(Line::Time),
+            GridLength::Pixel(Line::Icon),
+            GridLength::Star(1.0),
+            GridLength::Auto,
+        ])
         .min_height(size::ProcessRow)
         .children((
             caption(at)
@@ -154,7 +194,11 @@ fn line(at: String, glyph: View, main: View, trailing: View, palette: Palette) -
         .into()
 }
 
-fn pressed(content: impl Into<View>, key: ProcessInstance, on_press: &Callback<ProcessInstance>) -> View {
+fn pressed(
+    content: impl Into<View>,
+    key: ProcessInstance,
+    on_press: &Callback<ProcessInstance>,
+) -> View {
     let on_press = on_press.clone();
     Border::new()
         .mark(ActivityMark::Row)
@@ -165,7 +209,7 @@ fn pressed(content: impl Into<View>, key: ProcessInstance, on_press: &Callback<P
         .into()
 }
 
-fn joined(names: &[std::sync::Arc<str>], l10n: &L10n) -> String {
+fn joined(names: &[Arc<str>], l10n: &L10n) -> String {
     names
         .iter()
         .map(|name| name.to_string())
@@ -199,7 +243,12 @@ fn came_main(came: &Came, l10n: &L10n, palette: Palette) -> View {
 }
 
 fn came_view(item: &Item, came: &Came) -> View {
-    let Item { l10n, palette, on_press, .. } = item;
+    let Item {
+        l10n,
+        palette,
+        on_press,
+        ..
+    } = item;
     let trailing = match &came.exit {
         Some(exit) => lasted(l10n, exit.lived),
         None => l10n.activity_still_running(),
@@ -212,7 +261,9 @@ fn came_view(item: &Item, came: &Came) -> View {
         *palette,
     );
     let body = if item.open {
-        StackPanel::new().children((head, facts(came, l10n, *palette, Line::Indent))).into()
+        StackPanel::new()
+            .children((head, facts(came, l10n, *palette, Line::Indent)))
+            .into()
     } else {
         head
     };
@@ -220,23 +271,41 @@ fn came_view(item: &Item, came: &Came) -> View {
 }
 
 fn went_view(item: &Item, went: &Went) -> View {
-    let Item { l10n, palette, on_press, .. } = item;
+    let Item {
+        l10n,
+        palette,
+        on_press,
+        ..
+    } = item;
     let parts = match &went.name {
         Some(name) => vec![keyed("name", centered(name.to_string()))],
         None => vec![
-            keyed("name", centered(l10n.activity_unknown_process(i64::from(went.key.pid)))),
-            keyed("why", secondary(l10n.activity_unknown_process_why(), *palette)),
+            keyed(
+                "name",
+                centered(l10n.activity_unknown_process(i64::from(went.key.pid))),
+            ),
+            keyed(
+                "why",
+                secondary(l10n.activity_unknown_process_why(), *palette),
+            ),
         ],
     };
     let head = line(
         format::clock(went.exit.at),
         icon!(went).size(size::Icon).build_element(),
         spaced(parts),
-        secondary(went.lived.map(|lived| lasted(l10n, lived)).unwrap_or_default(), *palette),
+        secondary(
+            went.lived
+                .map(|lived| lasted(l10n, lived))
+                .unwrap_or_default(),
+            *palette,
+        ),
         *palette,
     );
     let body = if item.open {
-        StackPanel::new().children((head, went_facts(went, l10n, *palette, Line::Indent))).into()
+        StackPanel::new()
+            .children((head, went_facts(went, l10n, *palette, Line::Indent)))
+            .into()
     } else {
         head
     };
@@ -270,12 +339,20 @@ fn member_view(came: &Came, l10n: &L10n, palette: Palette) -> View {
 }
 
 fn series_view(item: &Item, series: &Series) -> View {
-    let Item { l10n, palette, on_press, open, .. } = item;
+    let Item {
+        l10n,
+        palette,
+        on_press,
+        open,
+        ..
+    } = item;
     let open = *open;
     let chevron = if open {
         icon!(chevron_down_regular).size(size::Icon).build_element()
     } else {
-        icon!(chevron_right_regular).size(size::Icon).build_element()
+        icon!(chevron_right_regular)
+            .size(size::Icon)
+            .build_element()
     };
     let head = line(
         format::clock(series.at),
@@ -294,7 +371,9 @@ fn series_view(item: &Item, series: &Series) -> View {
             .iter()
             .map(|came| keyed(key(came.key), member_view(came, l10n, *palette)))
             .collect();
-        StackPanel::new().children((head, StackPanel::new().keyed_children(members))).into()
+        StackPanel::new()
+            .children((head, StackPanel::new().keyed_children(members)))
+            .into()
     } else {
         head
     };

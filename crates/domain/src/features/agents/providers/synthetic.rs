@@ -1,3 +1,4 @@
+use amethystate::Store;
 use std::sync::Arc;
 
 use app_contracts::features::agents::{
@@ -22,14 +23,20 @@ pub fn requested() -> Option<usize> {
     Some(value.parse().unwrap_or(DEFAULT_PROCESSES))
 }
 
-pub fn install(app: &mut FeatureBuilder, processes: usize, store: &amethystate::Store) -> anyhow::Result<()> {
+pub fn install(app: &mut FeatureBuilder, processes: usize, store: &Store) -> anyhow::Result<()> {
     let interval = store.try_settings::<GeneralSettings>()?.update_interval();
     let unique = std::env::var_os(UNIQUE_VARIABLE).is_some();
     let jitter: usize = std::env::var(JITTER_VARIABLE)
         .ok()
         .and_then(|value| value.parse().ok())
         .unwrap_or(0);
-    tracing::warn!(processes, unique, jitter, ?interval, "synthetic windows agent: reports are generated");
+    tracing::warn!(
+        processes,
+        unique,
+        jitter,
+        ?interval,
+        "synthetic windows agent: reports are generated"
+    );
 
     let actor = app.spawn(SyntheticActor {
         processes,
@@ -38,7 +45,8 @@ pub fn install(app: &mut FeatureBuilder, processes: usize, store: &amethystate::
         executables: executables(),
         tick: 0,
     });
-    app.every(interval, || Tick, actor.clone()).named("synthetic-windows-agent");
+    app.every(interval, || Tick, actor.clone())
+        .named("synthetic-windows-agent");
     Ok(())
 }
 
@@ -142,7 +150,11 @@ fn report(executables: &[Arc<str>], processes: usize, unique: bool, tick: u64) -
         .map(|index| WindowsServiceStats {
             name: format!("SyntheticService{index}").into(),
             display_name: format!("Synthetic service {index}").into(),
-            pid: if index % 3 == 0 { 0 } else { 1_000 + index as u32 * 4 },
+            pid: if index % 3 == 0 {
+                0
+            } else {
+                1_000 + index as u32 * 4
+            },
             state: if index % 3 == 0 {
                 WindowsServiceState::Stopped
             } else {

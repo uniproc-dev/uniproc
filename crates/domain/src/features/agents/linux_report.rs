@@ -1,7 +1,10 @@
 use std::collections::HashMap;
+use std::fmt::Display;
+use std::fmt::Formatter;
 
 use app_contracts::features::agents::{
-    LinuxDockerContainerInfo, LinuxEnvironmentInfo, LinuxMachineStats, LinuxProcessStats, LinuxReport,
+    LinuxDockerContainerInfo, LinuxEnvironmentInfo, LinuxMachineStats, LinuxProcessStats,
+    LinuxReport,
 };
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
@@ -124,9 +127,13 @@ pub struct Resync {
     pub base: u64,
 }
 
-impl std::fmt::Display for Resync {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "a passport delta on etag {} arrived while holding {}", self.base, self.held)
+impl Display for Resync {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "a passport delta on etag {} arrived while holding {}",
+            self.base, self.held
+        )
     }
 }
 
@@ -184,7 +191,11 @@ impl LinuxReports {
             Passports::Full(passports) => {
                 self.passports = passports.into_iter().map(|p| (p.key, p)).collect();
             }
-            Passports::Delta { base_etag, left, upserted } => {
+            Passports::Delta {
+                base_etag,
+                left,
+                upserted,
+            } => {
                 if held != Some(base_etag) {
                     return Err(resync(base_etag));
                 }
@@ -220,7 +231,10 @@ impl LinuxReports {
                         .run_times
                         .get(&row.key)
                         .and_then(|before| now.checked_sub(*before))
-                        .map(|busy| (busy as f64 / (elapsed as f64 * cores) * 100.0).clamp(0.0, 100.0) as f32)
+                        .map(|busy| {
+                            (busy as f64 / (elapsed as f64 * cores) * 100.0).clamp(0.0, 100.0)
+                                as f32
+                        })
                         .unwrap_or(0.0),
                     _ => 0.0,
                 };

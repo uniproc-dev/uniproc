@@ -1,10 +1,11 @@
-use guinea::winui::MarkExt;
 use guinea::Mark;
+use guinea::winui::MarkExt;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Orientation, ResourceOverrides, StackPanel, Thickness, VerticalAlignment, View,
+    Border, Button, ButtonStyle, Orientation, ResourceOverrides, StackPanel, Thickness,
+    VerticalAlignment, View,
 };
 
-use crate::theme::{opacity, space, Palette};
+use crate::theme::{Palette, opacity, space};
 use crate::widgets::text::text;
 
 pub fn command_divider(palette: Palette) -> Border {
@@ -23,7 +24,14 @@ pub fn command_button(
     enabled: bool,
     on_click: impl Fn() + 'static,
 ) -> View {
-    labelled_button(Some(ButtonStyle::Subtle), mark, label, icon, enabled, on_click)
+    labelled_button(
+        Some(ButtonStyle::Subtle),
+        mark,
+        label,
+        icon,
+        enabled,
+        on_click,
+    )
 }
 
 struct IconButton;
@@ -37,7 +45,9 @@ pub fn icon_button(mark: impl Mark, icon: View, on_click: impl Fn() + 'static) -
     Button::new()
         .mark(mark)
         .style(ButtonStyle::Subtle)
-        .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(IconButton::Padding)))
+        .resource_overrides(
+            ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(IconButton::Padding)),
+        )
         .on_click(on_click)
         .content(icon)
         .into()
@@ -61,7 +71,10 @@ fn labelled_button(
     enabled: bool,
     on_click: impl Fn() + 'static,
 ) -> View {
-    let button = Button::new().mark(mark).is_enabled(enabled).on_click(on_click);
+    let button = Button::new()
+        .mark(mark)
+        .is_enabled(enabled)
+        .on_click(on_click);
     let button = match style {
         Some(style) => button.style(style),
         None => button,
@@ -73,7 +86,11 @@ fn labelled_button(
                 .spacing(space::Control)
                 .children((
                     Border::new()
-                        .opacity(if enabled { 1.0 } else { opacity::Disabled })
+                        .opacity(if enabled {
+                            1.0
+                        } else {
+                            opacity::Disabled
+                        })
                         .content(icon),
                     text(label),
                 )),

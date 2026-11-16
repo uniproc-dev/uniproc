@@ -1,20 +1,27 @@
+use crate::route_memory::RouteSettings;
+use crate::routes::ServicesRoute;
+use amethystate::Store;
+use app_contracts::features::settings::SettingsState;
 use app_contracts::features::sidebar::{SetOpen, SetWidth, SidebarState};
+use domain::features::metrics::MetricsFeature;
 use domain::features::sidebar::SidebarFeature;
 use guinea::feature::Install;
-use guinea::winui::{mount, layout, Layout, LayoutCx, UpdateCx};
-use ui::ShellNav;
-use windows_reactor::{Callback, View};
+use guinea::winui::{Layout, LayoutCx, UpdateCx, layout, mount};
 use std::cell::RefCell;
+use ui::ShellNav;
+use ui::ShellProps;
+use ui::l10n::use_tr;
+use windows_reactor::{Callback, View};
 
 use crate::layouts::{ActivityArea, ProcessesArea, ServicesArea, SystemArea};
 use crate::pages::{Performance, Settings, Wsl};
 use crate::parts::{Connecting, SidebarCharts};
-use crate::routes::{Route, ProcessesRoute, ActivityRoute, SystemRoute};
+use crate::routes::{ActivityRoute, ProcessesRoute, Route, SystemRoute};
 
 #[derive(Default)]
 pub struct Shell {
     last: RefCell<Vec<Route>>,
-    routes: Option<crate::route_memory::RouteSettings>,
+    routes: Option<RouteSettings>,
 }
 
 pub enum ShellMsg {
@@ -38,10 +45,13 @@ fn nav(route: &Route) -> ShellNav {
 impl Layout for Shell {
     type Message = ShellMsg;
 
-    fn install(cx: &Install, store: amethystate::Store) -> anyhow::Result<Self> {
+    fn install(cx: &Install, store: Store) -> anyhow::Result<Self> {
         cx.install::<SidebarFeature>(&())?;
-        cx.install::<domain::features::metrics::MetricsFeature>(&())?;
-        Ok(Self { routes: Some(crate::route_memory::open(&store)?), ..Self::default() })
+        cx.install::<MetricsFeature>(&())?;
+        Ok(Self {
+            routes: Some(crate::route_memory::open(&store)?),
+            ..Self::default()
+        })
     }
 
     fn update(&mut self, message: ShellMsg, cx: &mut UpdateCx<'_, Self>) {
@@ -61,15 +71,20 @@ impl Layout for Shell {
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
         let (sidebar, _) = cx.read::<SidebarState>();
-        let (settings, _) = cx.read::<app_contracts::features::settings::SettingsState>();
+        let (settings, _) = cx.read::<SettingsState>();
         let task_manager_like = settings.monochrome_navigation;
-        cx.use_effect("uniproc::navigation_icon_size", task_manager_like, move || {
-            if let Err(err) = crate::xaml_resources::set_navigation_icon_size(task_manager_like) {
-                tracing::warn!(%err, "could not set NavigationView icon size");
-            }
-            None
-        });
-        let l10n = ui::l10n::use_tr(cx);
+        cx.use_effect(
+            "uniproc::navigation_icon_size",
+            task_manager_like,
+            move || {
+                if let Err(err) = crate::xaml_resources::set_navigation_icon_size(task_manager_like)
+                {
+                    tracing::warn!(%err, "could not set NavigationView icon size");
+                }
+                None
+            },
+        );
+        let l10n = use_tr(cx);
         let navigate = cx.navigate::<Route>();
         let route = navigate.current();
         let routes = self.routes.clone();
@@ -87,18 +102,32 @@ impl Layout for Shell {
             last.push(route);
         }
         let targets: Vec<_> = [
-            (ShellNav::Processes, Route::Processes(ProcessesRoute::Overview)),
+            (
+                ShellNav::Processes,
+                Route::Processes(ProcessesRoute::Overview),
+            ),
             (ShellNav::Performance, Route::Performance {}),
             (ShellNav::Activity, Route::Activity(ActivityRoute::Overview)),
-            (ShellNav::Services, Route::Services(crate::routes::ServicesRoute::Overview)),
+            (ShellNav::Services, Route::Services(ServicesRoute::Overview)),
             (ShellNav::Wsl, Route::Wsl {}),
             (ShellNav::System, Route::System(SystemRoute::Overview)),
             (ShellNav::Settings, Route::Settings {}),
-        ].into_iter().map(|(item, route)| {
-            let remembered = self.last.borrow().iter().find(|saved| nav(saved) == item).cloned();
+        ]
+        .into_iter()
+        .map(|(item, route)| {
+            let remembered = self
+                .last
+                .borrow()
+                .iter()
+                .find(|saved| nav(saved) == item)
+                .cloned();
             (item, remembered.unwrap_or(route))
-        }).collect();
-        let menu = targets.iter().map(|(item, _)| (*item, current == Some(*item))).collect();
+        })
+        .collect();
+        let menu = targets
+            .iter()
+            .map(|(item, _)| (*item, current == Some(*item)))
+            .collect();
         let to = navigate;
         let on_select = Callback::new(move |picked: ShellNav| {
             if let Some((_, route)) = targets.iter().find(|(item, _)| *item == picked) {
@@ -107,17 +136,19 @@ impl Layout for Shell {
         });
         let pane_footer = cx.mount::<SidebarCharts>(&()).into();
         let overlay = cx.mount::<Connecting>(&()).into();
-        let content = cx.outlet::<Route>(|route| match route {
-            Route::Processes(_) => mount::<ProcessesArea>(()).keep(),
-            Route::Performance {} => mount::<Performance>(()).keep(),
-            Route::Activity(_) => mount::<ActivityArea>(()).keep(),
-            Route::Services(_) => mount::<ServicesArea>(()).keep(),
-            Route::Wsl {} => mount::<Wsl>(()).keep(),
-            Route::System(_) => mount::<SystemArea>(()),
-            Route::Settings {} => mount::<Settings>(()),
-        }).into();
+        let content = cx
+            .outlet::<Route>(|route| match route {
+                Route::Processes(_) => mount::<ProcessesArea>(()).keep(),
+                Route::Performance {} => mount::<Performance>(()).keep(),
+                Route::Activity(_) => mount::<ActivityArea>(()).keep(),
+                Route::Services(_) => mount::<ServicesArea>(()).keep(),
+                Route::Wsl {} => mount::<Wsl>(()).keep(),
+                Route::System(_) => mount::<SystemArea>(()),
+                Route::Settings {} => mount::<Settings>(()),
+            })
+            .into();
 
-        ui::shell_view(ui::ShellProps {
+        ui::shell_view(ShellProps {
             l10n: &l10n,
             open: sidebar.open,
             monochrome_navigation: settings.monochrome_navigation,

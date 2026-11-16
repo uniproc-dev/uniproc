@@ -1,4 +1,10 @@
-#[allow(dead_code, non_snake_case, non_camel_case_types, non_upper_case_globals, clippy::all)]
+#[allow(
+    dead_code,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    clippy::all
+)]
 mod bindings;
 mod taskmgr;
 mod win32_bindings;
@@ -27,17 +33,35 @@ fn main() -> anyhow::Result<()> {
 }
 
 fn build_service_fixture(root: &Path) -> anyhow::Result<PathBuf> {
-    let status = Command::new("cargo").args(["build", "--locked", "-p", "service-fixture", "--bin", "uniproc-service-fixture"])
-        .current_dir(root).status()?;
+    let status = Command::new("cargo")
+        .args([
+            "build",
+            "--locked",
+            "-p",
+            "service-fixture",
+            "--bin",
+            "uniproc-service-fixture",
+        ])
+        .current_dir(root)
+        .status()?;
     anyhow::ensure!(status.success(), "service fixture build failed: {status}");
-    let target = std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root.join("target"));
-    let target = if target.is_absolute() { target } else { root.join(target) };
+    let target = std::env::var_os("CARGO_TARGET_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target"));
+    let target = if target.is_absolute() {
+        target
+    } else {
+        root.join(target)
+    };
     Ok(target.join("debug/uniproc-service-fixture.exe"))
 }
 
 fn test_service(args: &[String]) -> anyhow::Result<()> {
     let action = args.first().map(String::as_str).unwrap_or("");
-    anyhow::ensure!(matches!(action, "install" | "remove") && args.len() == 1, "Usage: xtask test-service <install|remove>");
+    anyhow::ensure!(
+        matches!(action, "install" | "remove") && args.len() == 1,
+        "Usage: xtask test-service <install|remove>"
+    );
     let root = workspace_root()?;
     let exe = build_service_fixture(&root)?;
     let status = Command::new(exe).arg(action).current_dir(root).status()?;
@@ -46,12 +70,27 @@ fn test_service(args: &[String]) -> anyhow::Result<()> {
 }
 
 fn services_e2e() -> anyhow::Result<()> {
-    anyhow::ensure!(agent_running(), "start the real Windows monitor before services-e2e");
+    anyhow::ensure!(
+        agent_running(),
+        "start the real Windows monitor before services-e2e"
+    );
     let root = workspace_root()?;
     let exe = build_service_fixture(&root)?;
     let status = Command::new("cargo")
-        .args(["test", "--locked", "-p", "desktop", "services_scm_e2e", "--", "--ignored", "--nocapture", "--test-threads=1"])
-        .env("UNIPROC_SERVICE_FIXTURE_EXE", exe).current_dir(root).status()?;
+        .args([
+            "test",
+            "--locked",
+            "-p",
+            "desktop",
+            "services_scm_e2e",
+            "--",
+            "--ignored",
+            "--nocapture",
+            "--test-threads=1",
+        ])
+        .env("UNIPROC_SERVICE_FIXTURE_EXE", exe)
+        .current_dir(root)
+        .status()?;
     anyhow::ensure!(status.success(), "services-e2e failed: {status}");
     Ok(())
 }

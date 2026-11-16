@@ -60,7 +60,10 @@ mod windows {
     async fn process_events_probe(handle: &WindowsClient) -> anyhow::Result<()> {
         use app_contracts::features::agents::ProcessEvent;
 
-        let history = handle.process_events().await.context("watchProcessEvents failed")?;
+        let history = handle
+            .process_events()
+            .await
+            .context("watchProcessEvents failed")?;
         println!(
             "process events: history from {:?}, {} events, {} lost",
             history.history_from,
@@ -71,7 +74,9 @@ mod windows {
             bail!("the first batch did not say where history starts");
         }
 
-        let child = std::process::Command::new("cmd").args(["/d", "/c", "exit 7"]).spawn()?;
+        let child = std::process::Command::new("cmd")
+            .args(["/d", "/c", "exit 7"])
+            .spawn()?;
         let pid = child.id();
         let deadline = Instant::now() + Duration::from_secs(15);
         let (mut came, mut went) = (None, None);
@@ -81,10 +86,17 @@ mod windows {
                 .context("no batch within 5 s")??;
             for event in batch.events.iter() {
                 match event {
-                    ProcessEvent::Came(started) if started.instance.pid == pid && started.command_line.contains("exit 7") => {
+                    ProcessEvent::Came(started)
+                        if started.instance.pid == pid
+                            && started.command_line.contains("exit 7") =>
+                    {
                         came = Some(started.clone())
                     }
-                    ProcessEvent::Went(ended) if came.as_ref().is_some_and(|came| came.instance == ended.instance) => {
+                    ProcessEvent::Went(ended)
+                        if came
+                            .as_ref()
+                            .is_some_and(|came| came.instance == ended.instance) =>
+                    {
                         went = Some(ended.clone())
                     }
                     _ => {}
@@ -115,7 +127,12 @@ mod windows {
             .context("spawn a throwaway ping")?;
         let pid = child.id();
 
-        let priority = handle.act(WindowsAction::SetPriority { pid, priority: ProcessPriority::BelowNormal }).await;
+        let priority = handle
+            .act(WindowsAction::SetPriority {
+                pid,
+                priority: ProcessPriority::BelowNormal,
+            })
+            .await;
         println!("action: setPriority(BelowNormal) on throwaway pid {pid} -> code {priority}");
 
         let kill = handle.act(WindowsAction::Kill { pid }).await;
@@ -158,7 +175,10 @@ mod windows {
             m.net_tx_bytes,
         );
 
-        assert!(m.total_physical_bytes > 0, "total physical memory decoded as 0");
+        assert!(
+            m.total_physical_bytes > 0,
+            "total physical memory decoded as 0"
+        );
         assert!(!report.processes.is_empty(), "no processes in the report");
 
         let enriched: Vec<&WindowsProcessStats> = report
@@ -170,7 +190,11 @@ mod windows {
         println!(
             "  enrichment: {} services, {} kernel, {} signed by microsoft",
             report.processes.iter().filter(|p| p.is_service).count(),
-            report.processes.iter().filter(|p| p.is_kernel_process).count(),
+            report
+                .processes
+                .iter()
+                .filter(|p| p.is_kernel_process)
+                .count(),
             report
                 .processes
                 .iter()
@@ -210,7 +234,10 @@ mod windows {
 
         report.await??;
         let worst = pings.await?;
-        println!("concurrency: worst ping during getReport {} ms", worst.as_millis());
+        println!(
+            "concurrency: worst ping during getReport {} ms",
+            worst.as_millis()
+        );
         Ok(())
     }
 
@@ -218,7 +245,10 @@ mod windows {
         let orphan = handle.clone();
         drop(handle);
 
-        orphan.ping().await.context("clone stopped working after a sibling dropped")?;
+        orphan
+            .ping()
+            .await
+            .context("clone stopped working after a sibling dropped")?;
 
         drop(orphan);
         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -250,7 +280,14 @@ mod wsl {
         let distro = std::env::var("WSL_DISTRO").unwrap_or_default();
         let agent_path = std::env::var("WSL_AGENT_PATH")
             .unwrap_or_else(|_| "/usr/local/bin/uniproc-agent".to_string());
-        println!("launching {agent_path} in {}", if distro.is_empty() { "the default distribution" } else { &distro });
+        println!(
+            "launching {agent_path} in {}",
+            if distro.is_empty() {
+                "the default distribution"
+            } else {
+                &distro
+            }
+        );
         let launch = (distro.clone(), agent_path);
         domain::features::agents::providers::wsl::set_launch_config(move || launch.clone());
 
@@ -332,7 +369,11 @@ mod wsl {
                         p.global_pid, p.local_pid, p.mnt_ns, p.pid_ns, p.name
                     );
                 }
-                let unnamed = report.processes.iter().filter(|p| p.name.is_empty()).count();
+                let unnamed = report
+                    .processes
+                    .iter()
+                    .filter(|p| p.name.is_empty())
+                    .count();
                 println!("  unnamed processes: {unnamed}");
             }
             Err(err) => bail!("the agent's second update did not arrive: {err:#}"),
@@ -362,18 +403,37 @@ rm -f /tmp/uniproc-probe
         handle.report().await
     }
 
-    fn started<'a>(report: &'a LinuxReport, before: &LinuxReport, name: &str) -> Option<&'a LinuxProcessStats> {
+    fn started<'a>(
+        report: &'a LinuxReport,
+        before: &LinuxReport,
+        name: &str,
+    ) -> Option<&'a LinuxProcessStats> {
         report.processes.iter().find(|p| {
-            p.name.starts_with(name) && !before.processes.iter().any(|old| old.global_pid == p.global_pid)
+            p.name.starts_with(name)
+                && !before
+                    .processes
+                    .iter()
+                    .any(|old| old.global_pid == p.global_pid)
         })
     }
 
     fn net(p: &LinuxProcessStats) -> u64 {
-        p.tcp_rx_remote_bytes + p.tcp_tx_remote_bytes + p.udp_rx_remote_bytes + p.udp_tx_remote_bytes
+        p.tcp_rx_remote_bytes
+            + p.tcp_tx_remote_bytes
+            + p.udp_rx_remote_bytes
+            + p.udp_tx_remote_bytes
     }
 
     fn verdict(label: &str, seen: bool, detail: String, missing: &mut Vec<String>) {
-        println!("  {:<8} {:<34} {detail}", if seen { "ok" } else { "MISSING" }, label);
+        println!(
+            "  {:<8} {:<34} {detail}",
+            if seen {
+                "ok"
+            } else {
+                "MISSING"
+            },
+            label
+        );
         if !seen {
             missing.push(label.to_string());
         }
@@ -395,7 +455,9 @@ rm -f /tmp/uniproc-probe
             .context("wsl.exe did not start the load")?;
 
         let mut early = report(handle).await?;
-        while ["yes", "python3", "curl"].iter().any(|name| started(&early, &before, name).is_none())
+        while ["yes", "python3", "curl"]
+            .iter()
+            .any(|name| started(&early, &before, name).is_none())
             && began.elapsed() < std::time::Duration::from_secs(LOAD_SECS - 2)
         {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
@@ -425,7 +487,9 @@ rm -f /tmp/uniproc-probe
             format!("+{written:?} bytes in 1.5 s"),
             &mut missing,
         );
-        let fetched = named(&early, "curl").zip(named(&late, "curl")).map(|(a, b)| net(b).saturating_sub(net(a)));
+        let fetched = named(&early, "curl")
+            .zip(named(&late, "curl"))
+            .map(|(a, b)| net(b).saturating_sub(net(a)));
         verdict(
             "process net remote (curl)",
             fetched.is_some_and(|bytes| bytes > 0),
@@ -437,7 +501,10 @@ rm -f /tmp/uniproc-probe
             .processes
             .iter()
             .filter_map(|b| {
-                let a = early.processes.iter().find(|a| a.global_pid == b.global_pid)?;
+                let a = early
+                    .processes
+                    .iter()
+                    .find(|a| a.global_pid == b.global_pid)?;
                 let disk = b.disk_write_bytes.saturating_sub(a.disk_write_bytes);
                 let net = net(b).saturating_sub(net(a));
                 (disk > 0 || net > 0).then_some((disk, net, b.name.as_str()))
@@ -465,13 +532,20 @@ rm -f /tmp/uniproc-probe
         verdict(
             "machine disk write",
             m1.disk_write_bytes > m0.disk_write_bytes,
-            format!("+{} bytes", m1.disk_write_bytes.saturating_sub(m0.disk_write_bytes)),
+            format!(
+                "+{} bytes",
+                m1.disk_write_bytes.saturating_sub(m0.disk_write_bytes)
+            ),
             &mut missing,
         );
         verdict(
             "machine net remote rx",
             m1.tcp_rx_remote_bytes > m0.tcp_rx_remote_bytes,
-            format!("+{} bytes", m1.tcp_rx_remote_bytes.saturating_sub(m0.tcp_rx_remote_bytes)),
+            format!(
+                "+{} bytes",
+                m1.tcp_rx_remote_bytes
+                    .saturating_sub(m0.tcp_rx_remote_bytes)
+            ),
             &mut missing,
         );
 

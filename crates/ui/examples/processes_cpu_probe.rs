@@ -10,6 +10,8 @@ use std::time::Instant;
 use ui::l10n::L10n;
 use ui::pages::processes::ProcessesPage;
 use ui::theme::Palette;
+use windows_reactor::Grid;
+use windows_reactor::View;
 use windows_reactor::{Callback, ColorScheme};
 
 fn main() {
@@ -32,7 +34,7 @@ fn main() {
     for case in ["same_snapshot", "new_equal_snapshot", "metrics_and_rank"] {
         let page = ProcessesPage::new(None);
         let mut state = fixture::state(fixture::rows(count, group_size, 0));
-        let draw = |state: &_| -> windows_reactor::View {
+        let draw = |state: &_| -> View {
             let table = page.view(
                 state,
                 &dispatch,
@@ -45,7 +47,7 @@ fn main() {
                 &dispatch,
                 false,
             );
-            windows_reactor::Grid::new()
+            Grid::new()
                 .children((
                     table,
                     ui::widgets::action_failure::action_failure(None, &l10n, || {}),

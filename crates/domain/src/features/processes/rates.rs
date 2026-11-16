@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::collections::HashSet;
 use std::collections::{HashMap, VecDeque};
 use std::time::Duration;
 
@@ -40,7 +42,10 @@ impl IoRates {
         for row in rows.iter_mut() {
             let since = self.seen.iter().find_map(|(at, counters)| {
                 let seconds = now.duration_since(*at).as_secs_f64();
-                counters.get(&row.pid).filter(|_| seconds > 0.0).map(|&before| (before, seconds))
+                counters
+                    .get(&row.pid)
+                    .filter(|_| seconds > 0.0)
+                    .map(|&before| (before, seconds))
             });
             let (disk, net) = match since {
                 Some(((disk, net), seconds)) => (
@@ -64,7 +69,7 @@ impl IoRates {
         self.seen
             .iter()
             .flat_map(|(_, counters)| counters.keys())
-            .collect::<std::collections::HashSet<_>>()
+            .collect::<HashSet<_>>()
             .len()
     }
 }

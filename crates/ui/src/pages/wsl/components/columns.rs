@@ -1,14 +1,14 @@
+use super::super::WslMark;
+use crate::widgets::table::{ColumnSpec, column_heading};
 use app_contracts::features::settings::ByteUnits;
 use app_contracts::features::wsl::{DistroRow, LinuxMachineSummary};
-use crate::widgets::table::{ColumnSpec, column_heading};
 use windows_reactor::{Border, Orientation, StackPanel, Thickness, VerticalAlignment, View};
 
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{accent_color, size, space, Palette};
+use crate::theme::{Palette, accent_color, size, space};
 use crate::widgets::distro_icon::distro_icon;
 use crate::widgets::table_cell;
-
 
 #[derive(guinea::Mark, Clone, Copy, PartialEq, Eq, Debug)]
 pub(crate) enum WslColumn {
@@ -44,16 +44,21 @@ fn metric_column(
     palette: Palette,
     read: impl Fn(&LinuxMachineSummary) -> (String, f32) + 'static,
 ) -> Column {
-    ColumnSpec::new_with_header(id, move || column_heading(header.clone(), palette, 0.0), width, move |row: &DistroRow| {
-        let Some(metrics) = row.metrics.as_ref() else {
-            return dimmed(
-                table_cell::cell_text("-").foreground(palette.secondary_text),
-                row.running,
-            );
-        };
-        let (text, intensity) = read(metrics);
-        table_cell::heat_cell(text, intensity, accent_color())
-    })
+    ColumnSpec::new_with_header(
+        id,
+        move || column_heading(header.clone(), palette, 0.0),
+        width,
+        move |row: &DistroRow| {
+            let Some(metrics) = row.metrics.as_ref() else {
+                return dimmed(
+                    table_cell::cell_text("-").foreground(palette.secondary_text),
+                    row.running,
+                );
+            };
+            let (text, intensity) = read(metrics);
+            table_cell::heat_cell(text, intensity, accent_color())
+        },
+    )
 }
 
 fn name_column(l10n: &L10n, palette: Palette, selected: Option<&str>) -> Column {
@@ -72,8 +77,14 @@ fn name_column(l10n: &L10n, palette: Palette, selected: Option<&str>) -> Column 
                     distro_icon(&row.name),
                     table_cell::cell_text(row.name.clone()),
                 ));
-            let content = Border::new().margin(Thickness::new(space::Cell, 0.0, 0.0, 0.0)).content(dimmed(content, row.running));
-            crate::widgets::selection::selected_cell(content, selected.as_deref() == Some(row.name.as_str()), super::super::WslMark::SelectedIndicator)
+            let content = Border::new()
+                .margin(Thickness::new(space::Cell, 0.0, 0.0, 0.0))
+                .content(dimmed(content, row.running));
+            crate::widgets::selection::selected_cell(
+                content,
+                selected.as_deref() == Some(row.name.as_str()),
+                WslMark::SelectedIndicator,
+            )
         },
     )
     .flush()
@@ -97,7 +108,12 @@ fn status_column(l10n: &L10n, palette: Palette) -> Column {
     )
 }
 
-pub(crate) fn build_columns(l10n: &L10n, palette: Palette, units: ByteUnits, selected: Option<&str>) -> Vec<Column> {
+pub(crate) fn build_columns(
+    l10n: &L10n,
+    palette: Palette,
+    units: ByteUnits,
+    selected: Option<&str>,
+) -> Vec<Column> {
     vec![
         name_column(l10n, palette, selected),
         status_column(l10n, palette),
@@ -109,19 +125,33 @@ pub(crate) fn build_columns(l10n: &L10n, palette: Palette, units: ByteUnits, sel
                 m.cpu_percent.unwrap_or(0.0) / 100.0,
             )
         }),
-        metric_column(WslColumn::Memory, l10n.wsl_col_memory(), 130.0, palette, move |m| {
-            let share = if m.memory_total_bytes > 0 {
-                m.memory_used_bytes as f32 / m.memory_total_bytes as f32
-            } else {
-                0.0
-            };
-            (format::bytes(units, m.memory_used_bytes), share)
-        }),
-        metric_column(WslColumn::Net, l10n.wsl_col_net(), 110.0, palette, move |m| {
-            (format::bytes(units, m.net_bytes), 0.0)
-        }),
-        metric_column(WslColumn::Disk, l10n.wsl_col_disk(), 110.0, palette, move |m| {
-            (format::bytes(units, m.disk_bytes), 0.0)
-        }),
+        metric_column(
+            WslColumn::Memory,
+            l10n.wsl_col_memory(),
+            130.0,
+            palette,
+            move |m| {
+                let share = if m.memory_total_bytes > 0 {
+                    m.memory_used_bytes as f32 / m.memory_total_bytes as f32
+                } else {
+                    0.0
+                };
+                (format::bytes(units, m.memory_used_bytes), share)
+            },
+        ),
+        metric_column(
+            WslColumn::Net,
+            l10n.wsl_col_net(),
+            110.0,
+            palette,
+            move |m| (format::bytes(units, m.net_bytes), 0.0),
+        ),
+        metric_column(
+            WslColumn::Disk,
+            l10n.wsl_col_disk(),
+            110.0,
+            palette,
+            move |m| (format::bytes(units, m.disk_bytes), 0.0),
+        ),
     ]
 }

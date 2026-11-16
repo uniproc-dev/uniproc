@@ -1,13 +1,15 @@
+use std::thread::Builder;
 use std::time::Duration;
 
 use futures::future::BoxFuture;
 use windows_core::{BOOL, HSTRING, PCWSTR, WIN32_ERROR};
 
 use crate::bindings::{
-    CloseHandle, CoInitializeEx, EnumWindows, GetCurrentProcess, GetCurrentProcessId, GetTokenInformation, GetWindow,
-    GetWindowThreadProcessId, IsWindowVisible, OpenProcess, OpenProcessToken, PostMessageW, ShellExecuteExW,
-    TokenElevation, WaitForSingleObject, COINIT_APARTMENTTHREADED, ERROR_CANCELLED, GW_OWNER, HANDLE, HWND, LPARAM,
-    SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SW_SHOWNORMAL, SYNCHRONIZE, TOKEN_ELEVATION, TOKEN_QUERY, WM_CLOSE, WPARAM,
+    COINIT_APARTMENTTHREADED, CloseHandle, CoInitializeEx, ERROR_CANCELLED, EnumWindows, GW_OWNER,
+    GetCurrentProcess, GetCurrentProcessId, GetTokenInformation, GetWindow,
+    GetWindowThreadProcessId, HANDLE, HWND, IsWindowVisible, LPARAM, OpenProcess, OpenProcessToken,
+    PostMessageW, SEE_MASK_NOASYNC, SHELLEXECUTEINFOW, SW_SHOWNORMAL, SYNCHRONIZE, ShellExecuteExW,
+    TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation, WM_CLOSE, WPARAM, WaitForSingleObject,
 };
 
 #[derive(Debug)]
@@ -88,22 +90,26 @@ fn is_elevated() -> bool {
 
 fn relaunch() -> BoxFuture<'static, Result<(), RelaunchError>> {
     let (answer, answered) = futures::channel::oneshot::channel();
-    let spawned = std::thread::Builder::new()
+    let spawned = Builder::new()
         .name("run-as-administrator".into())
         .spawn(move || {
             let _ = answer.send(run_as_administrator());
         });
     Box::pin(async move {
         spawned.map_err(|error| RelaunchError::Failed(error.to_string()))?;
-        answered
-            .await
-            .unwrap_or_else(|_| Err(RelaunchError::Failed("the restart thread ended without an answer".into())))
+        answered.await.unwrap_or_else(|_| {
+            Err(RelaunchError::Failed(
+                "the restart thread ended without an answer".into(),
+            ))
+        })
     })
 }
 
 fn run_as_administrator() -> Result<(), RelaunchError> {
     let exe = std::env::current_exe().map_err(|error| RelaunchError::Failed(error.to_string()))?;
-    let directory = std::env::current_dir().ok().map(|directory| HSTRING::from(directory.as_path()));
+    let directory = std::env::current_dir()
+        .ok()
+        .map(|directory| HSTRING::from(directory.as_path()));
     let verb = HSTRING::from("runas");
     let file = HSTRING::from(exe.as_path());
     let parameters = HSTRING::from(format!(
@@ -118,7 +124,9 @@ fn run_as_administrator() -> Result<(), RelaunchError> {
         lpVerb: PCWSTR(verb.as_ptr()),
         lpFile: PCWSTR(file.as_ptr()),
         lpParameters: PCWSTR(parameters.as_ptr()),
-        lpDirectory: directory.as_ref().map_or(PCWSTR::null(), |directory| PCWSTR(directory.as_ptr())),
+        lpDirectory: directory
+            .as_ref()
+            .map_or(PCWSTR::null(), |directory| PCWSTR(directory.as_ptr())),
         nShow: SW_SHOWNORMAL,
         ..Default::default()
     };
@@ -132,7 +140,9 @@ fn run_as_administrator() -> Result<(), RelaunchError> {
     if error.0 == ERROR_CANCELLED as u32 {
         Err(RelaunchError::Refused)
     } else {
-        Err(RelaunchError::Failed(windows_core::Error::from(error).message()))
+        Err(RelaunchError::Failed(
+            windows_core::Error::from(error).message(),
+        ))
     }
 }
 

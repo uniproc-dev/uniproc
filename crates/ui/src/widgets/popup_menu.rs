@@ -1,13 +1,16 @@
-use std::{cell::Cell, rc::Rc, time::Duration};
-use guinea::winui::MarkExt;
+use crate::widgets::selection::SelectionMark;
 use guinea::Mark;
+use guinea::winui::MarkExt;
+use std::{cell::Cell, rc::Rc, time::Duration};
+use windows_reactor::ColorScheme;
+use windows_reactor::Context;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, Grid, GridLength, HorizontalAlignment, Orientation,
-    PointerEventInfo, StackPanel, Thickness, VerticalAlignment, View,
-    Component, ComponentContext, ComponentTimer, ViewContext, component,
+    Border, Button, ButtonStyle, Callback, Color, Component, ComponentContext, ComponentTimer,
+    Grid, GridLength, HorizontalAlignment, Orientation, PointerEventInfo, StackPanel, Thickness,
+    VerticalAlignment, View, ViewContext, component,
 };
 
-use crate::theme::{radius, space, Palette};
+use crate::theme::{Palette, radius, space};
 use crate::widgets::separator;
 use crate::widgets::text::{caption, text};
 
@@ -62,12 +65,23 @@ pub struct PopupMenu<M, C> {
     pub on_dismiss: Callback<()>,
 }
 
-fn line_view<M: Mark, C: Clone + 'static>(line: MenuLine<M, C>, on_command: &Callback<C>, palette: Palette) -> View {
+fn line_view<M: Mark, C: Clone + 'static>(
+    line: MenuLine<M, C>,
+    on_command: &Callback<C>,
+    palette: Palette,
+) -> View {
     match line {
-        MenuLine::Separator => separator(palette).margin(Thickness::xy(0.0, space::Compact)).into(),
+        MenuLine::Separator => separator(palette)
+            .margin(Thickness::xy(0.0, space::Compact))
+            .into(),
         MenuLine::Caption(words) => caption(words)
             .foreground(palette.secondary_text)
-            .margin(Thickness::new(space::Cell, space::Compact, space::Cell, space::Hairline))
+            .margin(Thickness::new(
+                space::Cell,
+                space::Compact,
+                space::Cell,
+                space::Hairline,
+            ))
             .into(),
         MenuLine::Entry(entry) => {
             let on_command = on_command.clone();
@@ -99,12 +113,13 @@ pub struct PopupContent {
     receiver_id: &'static str,
 }
 
-pub type MenuMaterialBridge = fn((&'static str, &'static str, windows_reactor::ColorScheme, bool, bool)) -> Option<Box<dyn FnOnce()>>;
+pub type MenuMaterialBridge =
+    fn((&'static str, &'static str, ColorScheme, bool, bool)) -> Option<Box<dyn FnOnce()>>;
 
-pub fn menu_material_context() -> &'static windows_reactor::Context<Option<MenuMaterialBridge>> {
+pub fn menu_material_context() -> &'static Context<Option<MenuMaterialBridge>> {
     thread_local! {
-        static MATERIAL: &'static windows_reactor::Context<Option<MenuMaterialBridge>> =
-            Box::leak(Box::new(windows_reactor::Context::new(None)));
+        static MATERIAL: &'static Context<Option<MenuMaterialBridge>> =
+            Box::leak(Box::new(Context::new(None)));
     }
     MATERIAL.with(|context| *context)
 }
@@ -129,9 +144,14 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
     let active = Rc::new(Cell::new(true));
     let accepting = active.clone();
     let on_command = Callback::new(move |command| {
-        if accepting.get() { on_command.call(command); }
+        if accepting.get() {
+            on_command.call(command);
+        }
     });
-    let items: Vec<View> = lines.into_iter().map(|line| line_view(line, &on_command, palette)).collect();
+    let items: Vec<View> = lines
+        .into_iter()
+        .map(|line| line_view(line, &on_command, palette))
+        .collect();
 
     let material_id = card.name();
     let card = Border::new()
@@ -154,8 +174,9 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
         .children((
             Border::new().grid_row(0).grid_column(0).width(x).height(y),
             Border::new()
-                .mark(crate::widgets::selection::SelectionMark::Keeper)
-                .grid_row(1).grid_column(1)
+                .mark(SelectionMark::Keeper)
+                .grid_row(1)
+                .grid_column(1)
                 .content(card),
         ));
 
@@ -167,7 +188,13 @@ pub fn popup_menu<M: Mark, C: Clone + 'static>(menu: PopupMenu<M, C>) -> PopupCo
             on_dismiss.call(());
         }));
 
-    PopupContent { backdrop: backdrop.into(), placed: placed.into(), active, material_id, receiver_id }
+    PopupContent {
+        backdrop: backdrop.into(),
+        placed: placed.into(),
+        active,
+        material_id,
+        receiver_id,
+    }
 }
 
 pub fn popup_layer(menu: Option<PopupContent>) -> View {
@@ -194,7 +221,9 @@ impl Component for AnimatedPopup {
         Self {
             held: input.clone(),
             visible: false,
-            timer: input.is_some().then(|| cx.set_timeout(Duration::from_millis(16), PopupMessage::Reveal(0))),
+            timer: input
+                .is_some()
+                .then(|| cx.set_timeout(Duration::from_millis(16), PopupMessage::Reveal(0))),
             epoch: 0,
         }
     }
@@ -204,13 +233,16 @@ impl Component for AnimatedPopup {
             self.held = Some(menu.clone());
             if !self.visible {
                 self.epoch += 1;
-                self.timer = Some(cx.set_timeout(Duration::from_millis(16), PopupMessage::Reveal(self.epoch)));
+                self.timer = Some(
+                    cx.set_timeout(Duration::from_millis(16), PopupMessage::Reveal(self.epoch)),
+                );
             }
         } else if let Some(menu) = &self.held {
             menu.active.set(false);
             self.visible = false;
             self.epoch += 1;
-            self.timer = Some(cx.set_timeout(Duration::from_millis(100), PopupMessage::Remove(self.epoch)));
+            self.timer =
+                Some(cx.set_timeout(Duration::from_millis(100), PopupMessage::Remove(self.epoch)));
         }
     }
 
@@ -229,7 +261,9 @@ impl Component for AnimatedPopup {
     }
 
     fn view(&self, input: &Self::Input, cx: &mut ViewContext<Self>) -> View {
-        let Some(menu) = &self.held else { return Grid::new().into() };
+        let Some(menu) = &self.held else {
+            return Grid::new().into();
+        };
         let material = cx.use_context(menu_material_context());
         let scheme = cx.use_context(crate::theme::scheme_context());
         let id = menu.material_id;
@@ -240,14 +274,28 @@ impl Component for AnimatedPopup {
             material.and_then(|material| material((id, receiver, scheme, visible, closing)))
         });
         let mut layers = Vec::new();
-        if let Some(menu) = input { layers.push(menu.backdrop.clone()); }
+        if let Some(menu) = input {
+            layers.push(menu.backdrop.clone());
+        }
         let surface = Border::new()
             .mark(PopupMark::Surface)
-            .opacity(if self.visible { 1.0 } else { 0.0 })
+            .opacity(if self.visible {
+                1.0
+            } else {
+                0.0
+            })
             .content(menu.placed.clone());
-        let surface = if material.is_none() { surface.opacity_transition(Duration::from_millis(83)) } else { surface };
+        let surface = if material.is_none() {
+            surface.opacity_transition(Duration::from_millis(83))
+        } else {
+            surface
+        };
         let surface = Border::new().content(surface);
-        let surface = if closing { surface.mark(PopupMark::Closing) } else { surface };
+        let surface = if closing {
+            surface.mark(PopupMark::Closing)
+        } else {
+            surface
+        };
         layers.push(surface.into());
         Grid::new().children(layers).into()
     }

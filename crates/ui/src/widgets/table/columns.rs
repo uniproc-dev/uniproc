@@ -1,5 +1,7 @@
+use crate::theme::Palette;
 use std::collections::BTreeMap;
 use std::rc::Rc;
+use windows_reactor::Thickness;
 
 use guinea::Mark;
 use windows_reactor::{Color, GridLength, TextBlock, View};
@@ -91,11 +93,11 @@ impl Default for Look {
 }
 
 impl Look {
-    pub fn rows_margin(self) -> windows_reactor::Thickness {
-        windows_reactor::Thickness::new(0.0, (self.inset.0 - self.inset.1).max(0.0), 0.0, 0.0)
+    pub fn rows_margin(self) -> Thickness {
+        Thickness::new(0.0, (self.inset.0 - self.inset.1).max(0.0), 0.0, 0.0)
     }
 
-    pub fn standard(palette: crate::theme::Palette) -> Self {
+    pub fn standard(palette: Palette) -> Self {
         use crate::theme::{radius, size, space};
         Self {
             row_height: size::ProcessRow,
@@ -126,9 +128,19 @@ pub struct ColumnSpec<T, C> {
 pub type CellFn<T> = Rc<dyn Fn(&T) -> View>;
 
 impl<T, C: Mark> ColumnSpec<T, C> {
-    pub fn new(id: C, header: impl Into<String>, initial_width: f64, cell: impl Fn(&T) -> View + 'static) -> Self {
+    pub fn new(
+        id: C,
+        header: impl Into<String>,
+        initial_width: f64,
+        cell: impl Fn(&T) -> View + 'static,
+    ) -> Self {
         let header = header.into();
-        Self::new_with_header(id, move || TextBlock::new().text(header.clone()).into(), initial_width, cell)
+        Self::new_with_header(
+            id,
+            move || TextBlock::new().text(header.clone()).into(),
+            initial_width,
+            cell,
+        )
     }
 
     pub fn new_with_header(
@@ -176,7 +188,11 @@ impl<T, C: Mark> ColumnSpec<T, C> {
     }
 
     pub(super) fn inset(&self) -> f64 {
-        if self.flush { 0.0 } else { Space::CellInset }
+        if self.flush {
+            0.0
+        } else {
+            Space::CellInset
+        }
     }
 }
 
@@ -195,7 +211,11 @@ pub(super) struct Laid {
 }
 
 impl Laid {
-    pub(super) fn new<T, C: Mark>(columns: &[ColumnSpec<T, C>], placed: &[usize], widths: &ColumnWidths) -> Self {
+    pub(super) fn new<T, C: Mark>(
+        columns: &[ColumnSpec<T, C>],
+        placed: &[usize],
+        widths: &ColumnWidths,
+    ) -> Self {
         let lengths = placed
             .iter()
             .map(|&at| &columns[at])
@@ -211,7 +231,13 @@ impl Laid {
             .collect();
         let least = columns
             .iter()
-            .map(|column| if column.fill || column.auto { column.min_width } else { width_of(widths, column) })
+            .map(|column| {
+                if column.fill || column.auto {
+                    column.min_width
+                } else {
+                    width_of(widths, column)
+                }
+            })
             .sum();
         Self {
             slots: slots(placed),

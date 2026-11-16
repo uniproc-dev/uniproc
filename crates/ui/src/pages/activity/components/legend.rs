@@ -2,14 +2,14 @@ use app_contracts::features::activity::{Filter, Group, Legend, ShowGroup, ShowOt
 use guinea::prelude::Dispatch;
 use guinea::winui::MarkExt;
 use windows_reactor::{
-    keyed, Button, ButtonStyle, Color, KeyedView, Orientation, StackPanel, Thickness, TooltipExt, VerticalAlignment,
-    View,
+    Button, ButtonStyle, Color, KeyedView, Orientation, StackPanel, Thickness, TooltipExt,
+    VerticalAlignment, View, keyed,
 };
 
 use super::super::marks::ActivityMark;
 use super::groups::{group_label, swatch};
 use crate::l10n::L10n;
-use crate::theme::{opacity, space, Palette};
+use crate::theme::{Palette, opacity, space};
 use crate::widgets::text::caption;
 
 fn chip(
@@ -30,7 +30,11 @@ fn chip(
             StackPanel::new()
                 .orientation(Orientation::Horizontal)
                 .spacing(space::Control)
-                .opacity(if shown { 1.0 } else { opacity::Disabled })
+                .opacity(if shown {
+                    1.0
+                } else {
+                    opacity::Disabled
+                })
                 .children((
                     swatch(color, shown),
                     caption(l10n.activity_legend_count(count as i64))
@@ -41,7 +45,14 @@ fn chip(
         .tooltip(label)
 }
 
-pub fn legend(groups: &[Group], filter: &Filter, counts: &Legend, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+pub fn legend(
+    groups: &[Group],
+    filter: &Filter,
+    counts: &Legend,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let mut chips: Vec<KeyedView> = groups
         .iter()
         .enumerate()

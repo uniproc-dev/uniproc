@@ -1,10 +1,11 @@
+use crate::routes::ServicesRoute;
+use amethystate::Store;
 use amethystate::amethystate;
 use app_contracts::features::settings::StartPage;
 use domain::features::settings::settings::GeneralSettings;
-use amethystate::Store;
 use guinea_plugin_store::StoreAccess;
 
-use crate::routes::{Route, ProcessesRoute, ActivityRoute};
+use crate::routes::{ActivityRoute, ProcessesRoute, Route};
 
 #[amethystate(prefix = "shell")]
 pub struct RouteSettings {
@@ -46,7 +47,7 @@ fn route_for(page: StartPage, last: impl FnOnce() -> Option<Route>) -> Route {
     match page {
         StartPage::LastOpened => last().unwrap_or(Route::Processes(ProcessesRoute::Overview)),
         StartPage::Processes => Route::Processes(ProcessesRoute::Overview),
-        StartPage::Services => Route::Services(crate::routes::ServicesRoute::Overview),
+        StartPage::Services => Route::Services(ServicesRoute::Overview),
         StartPage::Wsl => Route::Wsl {},
     }
 }

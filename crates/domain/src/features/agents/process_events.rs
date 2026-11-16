@@ -32,7 +32,11 @@ fn event(told: &Told) -> ProcessEvent {
             session_id: started.session_id,
             elevated: started.elevated,
             scheduled_task: task(&started.scheduled_task),
-            parent_services: started.parent_services.iter().map(|name| Arc::from(name.as_str())).collect(),
+            parent_services: started
+                .parent_services
+                .iter()
+                .map(|name| Arc::from(name.as_str()))
+                .collect(),
         }),
         ProcessEventKind::Exited(exited) => ProcessEvent::Went(ProcessWent {
             instance,

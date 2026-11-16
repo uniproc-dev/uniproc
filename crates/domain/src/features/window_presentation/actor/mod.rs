@@ -1,10 +1,11 @@
 mod actions;
 mod events;
-use app_contracts::features::window::{
-    SetWindowPresented, WindowPresentationState,
-};
-use guinea::prelude::*;
 use super::application::ApplicationPresentation;
+use app_contracts::features::window::{SetWindowPresented, WindowPresentationState};
+use guinea::prelude::*;
+use std::fmt::Debug;
+use std::fmt::Formatter;
+use std::fmt::Result;
 
 pub struct WindowPresentationActor {
     push: Push<WindowPresentationState>,
@@ -18,7 +19,11 @@ pub struct Presented(pub bool);
 pub struct Registered;
 
 impl WindowPresentationActor {
-    pub fn new(push: Push<WindowPresentationState>, id: u64, application: ApplicationPresentation) -> Self {
+    pub fn new(
+        push: Push<WindowPresentationState>,
+        id: u64,
+        application: ApplicationPresentation,
+    ) -> Self {
         Self {
             push,
             presented: true,
@@ -28,9 +33,12 @@ impl WindowPresentationActor {
     }
 }
 
-impl std::fmt::Debug for WindowPresentationActor {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("WindowPresentationActor").field("id", &self.id).field("presented", &self.presented).finish()
+impl Debug for WindowPresentationActor {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
+        f.debug_struct("WindowPresentationActor")
+            .field("id", &self.id)
+            .field("presented", &self.presented)
+            .finish()
     }
 }
 

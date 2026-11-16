@@ -1,10 +1,10 @@
 use domain::features::processes::{ProcessesDeps, ProcessesFeature};
 use guinea::feature::Install;
-use guinea::winui::{mount, layout, Layout, LayoutCx};
+use guinea::winui::{Layout, LayoutCx, layout, mount};
 use windows_reactor::View;
 
-use crate::routes::ProcessesRoute;
 use crate::pages::{Processes, ProcessesSettings};
+use crate::routes::ProcessesRoute;
 
 #[derive(Default)]
 pub struct ProcessesArea;
@@ -20,6 +20,7 @@ impl Layout for ProcessesArea {
         cx.outlet::<ProcessesRoute>(|route| match route {
             ProcessesRoute::Overview => mount::<Processes>(()),
             ProcessesRoute::Settings => mount::<ProcessesSettings>(()),
-        }).into()
+        })
+        .into()
     }
 }

@@ -1,4 +1,6 @@
 use std::fs;
+use std::io::Error;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, bail};
@@ -54,7 +56,11 @@ const ENTRIES: &[Entry] = &[
     entry("processes-isolation-uwp", 48375, "UWP"),
     entry("processes-isolation-silo", 48374, "Silo"),
     entry("processes-category-app", 37153, "Apps"),
-    entry("processes-category-background-third-party", 37154, "Background processes"),
+    entry(
+        "processes-category-background-third-party",
+        37154,
+        "Background processes",
+    ),
     entry("services-title", 32401, "Services"),
     entry("services-restart", 38002, "Restart"),
     entry("services-col-name", 32046, "Name"),
@@ -84,7 +90,7 @@ impl StringTable {
             )
         };
         if module.0.is_null() {
-            return Err(std::io::Error::last_os_error())
+            return Err(Error::last_os_error())
                 .with_context(|| format!("cannot load {}", path.display()));
         }
         Ok(Self(module))
@@ -235,14 +241,20 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
         let target = dir.join(OUTPUT_FILE);
         let existing = match fs::read_to_string(&target) {
             Ok(text) => text,
-            Err(err) if err.kind() == std::io::ErrorKind::NotFound => String::new(),
-            Err(err) => return Err(err).with_context(|| format!("cannot read {}", target.display())),
+            Err(err) if err.kind() == ErrorKind::NotFound => String::new(),
+            Err(err) => {
+                return Err(err).with_context(|| format!("cannot read {}", target.display()));
+            }
         };
         fs::write(&target, merge(&existing, &generated))
             .with_context(|| format!("cannot write {}", target.display()))?;
 
         if missing.is_empty() {
-            println!("{locale}: {} strings -> {}", ENTRIES.len(), target.display());
+            println!(
+                "{locale}: {} strings -> {}",
+                ENTRIES.len(),
+                target.display()
+            );
         } else {
             println!(
                 "{locale}: {} strings -> {}, missing: {}",

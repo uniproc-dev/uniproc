@@ -1,18 +1,22 @@
 use std::fmt::Write;
 use std::rc::Rc;
 
-use app_contracts::features::agents::{WindowsServiceState, WindowsServiceStartType};
-use app_contracts::features::services::{ServiceColumn, ServiceRow};
-use windows_reactor::{Border, Callback, Grid, GridLength, Thickness, TooltipExt, VerticalAlignment, View};
-use guinea::winui::MarkExt;
 use super::column_layout::ColumnLayout;
 use crate::pages::services::ServicesMark;
 use crate::widgets::selection::selected_cell;
+use app_contracts::features::agents::{WindowsServiceStartType, WindowsServiceState};
+use app_contracts::features::services::{ServiceColumn, ServiceRow};
+use guinea::winui::MarkExt;
+use windows_reactor::{
+    Border, Callback, Grid, GridLength, Thickness, TooltipExt, VerticalAlignment, View,
+};
 
 use crate::l10n::L10n;
-use crate::theme::{opacity, space, Palette};
+use crate::theme::{Palette, opacity, space};
+use crate::widgets::table::{
+    ColumnSpec, column_heading, heading_frame, heading_menu, heading_sort,
+};
 use crate::widgets::table_cell;
-use crate::widgets::table::{ColumnSpec, column_heading, heading_frame, heading_sort, heading_menu};
 
 fn state_label(l10n: &L10n, state: WindowsServiceState) -> String {
     match state {
@@ -40,8 +44,29 @@ const STATES: [WindowsServiceState; 8] = [
 
 type Column = ColumnSpec<ServiceRow, ServiceColumn>;
 
-fn column(id: ServiceColumn, label: String, width: f64, palette: Palette, cell: impl Fn(&ServiceRow) -> View + 'static) -> Column {
-    ColumnSpec::new_with_header(id, move || column_heading(label.clone(), palette, if id == ServiceColumn::Name { space::Cell } else { 0.0 }), width, cell)
+fn column(
+    id: ServiceColumn,
+    label: String,
+    width: f64,
+    palette: Palette,
+    cell: impl Fn(&ServiceRow) -> View + 'static,
+) -> Column {
+    ColumnSpec::new_with_header(
+        id,
+        move || {
+            column_heading(
+                label.clone(),
+                palette,
+                if id == ServiceColumn::Name {
+                    space::Cell
+                } else {
+                    0.0
+                },
+            )
+        },
+        width,
+        cell,
+    )
 }
 
 fn text_column(
@@ -54,7 +79,9 @@ fn text_column(
     column(id, header, width, palette, move |row: &ServiceRow| {
         let mut text = String::new();
         write(row, &mut text);
-        let content = table_cell::cell_text(text.clone()).foreground(palette.primary_text).tooltip(text);
+        let content = table_cell::cell_text(text.clone())
+            .foreground(palette.primary_text)
+            .tooltip(text);
         table_cell::dimmed(content, !row.is_running())
     })
 }
@@ -80,92 +107,149 @@ pub(crate) struct Heading {
     pub menu: Callback<()>,
 }
 
-pub(crate) fn build_columns(l10n: &L10n, palette: Palette, layout: &ColumnLayout, selected: Option<&str>, heading: Heading) -> Vec<Column> {
-    let labels: Rc<[(WindowsServiceState, String)]> =
-        STATES.iter().map(|&state| (state, state_label(l10n, state))).collect();
+pub(crate) fn build_columns(
+    l10n: &L10n,
+    palette: Palette,
+    layout: &ColumnLayout,
+    selected: Option<&str>,
+    heading: Heading,
+) -> Vec<Column> {
+    let labels: Rc<[(WindowsServiceState, String)]> = STATES
+        .iter()
+        .map(|&state| (state, state_label(l10n, state)))
+        .collect();
     let selected = selected.map(str::to_owned);
-    ServiceColumn::ALL.into_iter().filter_map(|id| {
-        let config = layout.config(id);
-        if !config.visible { return None; }
-        let label = column_label(l10n, id);
-        let width = config.width as f64;
-        let column = match id {
-            ServiceColumn::Name => {
-                let selected = selected.clone();
-                column(id, label, width, palette, move |row| {
-                    let content = Grid::new()
-                        .columns([GridLength::Auto, GridLength::Star(1.0)])
-                        .vertical_alignment(VerticalAlignment::Center)
-                        .margin(Thickness::new(space::Cell, 0.0, 0.0, 0.0))
-                        .children((
-                            table_cell::service_icon(),
-                            table_cell::cell_text(row.display_name.to_string())
-                                .foreground(palette.primary_text)
-                                .grid_column(1)
-                                .margin(Thickness::new(space::Control, 0.0, 0.0, 0.0)),
-                        ))
-                        .tooltip(row.display_name.as_ref());
-                    let content = Border::new().opacity(if row.is_running() { 1.0 } else { opacity::Stopped }).content(content);
-                    selected_cell(content, selected.as_deref() == Some(row.name.as_ref()), ServicesMark::SelectedIndicator)
-                }).flush()
+    ServiceColumn::ALL
+        .into_iter()
+        .filter_map(|id| {
+            let config = layout.config(id);
+            if !config.visible {
+                return None;
             }
-            ServiceColumn::Status => {
-                let labels = labels.clone();
-                column(id, label, width, palette, move |row| {
-                    let label = labels.iter().find(|(state, _)| *state == row.state)
-                        .map(|(_, label)| label.clone()).unwrap_or_default();
-                    let color = if row.is_running() { palette.success } else { palette.primary_text };
-                    table_cell::dimmed(table_cell::cell_text(label.clone()).foreground(color).tooltip(label), !row.is_running())
-                })
-            }
-            ServiceColumn::StartupType => {
-                let l10n = l10n.clone();
-                column(id, label, width, palette, move |row| {
-                    let label = match row.startup_type {
-                        WindowsServiceStartType::Unknown => l10n.services_state_unknown(),
-                        WindowsServiceStartType::Boot => l10n.services_startup_boot(),
-                        WindowsServiceStartType::System => l10n.services_startup_system(),
-                        WindowsServiceStartType::Automatic if row.delayed_auto => l10n.services_startup_delayed(),
-                        WindowsServiceStartType::Automatic => l10n.services_startup_automatic(),
-                        WindowsServiceStartType::Manual => l10n.services_startup_manual(),
-                        WindowsServiceStartType::Disabled => l10n.services_startup_disabled(),
-                    };
-                    table_cell::cell_text(label.clone()).foreground(palette.primary_text).tooltip(label).into()
-                })
-            }
-            ServiceColumn::ServiceType => {
-                let l10n = l10n.clone();
-                column(id, label, width, palette, move |row| {
-                    let label = if row.service_type & 0x40 != 0 { l10n.services_type_user() }
-                        else if row.service_type & 0x20 != 0 { l10n.services_type_shared() }
-                        else if row.service_type & 0x10 != 0 { l10n.services_type_own() }
-                        else if row.service_type & 2 != 0 { l10n.services_type_file_system() }
-                        else if row.service_type & 1 != 0 { l10n.services_type_kernel() }
-                        else { l10n.services_state_unknown() };
-                    table_cell::cell_text(label.clone()).foreground(palette.primary_text).tooltip(label).into()
-                })
-            }
-            _ => text_column(id, label, width, palette, move |row, text| match id {
-                ServiceColumn::Pid if row.pid != 0 => { let _ = write!(text, "{}", row.pid); }
-                ServiceColumn::Group => text.push_str(&row.group),
-                ServiceColumn::Description => text.push_str(&row.description),
-                ServiceColumn::ServiceName => text.push_str(&row.name),
-                ServiceColumn::ImagePath => text.push_str(&row.image_path),
-                ServiceColumn::Account => text.push_str(&row.account),
-                _ => {}
-            }),
-        };
-        let mut column = column.sortable();
-        let base = column.header.clone();
-        let menu = heading.menu.clone();
-        let sorted = (id == heading.column).then_some(heading.descending);
-        column.header = Rc::new(move || {
-            let mut layers = vec![base()];
-            if let Some(descending) = sorted {
-                layers.push(heading_sort(descending).mark(ServicesMark::SortIndicator).into());
-            }
-            heading_menu(&menu, heading_frame().children(layers))
-        });
-        Some(column)
-    }).collect()
+            let label = column_label(l10n, id);
+            let width = config.width as f64;
+            let column = match id {
+                ServiceColumn::Name => {
+                    let selected = selected.clone();
+                    column(id, label, width, palette, move |row| {
+                        let content = Grid::new()
+                            .columns([GridLength::Auto, GridLength::Star(1.0)])
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .margin(Thickness::new(space::Cell, 0.0, 0.0, 0.0))
+                            .children((
+                                table_cell::service_icon(),
+                                table_cell::cell_text(row.display_name.to_string())
+                                    .foreground(palette.primary_text)
+                                    .grid_column(1)
+                                    .margin(Thickness::new(space::Control, 0.0, 0.0, 0.0)),
+                            ))
+                            .tooltip(row.display_name.as_ref());
+                        let content = Border::new()
+                            .opacity(if row.is_running() {
+                                1.0
+                            } else {
+                                opacity::Stopped
+                            })
+                            .content(content);
+                        selected_cell(
+                            content,
+                            selected.as_deref() == Some(row.name.as_ref()),
+                            ServicesMark::SelectedIndicator,
+                        )
+                    })
+                    .flush()
+                }
+                ServiceColumn::Status => {
+                    let labels = labels.clone();
+                    column(id, label, width, palette, move |row| {
+                        let label = labels
+                            .iter()
+                            .find(|(state, _)| *state == row.state)
+                            .map(|(_, label)| label.clone())
+                            .unwrap_or_default();
+                        let color = if row.is_running() {
+                            palette.success
+                        } else {
+                            palette.primary_text
+                        };
+                        table_cell::dimmed(
+                            table_cell::cell_text(label.clone())
+                                .foreground(color)
+                                .tooltip(label),
+                            !row.is_running(),
+                        )
+                    })
+                }
+                ServiceColumn::StartupType => {
+                    let l10n = l10n.clone();
+                    column(id, label, width, palette, move |row| {
+                        let label = match row.startup_type {
+                            WindowsServiceStartType::Unknown => l10n.services_state_unknown(),
+                            WindowsServiceStartType::Boot => l10n.services_startup_boot(),
+                            WindowsServiceStartType::System => l10n.services_startup_system(),
+                            WindowsServiceStartType::Automatic if row.delayed_auto => {
+                                l10n.services_startup_delayed()
+                            }
+                            WindowsServiceStartType::Automatic => l10n.services_startup_automatic(),
+                            WindowsServiceStartType::Manual => l10n.services_startup_manual(),
+                            WindowsServiceStartType::Disabled => l10n.services_startup_disabled(),
+                        };
+                        table_cell::cell_text(label.clone())
+                            .foreground(palette.primary_text)
+                            .tooltip(label)
+                            .into()
+                    })
+                }
+                ServiceColumn::ServiceType => {
+                    let l10n = l10n.clone();
+                    column(id, label, width, palette, move |row| {
+                        let label = if row.service_type & 0x40 != 0 {
+                            l10n.services_type_user()
+                        } else if row.service_type & 0x20 != 0 {
+                            l10n.services_type_shared()
+                        } else if row.service_type & 0x10 != 0 {
+                            l10n.services_type_own()
+                        } else if row.service_type & 2 != 0 {
+                            l10n.services_type_file_system()
+                        } else if row.service_type & 1 != 0 {
+                            l10n.services_type_kernel()
+                        } else {
+                            l10n.services_state_unknown()
+                        };
+                        table_cell::cell_text(label.clone())
+                            .foreground(palette.primary_text)
+                            .tooltip(label)
+                            .into()
+                    })
+                }
+                _ => text_column(id, label, width, palette, move |row, text| match id {
+                    ServiceColumn::Pid if row.pid != 0 => {
+                        let _ = write!(text, "{}", row.pid);
+                    }
+                    ServiceColumn::Group => text.push_str(&row.group),
+                    ServiceColumn::Description => text.push_str(&row.description),
+                    ServiceColumn::ServiceName => text.push_str(&row.name),
+                    ServiceColumn::ImagePath => text.push_str(&row.image_path),
+                    ServiceColumn::Account => text.push_str(&row.account),
+                    _ => {}
+                }),
+            };
+            let mut column = column.sortable();
+            let base = column.header.clone();
+            let menu = heading.menu.clone();
+            let sorted = (id == heading.column).then_some(heading.descending);
+            column.header = Rc::new(move || {
+                let mut layers = vec![base()];
+                if let Some(descending) = sorted {
+                    layers.push(
+                        heading_sort(descending)
+                            .mark(ServicesMark::SortIndicator)
+                            .into(),
+                    );
+                }
+                heading_menu(&menu, heading_frame().children(layers))
+            });
+            Some(column)
+        })
+        .collect()
 }

@@ -1,6 +1,6 @@
 use crate::bindings::{
-    DeleteObject, GetDC, GetDIBits, GetIconInfo, GetObjectW, ReleaseDC, BITMAP, BITMAPINFOHEADER,
-    BI_RGB, DIB_RGB_COLORS, HANDLE, HBITMAP, HDC, HGDIOBJ, HICON, HWND, ICONINFO, RGBQUAD,
+    BI_RGB, BITMAP, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits, GetIconInfo,
+    GetObjectW, HANDLE, HBITMAP, HDC, HGDIOBJ, HICON, HWND, ICONINFO, RGBQUAD, ReleaseDC,
 };
 
 pub struct RgbaImage {
@@ -131,7 +131,11 @@ fn apply_and_mask(buffer: &mut [u8], mask: &[u8], w: i32, h: i32) {
             };
             let transparent = (byte >> (7 - (x % 8))) & 1 == 1;
             let idx = (y * w as usize + x) * 4;
-            buffer[idx + 3] = if transparent { 0 } else { 255 };
+            buffer[idx + 3] = if transparent {
+                0
+            } else {
+                255
+            };
         }
     }
 }

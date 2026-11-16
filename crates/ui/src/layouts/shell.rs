@@ -1,11 +1,13 @@
+use super::navigation_artwork::Artwork;
 use guicons::icon;
-use guinea_widgets::resize::{resize_handle, RESIZE_HANDLE_WIDTH};
+use guinea_widgets::resize::{RESIZE_HANDLE_WIDTH, resize_handle};
 use std::rc::Rc;
 
 use windows_reactor::{
-    keyed, AutoSuggestBox, Border, Callback, Color, Grid, GridLength, HorizontalAlignment, Icon, NavigationView,
-    NavigationViewBackButtonVisible, NavigationViewItem, NavigationViewPaneDisplayMode, Thickness, TitleBar,
-    VerticalAlignment, View, WindowTitleBarHeight,
+    AutoSuggestBox, Border, Callback, Color, Grid, GridLength, HorizontalAlignment, Icon,
+    NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
+    NavigationViewPaneDisplayMode, Thickness, TitleBar, VerticalAlignment, View,
+    WindowTitleBarHeight, keyed,
 };
 
 use crate::l10n::L10n;
@@ -38,7 +40,15 @@ pub enum ShellNav {
 }
 
 impl ShellNav {
-    const ALL: [Self; 7] = [Self::Processes, Self::Performance, Self::Activity, Self::Services, Self::Wsl, Self::System, Self::Settings];
+    const ALL: [Self; 7] = [
+        Self::Processes,
+        Self::Performance,
+        Self::Activity,
+        Self::Services,
+        Self::Wsl,
+        Self::System,
+        Self::Settings,
+    ];
 
     fn tag(self) -> &'static str {
         match self {
@@ -85,12 +95,12 @@ impl ShellNav {
             };
         }
         match self {
-            Self::Processes => super::navigation_artwork::Artwork::Processes.icon(accent),
-            Self::Performance => super::navigation_artwork::Artwork::Performance.icon(accent),
-            Self::Activity => super::navigation_artwork::Artwork::Activity.icon(accent),
-            Self::Services => super::navigation_artwork::Artwork::Services.icon(accent),
-            Self::Wsl => super::navigation_artwork::Artwork::Wsl.icon(accent),
-            Self::System => super::navigation_artwork::Artwork::System.icon(accent),
+            Self::Processes => Artwork::Processes.icon(accent),
+            Self::Performance => Artwork::Performance.icon(accent),
+            Self::Activity => Artwork::Activity.icon(accent),
+            Self::Services => Artwork::Services.icon(accent),
+            Self::Wsl => Artwork::Wsl.icon(accent),
+            Self::System => Artwork::System.icon(accent),
             Self::Settings => icon!(settings).build(),
         }
     }
@@ -130,7 +140,10 @@ pub fn shell_view(props: ShellProps<'_>) -> View {
                 .vertical_alignment(VerticalAlignment::Center),
         );
     let handle = sidebar_resize_handle(&props);
-    let overlay = Border::new().grid_row(0).grid_row_span(2).content(props.overlay.clone());
+    let overlay = Border::new()
+        .grid_row(0)
+        .grid_row_span(2)
+        .content(props.overlay.clone());
 
     let mut layers: Vec<View> = vec![title_bar.into(), navigation(&props)];
     layers.extend(handle);
@@ -156,8 +169,18 @@ fn navigation(props: &ShellProps<'_>) -> View {
                 .is_selected(current),
         )
     };
-    let nav_items: Vec<_> = props.menu.iter().filter(|(nav, _)| !nav.in_footer()).map(to_nav_item).collect();
-    let footer_nav_items: Vec<_> = props.menu.iter().filter(|(nav, _)| nav.in_footer()).map(to_nav_item).collect();
+    let nav_items: Vec<_> = props
+        .menu
+        .iter()
+        .filter(|(nav, _)| !nav.in_footer())
+        .map(to_nav_item)
+        .collect();
+    let footer_nav_items: Vec<_> = props
+        .menu
+        .iter()
+        .filter(|(nav, _)| nav.in_footer())
+        .map(to_nav_item)
+        .collect();
     let on_select = props.on_select.clone();
 
     NavigationView::new()

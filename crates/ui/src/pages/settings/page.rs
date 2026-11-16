@@ -1,22 +1,25 @@
 use std::time::Duration;
 
 use app_contracts::features::settings::{
-    AppTheme, ByteUnits, NetworkUnits, SetByteUnits, SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SettingsState, ShowSidebarChart,
-    ShowTemperatureValues, SetMonochromeNavigation, SetAccentNavigation, SidebarChart, StartPage, UpdateInterval,
+    AppTheme, ByteUnits, NetworkUnits, SetAccentNavigation, SetByteUnits, SetMonochromeNavigation,
+    SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SettingsState, ShowSidebarChart,
+    ShowTemperatureValues, SidebarChart, StartPage, UpdateInterval,
 };
 use guicons::icon;
 use guinea::prelude::Dispatch;
 use guinea::winui::MarkExt;
 use windows_reactor::{
-    Border, CheckBox, NumberBox, Orientation, Slider, StackPanel, Thickness,
-    VerticalAlignment, View,
+    Border, CheckBox, NumberBox, Orientation, Slider, StackPanel, Thickness, VerticalAlignment,
+    View,
 };
 
 use super::marks::SettingsMark;
 use crate::l10n::L10n;
-use crate::theme::{setting, space, Palette};
+use crate::theme::{Palette, setting, space};
+use crate::widgets::setting_card::{
+    SettingCard, card_words, choice, expander_rows, setting_card, setting_expander, setting_switch,
+};
 use crate::widgets::settings_column::{settings_column, settings_section};
-use crate::widgets::setting_card::{card_words, choice, expander_rows, setting_card, setting_expander, setting_switch, SettingCard};
 use crate::widgets::text::{subtitle, text};
 
 struct Control;
@@ -63,7 +66,12 @@ fn theme_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: 
     )
 }
 
-fn start_page_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn start_page_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let dispatch = dispatch.clone();
     setting_card(
         SettingCard {
@@ -89,7 +97,12 @@ fn byte_units_label(l10n: &L10n, units: ByteUnits) -> String {
     }
 }
 
-fn byte_units_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn byte_units_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let dispatch = dispatch.clone();
     setting_card(
         SettingCard {
@@ -115,7 +128,12 @@ fn network_units_label(l10n: &L10n, units: NetworkUnits) -> String {
     }
 }
 
-fn network_units_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn network_units_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let dispatch = dispatch.clone();
     setting_card(
         SettingCard {
@@ -144,7 +162,12 @@ fn sidebar_chart_label(l10n: &L10n, chart: SidebarChart) -> String {
     }
 }
 
-fn sidebar_charts_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn sidebar_charts_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let toggles: Vec<(String, View)> = SidebarChart::ALL
         .into_iter()
         .map(|chart| {
@@ -180,7 +203,12 @@ fn sidebar_charts_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, 
         .into()
 }
 
-fn update_speed_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn update_speed_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let dispatch = dispatch.clone();
     let millis = |interval: Duration| interval.as_millis() as f64;
     let typed = dispatch.clone();
@@ -196,7 +224,8 @@ fn update_speed_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, pa
                 typed.emit(SetUpdateInterval(value.round() as u64));
             }
         });
-    let unit = text(l10n.settings_update_speed_unit()).vertical_alignment(VerticalAlignment::Center);
+    let unit =
+        text(l10n.settings_update_speed_unit()).vertical_alignment(VerticalAlignment::Center);
     let slider = Slider::new()
         .mark(SettingsMark::UpdateSpeed)
         .width(Control::SliderWidth)
@@ -211,7 +240,11 @@ fn update_speed_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, pa
     let control = StackPanel::new()
         .orientation(Orientation::Horizontal)
         .spacing(space::Control)
-        .children((slider.margin(Thickness::new(0.0, 0.0, space::Header, 0.0)), value, unit));
+        .children((
+            slider.margin(Thickness::new(0.0, 0.0, space::Header, 0.0)),
+            value,
+            unit,
+        ));
     setting_card(
         SettingCard {
             icon: Some(icon!(top_speed).size(setting::Icon).build_element()),
@@ -223,10 +256,19 @@ fn update_speed_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, pa
     )
 }
 
-pub fn settings_view(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+pub fn settings_view(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let appearance = settings_section(
         l10n.settings_section_appearance(),
-        (theme_card(state, dispatch, l10n, palette), monochrome_navigation_card(state, dispatch, l10n, palette), accent_navigation_card(state, dispatch, l10n, palette)),
+        (
+            theme_card(state, dispatch, l10n, palette),
+            monochrome_navigation_card(state, dispatch, l10n, palette),
+            accent_navigation_card(state, dispatch, l10n, palette),
+        ),
     );
     let general = settings_section(
         l10n.settings_section_general(),
@@ -243,38 +285,89 @@ pub fn settings_view(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, pa
     settings_column((subtitle(l10n.settings_title()), appearance, general))
 }
 
-fn temperature_values_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn temperature_values_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let dispatch = dispatch.clone();
-    setting_card(SettingCard {
-        icon: None,
-        title: l10n.settings_temperature_values(),
-        description: l10n.settings_temperature_values_description(),
-        control: setting_switch(SettingsMark::TemperatureValues, state.show_temperature_values, true,
-            if state.show_temperature_values { l10n.settings_temperature_values_on() } else { l10n.settings_temperature_values_off() },
-            palette, move |shown| dispatch.emit(ShowTemperatureValues(shown))),
-    }, palette)
+    setting_card(
+        SettingCard {
+            icon: None,
+            title: l10n.settings_temperature_values(),
+            description: l10n.settings_temperature_values_description(),
+            control: setting_switch(
+                SettingsMark::TemperatureValues,
+                state.show_temperature_values,
+                true,
+                if state.show_temperature_values {
+                    l10n.settings_temperature_values_on()
+                } else {
+                    l10n.settings_temperature_values_off()
+                },
+                palette,
+                move |shown| dispatch.emit(ShowTemperatureValues(shown)),
+            ),
+        },
+        palette,
+    )
 }
 
-fn monochrome_navigation_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn monochrome_navigation_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let dispatch = dispatch.clone();
-    setting_card(SettingCard {
-        icon: None,
-        title: l10n.settings_monochrome_navigation(),
-        description: l10n.settings_monochrome_navigation_description(),
-        control: setting_switch(SettingsMark::MonochromeNavigation, state.monochrome_navigation, true,
-            if state.monochrome_navigation { l10n.settings_monochrome_navigation_on() } else { l10n.settings_monochrome_navigation_off() },
-            palette, move |enabled| dispatch.emit(SetMonochromeNavigation(enabled))),
-    }, palette)
+    setting_card(
+        SettingCard {
+            icon: None,
+            title: l10n.settings_monochrome_navigation(),
+            description: l10n.settings_monochrome_navigation_description(),
+            control: setting_switch(
+                SettingsMark::MonochromeNavigation,
+                state.monochrome_navigation,
+                true,
+                if state.monochrome_navigation {
+                    l10n.settings_monochrome_navigation_on()
+                } else {
+                    l10n.settings_monochrome_navigation_off()
+                },
+                palette,
+                move |enabled| dispatch.emit(SetMonochromeNavigation(enabled)),
+            ),
+        },
+        palette,
+    )
 }
 
-fn accent_navigation_card(state: &SettingsState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+fn accent_navigation_card(
+    state: &SettingsState,
+    dispatch: &Dispatch,
+    l10n: &L10n,
+    palette: Palette,
+) -> View {
     let dispatch = dispatch.clone();
-    setting_card(SettingCard {
-        icon: None,
-        title: l10n.settings_accent_navigation(),
-        description: l10n.settings_accent_navigation_description(),
-        control: setting_switch(SettingsMark::AccentNavigation, state.accent_navigation, !state.monochrome_navigation,
-            if state.accent_navigation { l10n.settings_accent_navigation_on() } else { l10n.settings_accent_navigation_off() },
-            palette, move |enabled| dispatch.emit(SetAccentNavigation(enabled))),
-    }, palette)
+    setting_card(
+        SettingCard {
+            icon: None,
+            title: l10n.settings_accent_navigation(),
+            description: l10n.settings_accent_navigation_description(),
+            control: setting_switch(
+                SettingsMark::AccentNavigation,
+                state.accent_navigation,
+                !state.monochrome_navigation,
+                if state.accent_navigation {
+                    l10n.settings_accent_navigation_on()
+                } else {
+                    l10n.settings_accent_navigation_off()
+                },
+                palette,
+                move |enabled| dispatch.emit(SetAccentNavigation(enabled)),
+            ),
+        },
+        palette,
+    )
 }

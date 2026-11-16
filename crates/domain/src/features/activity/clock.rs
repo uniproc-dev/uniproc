@@ -1,7 +1,9 @@
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::bindings::{
+    FILETIME, FileTimeToSystemTime, SYSTEMTIME, SystemTimeToTzSpecificLocalTime,
+};
 use app_contracts::features::activity::Clock;
-use crate::bindings::{FileTimeToSystemTime, SystemTimeToTzSpecificLocalTime, FILETIME, SYSTEMTIME};
 
 use super::log::Ticks;
 

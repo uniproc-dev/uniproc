@@ -38,10 +38,10 @@ mod bench {
     use app_contracts::features::processes::ProcessRow;
     use domain::features::agents::windows_report::{self, Reports};
     use domain::features::processes::{rows_from_report, windows_scan};
-    use uniproc_windows_agent::agent::Agent;
     use std::rc::Rc;
     use std::sync::atomic::Ordering;
     use std::time::{Duration, Instant};
+    use uniproc_windows_agent::agent::Agent;
 
     const ROUNDS: usize = 200;
 
@@ -53,7 +53,10 @@ mod bench {
     }
 
     fn counters() -> (usize, usize) {
-        (ALLOCATIONS.load(Ordering::Relaxed), BYTES.load(Ordering::Relaxed))
+        (
+            ALLOCATIONS.load(Ordering::Relaxed),
+            BYTES.load(Ordering::Relaxed),
+        )
     }
 
     fn measure<I, T>(mut setup: impl FnMut() -> I, mut step: impl FnMut(I) -> T) -> Sample {
@@ -98,7 +101,9 @@ mod bench {
         let agent = Agent::remote(Duration::from_secs(5))
             .await
             .context("connect failed - is uniproc-windows-agent running?")?;
-        let mut watch = agent.watch(windows_report::spec(Duration::from_secs(1))).await?;
+        let mut watch = agent
+            .watch(windows_report::spec(Duration::from_secs(1)))
+            .await?;
         let update = watch.next().await?;
         let snapshot = &update.snapshot;
 

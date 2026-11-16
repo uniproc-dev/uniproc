@@ -1,10 +1,10 @@
 mod metrics_pane;
-mod shell;
 mod navigation_artwork;
-mod splash;
 mod processes_panel;
+mod shell;
+mod splash;
 
-pub use metrics_pane::{sidebar_charts, SidebarChartsProps, SidebarMark};
-pub use shell::{shell_view, ShellNav, ShellProps};
-pub use splash::{splash_view, ServiceTrouble, SplashMark, SplashProps};
-pub use processes_panel::{processes_panel, ProcessesPanelMark};
+pub use metrics_pane::{SidebarChartsProps, SidebarMark, sidebar_charts};
+pub use processes_panel::{ProcessesPanelMark, processes_panel};
+pub use shell::{ShellNav, ShellProps, shell_view};
+pub use splash::{ServiceTrouble, SplashMark, SplashProps, splash_view};

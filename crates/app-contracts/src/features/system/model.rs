@@ -64,7 +64,9 @@ impl SystemTool {
     }
 
     pub fn in_group(group: ToolGroup) -> impl Iterator<Item = Self> {
-        Self::ALL.into_iter().filter(move |tool| tool.group() == group)
+        Self::ALL
+            .into_iter()
+            .filter(move |tool| tool.group() == group)
     }
 }
 

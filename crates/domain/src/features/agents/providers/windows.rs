@@ -4,12 +4,14 @@ use crate::features::agents::backend::{AgentBackend, InProcessError, Outdated};
 use crate::features::agents::windows_feed::WindowsFeed;
 use amethystate::Field;
 use app_contracts::features::agents::{
-    AgentConnectionState, WindowsAction, WindowsAgentInProcess,
-    WindowsAgentRuntimeEvent, WindowsMachineSample, WindowsProcessEvents, WindowsReport, WindowsReportMessage,
+    AgentConnectionState, WindowsAction, WindowsAgentInProcess, WindowsAgentRuntimeEvent,
+    WindowsMachineSample, WindowsProcessEvents, WindowsReport, WindowsReportMessage,
 };
-use futures::future::BoxFuture;
 use futures::StreamExt;
+use futures::future::BoxFuture;
 use guinea::prelude::*;
+use std::fmt::Debug;
+use std::fmt::Formatter;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tracing::instrument;
@@ -32,8 +34,8 @@ pub struct WindowsClient {
     feed: Arc<WindowsFeed>,
 }
 
-impl std::fmt::Debug for WindowsClient {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Debug for WindowsClient {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("WindowsClient").finish_non_exhaustive()
     }
 }
@@ -83,7 +85,9 @@ impl WindowsClient {
         use uniproc_windows_agent::api::ServiceState;
         let restarting = matches!(&action, WindowsAction::ServiceRestart { .. });
         let (name, desired) = match &action {
-            WindowsAction::ServiceStart { name } | WindowsAction::ServiceResume { name } | WindowsAction::ServiceRestart { name } => (name.clone(), ServiceState::Running),
+            WindowsAction::ServiceStart { name }
+            | WindowsAction::ServiceResume { name }
+            | WindowsAction::ServiceRestart { name } => (name.clone(), ServiceState::Running),
             WindowsAction::ServiceStop { name } => (name.clone(), ServiceState::Stopped),
             WindowsAction::ServicePause { name } => (name.clone(), ServiceState::Paused),
             _ => return self.feed.act(action).await,
@@ -100,9 +104,13 @@ impl WindowsClient {
                 return u32::MAX;
             }
             let code = self.feed.act(action).await;
-            if code != 0 { return code; }
+            if code != 0 {
+                return code;
+            }
             service_result(watch, desired, restarting).await
-        }).await.unwrap_or(1460)
+        })
+        .await
+        .unwrap_or(1460)
     }
 
     pub async fn process_events(&self) -> anyhow::Result<WindowsProcessEvents> {
@@ -119,9 +127,18 @@ async fn service_result(
     let mut saw_start = false;
     while let Some(status) = watch.next().await {
         saw_start |= status.state == ServiceState::StartPending;
-        if status.state == desired { return 0; }
-        if status.state == ServiceState::Stopped && desired != ServiceState::Stopped && (!restarting || saw_start) {
-            return if status.exit_code == 0 { 1067 } else { status.exit_code };
+        if status.state == desired {
+            return 0;
+        }
+        if status.state == ServiceState::Stopped
+            && desired != ServiceState::Stopped
+            && (!restarting || saw_start)
+        {
+            return if status.exit_code == 0 {
+                1067
+            } else {
+                status.exit_code
+            };
         }
     }
     u32::MAX
@@ -176,15 +193,27 @@ impl AgentBackend for WindowsBackend {
     const STREAMS_MACHINE: bool = true;
     const STREAMS_PROCESS_EVENTS: bool = true;
 
-    async fn connect(timeout: Duration, update_interval_ms: Field<u64>) -> anyhow::Result<Self::Client> {
-        WindowsClient::connect(timeout, move || Duration::from_millis(update_interval_ms.get())).await
+    async fn connect(
+        timeout: Duration,
+        update_interval_ms: Field<u64>,
+    ) -> anyhow::Result<Self::Client> {
+        WindowsClient::connect(timeout, move || {
+            Duration::from_millis(update_interval_ms.get())
+        })
+        .await
     }
 
-    async fn connect_in_process(update_interval_ms: Field<u64>) -> Result<Self::Client, InProcessError> {
-        WindowsClient::start_in_process(move || Duration::from_millis(update_interval_ms.get())).await
+    async fn connect_in_process(
+        update_interval_ms: Field<u64>,
+    ) -> Result<Self::Client, InProcessError> {
+        WindowsClient::start_in_process(move || Duration::from_millis(update_interval_ms.get()))
+            .await
     }
 
-    fn in_process_started(started: Result<(), &InProcessError>, cx: &AsyncContext<GenericAgentActor<Self>>) {
+    fn in_process_started(
+        started: Result<(), &InProcessError>,
+        cx: &AsyncContext<GenericAgentActor<Self>>,
+    ) {
         cx.publish(match started {
             Ok(()) => WindowsAgentInProcess::Running,
             Err(InProcessError::NotElevated) => WindowsAgentInProcess::NotElevated,
@@ -199,27 +228,40 @@ impl AgentBackend for WindowsBackend {
     }
 
     #[instrument(skip(client, cx), level = "debug", err)]
-    async fn perform_scan(client: &Self::Client, cx: &AsyncContext<GenericAgentActor<Self>>) -> anyhow::Result<()> {
+    async fn perform_scan(
+        client: &Self::Client,
+        cx: &AsyncContext<GenericAgentActor<Self>>,
+    ) -> anyhow::Result<()> {
         match client.report().await? {
             Some(report) => cx.publish(WindowsReportMessage::Report(Arc::new(report))),
-            None => tracing::debug!("process list kept moving under the metrics, skipping this update"),
+            None => {
+                tracing::debug!("process list kept moving under the metrics, skipping this update")
+            }
         }
         Ok(())
     }
 
-    async fn perform_machine_scan(client: &Self::Client, cx: &AsyncContext<GenericAgentActor<Self>>) -> anyhow::Result<()> {
+    async fn perform_machine_scan(
+        client: &Self::Client,
+        cx: &AsyncContext<GenericAgentActor<Self>>,
+    ) -> anyhow::Result<()> {
         cx.publish(client.machine().await?);
         Ok(())
     }
 
-    async fn perform_process_events(client: &Self::Client, cx: &AsyncContext<GenericAgentActor<Self>>) -> anyhow::Result<()> {
+    async fn perform_process_events(
+        client: &Self::Client,
+        cx: &AsyncContext<GenericAgentActor<Self>>,
+    ) -> anyhow::Result<()> {
         cx.publish(client.process_events().await?);
         Ok(())
     }
 
     fn announce(client: Option<&Self::Client>, cx: &AsyncContext<GenericAgentActor<Self>>) {
         cx.publish(match client {
-            Some(client) => crate::features::agents::cpu::CpuTransport::Connected(client.feed.agent().clone()),
+            Some(client) => {
+                crate::features::agents::cpu::CpuTransport::Connected(client.feed.agent().clone())
+            }
             None => crate::features::agents::cpu::CpuTransport::Lost,
         });
         cx.publish(match client {
@@ -228,8 +270,14 @@ impl AgentBackend for WindowsBackend {
         });
     }
 
-    fn create_runtime_event(state: AgentConnectionState, latency: Option<i32>) -> Self::RuntimeEvent {
-        WindowsAgentRuntimeEvent { state, latency_ms: latency }
+    fn create_runtime_event(
+        state: AgentConnectionState,
+        latency: Option<i32>,
+    ) -> Self::RuntimeEvent {
+        WindowsAgentRuntimeEvent {
+            state,
+            latency_ms: latency,
+        }
     }
 
     fn scan_unavailable(state: AgentConnectionState) -> Self::ScanMessage {

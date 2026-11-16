@@ -3,7 +3,7 @@ use crate::bindings::{
     LPARAM, SMTO_ABORTIFHUNG, SMTO_BLOCK, SendMessageTimeoutW, WM_GETICON, WPARAM,
 };
 
-use super::bitmap::{hicon_to_rgba, RgbaImage};
+use super::bitmap::{RgbaImage, hicon_to_rgba};
 
 const ANSWER_WITHIN_MS: u32 = 100;
 

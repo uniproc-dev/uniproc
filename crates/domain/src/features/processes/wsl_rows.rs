@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use app_contracts::features::agents::{EnvironmentKind, LinuxEnvironmentInfo, LinuxProcessStats, RemoteScan};
+use app_contracts::features::agents::{
+    EnvironmentKind, LinuxEnvironmentInfo, LinuxProcessStats, RemoteScan,
+};
 use app_contracts::features::processes::{ProcessCategory, ProcessRow, WslEnvironment, WslProcess};
 use tokio::time::Instant;
 
@@ -15,7 +17,8 @@ fn counted_row(p: &LinuxProcessStats) -> ProcessRow {
         cpu_percent: p.cpu_percent,
         memory_bytes: p.rss_kb * 1024,
         disk_bytes: p.disk_read_bytes + p.disk_write_bytes,
-        net_bytes: p.tcp_rx_remote_bytes
+        net_bytes: p
+            .tcp_rx_remote_bytes
             .saturating_add(p.tcp_tx_remote_bytes)
             .saturating_add(p.udp_rx_remote_bytes)
             .saturating_add(p.udp_tx_remote_bytes),
@@ -34,7 +37,10 @@ fn counted_row(p: &LinuxProcessStats) -> ProcessRow {
 }
 
 fn names(kind: EnvironmentKind) -> bool {
-    matches!(kind, EnvironmentKind::CurrentDistro | EnvironmentKind::DockerContainer)
+    matches!(
+        kind,
+        EnvironmentKind::CurrentDistro | EnvironmentKind::DockerContainer
+    )
 }
 
 struct Home {
@@ -68,7 +74,11 @@ fn name_home(homes: &mut Vec<Home>, environment: &LinuxEnvironmentInfo) {
     }
 }
 
-pub fn environments_from_scan(scan: &RemoteScan, rates: &mut IoRates, now: Instant) -> Vec<WslEnvironment> {
+pub fn environments_from_scan(
+    scan: &RemoteScan,
+    rates: &mut IoRates,
+    now: Instant,
+) -> Vec<WslEnvironment> {
     let mut rows: Vec<ProcessRow> = scan.processes.iter().map(counted_row).collect();
     rates.apply(&mut rows, now);
 
@@ -77,10 +87,17 @@ pub fn environments_from_scan(scan: &RemoteScan, rates: &mut IoRates, now: Insta
         name_home(&mut homes, environment);
     }
     for (p, row) in scan.processes.iter().zip(rows) {
-        let local_pid = if p.local_pid == 0 { p.global_pid } else { p.local_pid };
+        let local_pid = if p.local_pid == 0 {
+            p.global_pid
+        } else {
+            p.local_pid
+        };
         home_for(&mut homes, p.pid_ns).processes.push(WslProcess {
             global_pid: p.global_pid,
-            row: ProcessRow { pid: local_pid, ..row },
+            row: ProcessRow {
+                pid: local_pid,
+                ..row
+            },
         });
     }
 

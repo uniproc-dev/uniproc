@@ -1,13 +1,15 @@
 use anyhow::anyhow;
-use app_contracts::features::agents::{EnvironmentKind, LinuxDockerContainerInfo, LinuxEnvironmentInfo};
+use app_contracts::features::agents::{
+    EnvironmentKind, LinuxDockerContainerInfo, LinuxEnvironmentInfo,
+};
 use capnp::primitive_list;
 use uniproc_protocol::linux_capnp::{
     self, agent_listener, lists_update, machine_sample, process_columns, process_info, transports,
 };
 
 use super::linux_report::{
-    Columns, Environments, Lists, Machine, MachineCpu, MachineDisk, MachineMemory, Passport, Passports,
-    ProcessKey, ProcessSample, Transports, Update,
+    Columns, Environments, Lists, Machine, MachineCpu, MachineDisk, MachineMemory, Passport,
+    Passports, ProcessKey, ProcessSample, Transports, Update,
 };
 
 fn text(reader: capnp::text::Reader<'_>) -> capnp::Result<String> {
@@ -40,17 +42,29 @@ fn lists(r: lists_update::Reader<'_>) -> anyhow::Result<Lists> {
                         sequence_number: k.get_sequence_number(),
                     })
                     .collect(),
-                upserted: delta.get_upserted()?.iter().map(passport).collect::<capnp::Result<_>>()?,
+                upserted: delta
+                    .get_upserted()?
+                    .iter()
+                    .map(passport)
+                    .collect::<capnp::Result<_>>()?,
             }
         }
-        Err(unknown) => return Err(anyhow!("passports carry a member this client does not know: {unknown}")),
+        Err(unknown) => {
+            return Err(anyhow!(
+                "passports carry a member this client does not know: {unknown}"
+            ));
+        }
     };
     let environments = match r.get_environments().which() {
         Ok(lists_update::environments::Unchanged(())) => None,
         Ok(lists_update::environments::Full(full)) => {
             let full = full?;
             Some(Environments {
-                environments: full.get_environments()?.iter().map(environment).collect::<capnp::Result<_>>()?,
+                environments: full
+                    .get_environments()?
+                    .iter()
+                    .map(environment)
+                    .collect::<capnp::Result<_>>()?,
                 docker_containers: full
                     .get_docker_containers()?
                     .iter()
@@ -58,7 +72,11 @@ fn lists(r: lists_update::Reader<'_>) -> anyhow::Result<Lists> {
                     .collect::<capnp::Result<_>>()?,
             })
         }
-        Err(unknown) => return Err(anyhow!("environments carry a member this client does not know: {unknown}")),
+        Err(unknown) => {
+            return Err(anyhow!(
+                "environments carry a member this client does not know: {unknown}"
+            ));
+        }
     };
     Ok(Lists {
         passports,
@@ -80,7 +98,9 @@ fn passport(r: process_info::Reader<'_>) -> capnp::Result<Passport> {
     })
 }
 
-fn environment(r: linux_capnp::environment_info::Reader<'_>) -> capnp::Result<LinuxEnvironmentInfo> {
+fn environment(
+    r: linux_capnp::environment_info::Reader<'_>,
+) -> capnp::Result<LinuxEnvironmentInfo> {
     Ok(LinuxEnvironmentInfo {
         mnt_ns: r.get_mnt_ns(),
         pid_ns: r.get_pid_ns(),
@@ -94,11 +114,15 @@ fn environment_kind(kind: linux_capnp::EnvironmentKind) -> EnvironmentKind {
         linux_capnp::EnvironmentKind::Unknown => EnvironmentKind::Unknown,
         linux_capnp::EnvironmentKind::CurrentDistro => EnvironmentKind::CurrentDistro,
         linux_capnp::EnvironmentKind::DockerContainer => EnvironmentKind::DockerContainer,
-        linux_capnp::EnvironmentKind::UnknownExternalNamespace => EnvironmentKind::UnknownExternalNamespace,
+        linux_capnp::EnvironmentKind::UnknownExternalNamespace => {
+            EnvironmentKind::UnknownExternalNamespace
+        }
     }
 }
 
-fn docker_container(r: linux_capnp::docker_container_info::Reader<'_>) -> capnp::Result<LinuxDockerContainerInfo> {
+fn docker_container(
+    r: linux_capnp::docker_container_info::Reader<'_>,
+) -> capnp::Result<LinuxDockerContainerInfo> {
     Ok(LinuxDockerContainerInfo {
         id: text(r.get_id()?)?,
         mnt_ns: r.get_mnt_ns(),
@@ -118,7 +142,11 @@ fn optional<'a>(
     has: bool,
     list: capnp::Result<primitive_list::Reader<'a, u64>>,
 ) -> capnp::Result<Option<primitive_list::Reader<'a, u64>>> {
-    if has { list.map(Some) } else { Ok(None) }
+    if has {
+        list.map(Some)
+    } else {
+        Ok(None)
+    }
 }
 
 fn columns(r: process_columns::Reader<'_>) -> anyhow::Result<Columns> {
@@ -131,7 +159,11 @@ fn columns(r: process_columns::Reader<'_>) -> anyhow::Result<Columns> {
     let pipe_read = optional(r.has_pipe_read_bytes(), r.get_pipe_read_bytes())?;
     let pipe_write = optional(r.has_pipe_write_bytes(), r.get_pipe_write_bytes())?;
     let sendfile = optional(r.has_sendfile_bytes(), r.get_sendfile_bytes())?;
-    let transports_list = if r.has_transports() { Some(r.get_transports()?) } else { None };
+    let transports_list = if r.has_transports() {
+        Some(r.get_transports()?)
+    } else {
+        None
+    };
 
     let rows = (0..pids.len().min(sequence_numbers.len()))
         .map(|row| ProcessSample {

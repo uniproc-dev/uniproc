@@ -20,13 +20,15 @@ struct Marks;
 #[expect(non_upper_case_globals)]
 impl Marks {
     const Steps: [u64; 18] = [
-        5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600, 43200,
+        5, 10, 15, 30, 60, 120, 180, 300, 600, 900, 1200, 1800, 3600, 7200, 10800, 14400, 21600,
+        43200,
     ];
     const Most: u64 = 6;
 }
 
 fn of_day(clock: Clock) -> u64 {
-    (u64::from(clock.hour) * 60 + u64::from(clock.minute)) * Seconds::Minute + u64::from(clock.second)
+    (u64::from(clock.hour) * 60 + u64::from(clock.minute)) * Seconds::Minute
+        + u64::from(clock.second)
 }
 
 pub fn shifted(clock: Clock, seconds: i64) -> Clock {

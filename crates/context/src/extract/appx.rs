@@ -1,15 +1,15 @@
-use windows_core::{Interface, GUID, HRESULT, HSTRING, PCWSTR, PWSTR};
+use windows_core::{GUID, HRESULT, HSTRING, Interface, PCWSTR, PWSTR};
 
 use crate::bindings::{
-    ClosePackageInfo, CoInitializeEx, GetPackageApplicationIds, IShellItem, IShellItemImageFactory,
-    OpenPackageInfoByFullName, PackageFamilyNameFromFullName, SHCreateItemInKnownFolder,
-    COINIT_APARTMENTTHREADED, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, SIIGBF_RESIZETOFIT, SIZE,
-    _PACKAGE_INFO_REFERENCE,
+    _PACKAGE_INFO_REFERENCE, COINIT_APARTMENTTHREADED, ClosePackageInfo, CoInitializeEx,
+    ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, GetPackageApplicationIds, IShellItem,
+    IShellItemImageFactory, OpenPackageInfoByFullName, PackageFamilyNameFromFullName,
+    SHCreateItemInKnownFolder, SIIGBF_RESIZETOFIT, SIZE,
 };
 
 const FOLDERID_APPS_FOLDER: GUID = GUID::from_u128(0x1e87508d_89c2_42f0_8a7e_645a0f50ca58);
 
-use super::bitmap::{hbitmap_to_rgba, GdiObjectGuard, RgbaImage};
+use super::bitmap::{GdiObjectGuard, RgbaImage, hbitmap_to_rgba};
 use super::trim::fit_content;
 
 pub(super) const TILE_SOURCE_SIZE: i32 = 96;
@@ -46,12 +46,8 @@ pub(super) fn appx_tile_rgba(package_full_name: &str, size: i32) -> Option<RgbaI
             tracing::warn!(hresult = e, "context: CoInitializeEx failed");
         }
 
-        let shell_item: IShellItem = SHCreateItemInKnownFolder(
-            &FOLDERID_APPS_FOLDER,
-            0,
-            PCWSTR(h_aumid.as_ptr()),
-        )
-        .ok()?;
+        let shell_item: IShellItem =
+            SHCreateItemInKnownFolder(&FOLDERID_APPS_FOLDER, 0, PCWSTR(h_aumid.as_ptr())).ok()?;
         let image_factory: IShellItemImageFactory = shell_item.cast().ok()?;
         let hbitmap = image_factory
             .GetImage(SIZE { cx: size, cy: size }, SIIGBF_RESIZETOFIT)
@@ -67,11 +63,7 @@ fn first_application_id(package_full_name: &str) -> Option<String> {
         let h_full_name = HSTRING::from(package_full_name);
 
         let mut package_info: *mut _PACKAGE_INFO_REFERENCE = std::ptr::null_mut();
-        let res = OpenPackageInfoByFullName(
-            PCWSTR(h_full_name.as_ptr()),
-            None,
-            &mut package_info,
-        );
+        let res = OpenPackageInfoByFullName(PCWSTR(h_full_name.as_ptr()), None, &mut package_info);
         if res != ERROR_SUCCESS || package_info.is_null() {
             tracing::debug!(
                 ?res,
@@ -84,12 +76,7 @@ fn first_application_id(package_full_name: &str) -> Option<String> {
 
         let mut byte_count = 0u32;
         let mut count = 0u32;
-        let res = GetPackageApplicationIds(
-            package_info,
-            &mut byte_count,
-            None,
-            Some(&mut count),
-        );
+        let res = GetPackageApplicationIds(package_info, &mut byte_count, None, Some(&mut count));
         if res != ERROR_INSUFFICIENT_BUFFER || byte_count == 0 {
             tracing::debug!(
                 ?res,

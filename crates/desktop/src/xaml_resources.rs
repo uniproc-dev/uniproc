@@ -1,6 +1,8 @@
 use std::ffi::c_void;
 use std::ptr;
 use std::sync::Once;
+use ui::theme::size::Icon;
+use ui::theme::size::NavIcon;
 
 use windows_collections::IMap;
 use windows_core::{HRESULT, HSTRING, IInspectable, Interface, Result, RuntimeName};
@@ -83,8 +85,13 @@ fn application_resources() -> Result<IMap<IInspectable, IInspectable>> {
 
 pub fn set_navigation_icon_size(task_manager_like: bool) -> Result<()> {
     let resources = application_resources()?;
-    let key: IInspectable = IReference::<HSTRING>::from("NavigationViewItemOnLeftIconBoxHeight").into();
-    let size = if task_manager_like { ui::theme::size::Icon } else { ui::theme::size::NavIcon };
+    let key: IInspectable =
+        IReference::<HSTRING>::from("NavigationViewItemOnLeftIconBoxHeight").into();
+    let size = if task_manager_like {
+        Icon
+    } else {
+        NavIcon
+    };
     let value: IInspectable = IReference::<f64>::from(size).into();
     resources.Insert(&key, &value)?;
     Ok(())

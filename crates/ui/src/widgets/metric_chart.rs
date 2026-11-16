@@ -1,17 +1,19 @@
 use app_contracts::features::metrics::History;
 use app_contracts::features::settings::SidebarChart;
 use guinea::prelude::Load;
-use guinea_widgets::chart::{Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, LineStroke, Live, LiveFps, Series};
+use guinea_widgets::chart::{
+    Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, LineStroke, Live, LiveFps, Series,
+};
 use guinea_widgets::color::{hex, hex_alpha};
 use windows_canvas::ColorF;
 use windows_reactor::{
-    Border, Color, Grid, GridLength, HorizontalAlignment, Orientation, StackPanel, ThemeBrush, Thickness, VerticalAlignment,
-    View,
+    Border, Color, Grid, GridLength, HorizontalAlignment, Orientation, StackPanel, ThemeBrush,
+    Thickness, VerticalAlignment, View,
 };
 
 use crate::format::{self, Rate};
 use crate::l10n::L10n;
-use crate::theme::{color_f, opacity, radius, space, Palette};
+use crate::theme::{Palette, color_f, opacity, radius, space};
 use crate::widgets::text::caption;
 
 pub fn chart_title(l10n: &L10n, chart: SidebarChart) -> String {
@@ -106,13 +108,17 @@ where
         Rate::Bytes(_) => round_up(peak, RateScale::Least, &RateScale::Units),
         Rate::Bits => {
             let bits = peak.saturating_mul(RateScale::BitsInByte);
-            round_up(bits, RateScale::LeastBits, &RateScale::BitUnits).div_ceil(RateScale::BitsInByte)
+            round_up(bits, RateScale::LeastBits, &RateScale::BitUnits)
+                .div_ceil(RateScale::BitsInByte)
         }
     }
 }
 
 fn current(history: &Load<History>) -> f32 {
-    history.ready().and_then(History::last).map_or(0.0, |(_, v)| v)
+    history
+        .ready()
+        .and_then(History::last)
+        .map_or(0.0, |(_, v)| v)
 }
 
 pub fn chart_level(history: &Load<History>, scale: Scale) -> f32 {
@@ -120,7 +126,9 @@ pub fn chart_level(history: &Load<History>, scale: Scale) -> f32 {
     match scale {
         Scale::Percent => value,
         Scale::Rate(rate) => {
-            let ceiling = history.ready().map_or(0, |points| rate_ceiling(points.iter(), rate));
+            let ceiling = history
+                .ready()
+                .map_or(0, |points| rate_ceiling(points.iter(), rate));
             if ceiling == 0 {
                 0.0
             } else {
@@ -141,10 +149,26 @@ impl MiniBar {
     const CriticalAbove: f32 = 90.0;
     const CriticalFillFrom: f32 = 95.0;
 
-    const Warning: Color = Color { a: 255, r: 0xFF, g: 0xB9, b: 0x00 };
-    const Critical: Color = Color { a: 255, r: 0xE7, g: 0x48, b: 0x56 };
-    const TrackWarning: Color = Color { a: 130, ..Self::Warning };
-    const TrackCritical: Color = Color { a: 130, ..Self::Critical };
+    const Warning: Color = Color {
+        a: 255,
+        r: 0xFF,
+        g: 0xB9,
+        b: 0x00,
+    };
+    const Critical: Color = Color {
+        a: 255,
+        r: 0xE7,
+        g: 0x48,
+        b: 0x56,
+    };
+    const TrackWarning: Color = Color {
+        a: 130,
+        ..Self::Warning
+    };
+    const TrackCritical: Color = Color {
+        a: 130,
+        ..Self::Critical
+    };
 }
 
 pub fn metric_mini_bar(palette: Palette, chart: SidebarChart, level: f32, warns: bool) -> View {
@@ -201,22 +225,42 @@ fn plot_options(ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool) -> 
         border: None,
         grid: grid.then(|| ChartGrid {
             every_t: Some(Timeline::Tick),
-            at_v: Timeline::Levels.iter().map(|level| ceiling * level / 100.0).collect(),
+            at_v: Timeline::Levels
+                .iter()
+                .map(|level| ceiling * level / 100.0)
+                .collect(),
             color: color_f(palette.divider_stroke),
         }),
         x_window: Some(Timeline::Window),
-        live: Some(Live { per_second: Timeline::PerSecond, lag: cadence_ms }),
+        live: Some(Live {
+            per_second: Timeline::PerSecond,
+            lag: cadence_ms,
+        }),
         y_range: Some((0.0, ceiling.max(1.0))),
         corner_radius: Some((radius::Control - 1.0) as f32),
     }
 }
 
-pub(crate) fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64, f32)>, ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool, muted_line: bool, overlays: Vec<Series>) {
+pub(crate) fn publish_chart(
+    chart: &Chart,
+    kind: SidebarChart,
+    points: Vec<(u64, f32)>,
+    ceiling: f32,
+    cadence_ms: u64,
+    palette: Palette,
+    grid: bool,
+    muted_line: bool,
+    overlays: Vec<Series>,
+) {
     chart.set_smooth_live(true);
     chart.set_live_fps(LiveFps::Fps30);
     chart.set_series_stroke(1, LineStroke::Solid);
     let mut series = vec![Series {
-        color: if muted_line { hex_alpha(rgb(kind), 160) } else { line_color(kind) },
+        color: if muted_line {
+            hex_alpha(rgb(kind), 160)
+        } else {
+            line_color(kind)
+        },
         interpolation: Interpolation::Monotone,
         fill: Some(fill_color(kind)),
         points,
@@ -225,50 +269,138 @@ pub(crate) fn publish_chart(chart: &Chart, kind: SidebarChart, points: Vec<(u64,
     chart.publish(series, plot_options(ceiling, cadence_ms, palette, grid));
 }
 
-pub fn cpu_percent_plot(chart: &Chart, total: &Load<History>, kernel: &Load<History>, cadence_ms: u64, palette: Palette) -> View {
+pub fn cpu_percent_plot(
+    chart: &Chart,
+    total: &Load<History>,
+    kernel: &Load<History>,
+    cadence_ms: u64,
+    palette: Palette,
+) -> View {
     chart.set_smooth_live(true);
     chart.set_live_fps(LiveFps::Fps30);
     chart.set_series_stroke(1, LineStroke::Dash);
     chart.publish(
-        [total, kernel].into_iter().enumerate().map(|(index, history)| Series {
-            color: line_color(SidebarChart::Cpu),
-            interpolation: Interpolation::Monotone,
-            fill: (index == 0).then(|| fill_color(SidebarChart::Cpu)),
-            points: history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default(),
-        }).collect(),
+        [total, kernel]
+            .into_iter()
+            .enumerate()
+            .map(|(index, history)| Series {
+                color: line_color(SidebarChart::Cpu),
+                interpolation: Interpolation::Monotone,
+                fill: (index == 0).then(|| fill_color(SidebarChart::Cpu)),
+                points: history
+                    .ready()
+                    .map(|history| history.iter().copied().collect())
+                    .unwrap_or_default(),
+            })
+            .collect(),
         plot_options(100.0, cadence_ms, palette, true),
     );
     chart.view(|_: Option<HoverInfo>| {})
 }
 
-pub fn scalar_plot(chart: &Chart, history: &Load<History>, cadence_ms: u64, palette: Palette, minimum: f32) -> (View, f32) {
-    let points: Vec<_> = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
+pub fn scalar_plot(
+    chart: &Chart,
+    history: &Load<History>,
+    cadence_ms: u64,
+    palette: Palette,
+    minimum: f32,
+) -> (View, f32) {
+    let points: Vec<_> = history
+        .ready()
+        .map(|history| history.iter().copied().collect())
+        .unwrap_or_default();
     let latest = points.last().map_or(0, |&(at, _)| at);
-    let peak = points.iter().filter(|&&(at, _)| latest.saturating_sub(at) <= Timeline::Window)
-        .map(|&(_, value)| value).fold(minimum, f32::max);
+    let peak = points
+        .iter()
+        .filter(|&&(at, _)| latest.saturating_sub(at) <= Timeline::Window)
+        .map(|&(_, value)| value)
+        .fold(minimum, f32::max);
     let rounded = (peak / 10.0).ceil() * 10.0;
-    let ceiling = if rounded.is_finite() { rounded } else { peak };
-    publish_chart(chart, SidebarChart::Cpu, points, ceiling, cadence_ms, palette, true, false, Vec::new());
+    let ceiling = if rounded.is_finite() {
+        rounded
+    } else {
+        peak
+    };
+    publish_chart(
+        chart,
+        SidebarChart::Cpu,
+        points,
+        ceiling,
+        cadence_ms,
+        palette,
+        true,
+        false,
+        Vec::new(),
+    );
     (chart.view(|_: Option<HoverInfo>| {}), ceiling)
 }
 
 pub fn cpu_plot_legend(total: String, kernel: String, palette: Palette) -> View {
-    StackPanel::new().orientation(Orientation::Horizontal).spacing(space::Header)
-        .children([total, kernel].into_iter().enumerate().map(|(index, label)| {
-            let stroke = StackPanel::new().orientation(Orientation::Horizontal).spacing(2.0)
-                .vertical_alignment(VerticalAlignment::Center)
-                .children((0..if index == 0 { 1 } else { 4 }).map(|_| {
-                    Border::new().width(if index == 0 { 22.0 } else { 4.0 }).height(1.0)
-                        .background(bar_color(SidebarChart::Cpu)).into()
-                }).collect::<Vec<View>>());
-            StackPanel::new().orientation(Orientation::Horizontal).spacing(space::Compact)
-                .children((stroke, caption(label).foreground(palette.secondary_text))).into()
-        }).collect::<Vec<View>>()).into()
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .spacing(space::Header)
+        .children(
+            [total, kernel]
+                .into_iter()
+                .enumerate()
+                .map(|(index, label)| {
+                    let stroke = StackPanel::new()
+                        .orientation(Orientation::Horizontal)
+                        .spacing(2.0)
+                        .vertical_alignment(VerticalAlignment::Center)
+                        .children(
+                            (0..if index == 0 {
+                                1
+                            } else {
+                                4
+                            })
+                                .map(|_| {
+                                    Border::new()
+                                        .width(if index == 0 {
+                                            22.0
+                                        } else {
+                                            4.0
+                                        })
+                                        .height(1.0)
+                                        .background(bar_color(SidebarChart::Cpu))
+                                        .into()
+                                })
+                                .collect::<Vec<View>>(),
+                        );
+                    StackPanel::new()
+                        .orientation(Orientation::Horizontal)
+                        .spacing(space::Compact)
+                        .children((stroke, caption(label).foreground(palette.secondary_text)))
+                        .into()
+                })
+                .collect::<Vec<View>>(),
+        )
+        .into()
 }
 
-pub fn percent_plot(chart: &Chart, kind: SidebarChart, history: &Load<History>, cadence_ms: u64, palette: Palette, grid: bool) -> View {
-    let points = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
-    publish_chart(chart, kind, points, 100.0, cadence_ms, palette, grid, false, Vec::new());
+pub fn percent_plot(
+    chart: &Chart,
+    kind: SidebarChart,
+    history: &Load<History>,
+    cadence_ms: u64,
+    palette: Palette,
+    grid: bool,
+) -> View {
+    let points = history
+        .ready()
+        .map(|history| history.iter().copied().collect())
+        .unwrap_or_default();
+    publish_chart(
+        chart,
+        kind,
+        points,
+        100.0,
+        cadence_ms,
+        palette,
+        grid,
+        false,
+        Vec::new(),
+    );
     chart.view(|_: Option<HoverInfo>| {})
 }
 
@@ -288,7 +420,10 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         palette,
     } = props;
 
-    let points: Vec<(u64, f32)> = history.ready().map(|history| history.iter().copied().collect()).unwrap_or_default();
+    let points: Vec<(u64, f32)> = history
+        .ready()
+        .map(|history| history.iter().copied().collect())
+        .unwrap_or_default();
     let now = points.last().map_or(0.0, |&(_, v)| v);
     let (ceiling, reading, bound) = match scale {
         Scale::Percent => (100.0, format::percent(now), None),
@@ -302,7 +437,17 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         }
     };
 
-    publish_chart(chart, kind, points, ceiling, cadence_ms, palette, true, stacked_detail, Vec::new());
+    publish_chart(
+        chart,
+        kind,
+        points,
+        ceiling,
+        cadence_ms,
+        palette,
+        true,
+        stacked_detail,
+        Vec::new(),
+    );
 
     let (reading, mut detail) = match detail {
         Some(detail) if stacked_detail => (reading, Some(detail)),
@@ -325,23 +470,34 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
     let reading: View = if stacked_detail && matches!(kind, SidebarChart::Cpu) {
         let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
         if let Some(frequency) = detail.take() {
-            values.push(caption(frequency)
-                .foreground(palette.primary_text)
-                .horizontal_alignment(HorizontalAlignment::Right)
-                .grid_column(1)
-                .into());
+            values.push(
+                caption(frequency)
+                    .foreground(palette.primary_text)
+                    .horizontal_alignment(HorizontalAlignment::Right)
+                    .grid_column(1)
+                    .into(),
+            );
         }
-        Grid::new().columns([GridLength::Star(1.0), GridLength::Auto]).children(values).into()
+        Grid::new()
+            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .children(values)
+            .into()
     } else if !stacked_detail {
         let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
         if let Some(value) = temperature.take() {
-            values.push(caption(value)
-                .foreground(palette.primary_text)
-                .horizontal_alignment(HorizontalAlignment::Right)
-                .grid_column(1)
-                .into());
+            values.push(
+                caption(value)
+                    .foreground(palette.primary_text)
+                    .horizontal_alignment(HorizontalAlignment::Right)
+                    .grid_column(1)
+                    .into(),
+            );
         }
-        Grid::new().columns([GridLength::Star(1.0), GridLength::Auto]).column_spacing(space::Control).children(values).into()
+        Grid::new()
+            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .column_spacing(space::Control)
+            .children(values)
+            .into()
     } else {
         caption(reading).foreground(palette.primary_text).into()
     };
@@ -353,7 +509,6 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         .margin(Thickness::xy(space::Header, space::Compact))
         .vertical_alignment(VerticalAlignment::Top)
         .children(labels);
-
 
     Border::new()
         .height(height)

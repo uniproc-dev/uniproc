@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 #[derive(Clone, Copy, Debug)]
 enum Feed {
@@ -63,7 +64,7 @@ pub(super) fn streams<B: AgentBackend>(
 
 pub(super) fn connect<B: AgentBackend>(
     source: Source,
-    timeout: std::time::Duration,
+    timeout: Duration,
     update_interval_ms: Field<u64>,
     epoch: u64,
 ) -> BoxFuture<'static, ConnectResult<B>> {

@@ -1,7 +1,9 @@
 use super::*;
 
 #[handler]
-fn show_temperature_values(In(this, ShowTemperatureValues(shown), _): In<SettingsActor, ShowTemperatureValues>) {
+fn show_temperature_values(
+    In(this, ShowTemperatureValues(shown), _): In<SettingsActor, ShowTemperatureValues>,
+) {
     this.settings.show_temperature_values().set(shown);
     this.publish();
 }
@@ -55,13 +57,17 @@ fn show_sidebar_chart(
 }
 
 #[handler]
-fn set_monochrome_navigation(In(this, SetMonochromeNavigation(enabled), _): In<SettingsActor, SetMonochromeNavigation>) {
+fn set_monochrome_navigation(
+    In(this, SetMonochromeNavigation(enabled), _): In<SettingsActor, SetMonochromeNavigation>,
+) {
     this.settings.monochrome_navigation().set(enabled);
     this.publish();
 }
 
 #[handler]
-fn set_accent_navigation(In(this, SetAccentNavigation(enabled), _): In<SettingsActor, SetAccentNavigation>) {
+fn set_accent_navigation(
+    In(this, SetAccentNavigation(enabled), _): In<SettingsActor, SetAccentNavigation>,
+) {
     this.settings.accent_navigation().set(enabled);
     this.publish();
 }

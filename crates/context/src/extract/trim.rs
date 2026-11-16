@@ -77,7 +77,11 @@ fn resample(image: &RgbaImage, origin: (f32, f32), side: f32, size: u32, inset: 
             }
 
             let at = (((ty + inset) * size + tx + inset) * 4) as usize;
-            let alpha = if weight > 0.0 { sum[3] / weight } else { 0.0 };
+            let alpha = if weight > 0.0 {
+                sum[3] / weight
+            } else {
+                0.0
+            };
             let coverage = alpha / 255.0 * weight;
             if coverage > 0.0 {
                 pixels[at] = (sum[0] / coverage).round().clamp(0.0, 255.0) as u8;
@@ -97,7 +101,13 @@ fn resample(image: &RgbaImage, origin: (f32, f32), side: f32, size: u32, inset: 
 
 pub fn fit_content(image: &RgbaImage, size: u32) -> RgbaImage {
     let Some(b) = content_bounds(image) else {
-        return resample(image, (0.0, 0.0), image.width.max(image.height) as f32, size, 0);
+        return resample(
+            image,
+            (0.0, 0.0),
+            image.width.max(image.height) as f32,
+            size,
+            0,
+        );
     };
     let width = (b.right - b.left + 1) as f32;
     let height = (b.bottom - b.top + 1) as f32;

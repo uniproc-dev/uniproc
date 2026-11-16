@@ -1,4 +1,5 @@
 use super::*;
+use std::collections::HashSet;
 
 #[handler]
 fn sort(In(this, Sort(column), _): In<ProcessesActor, Sort>) {
@@ -32,7 +33,7 @@ fn select_many(
         _,
     ): In<ProcessesActor, SelectMany>,
 ) {
-    let mut seen = std::collections::HashSet::new();
+    let mut seen = HashSet::new();
     let pids = pids.into_iter().filter(|pid| seen.insert(*pid)).collect();
     seen.clear();
     let linux_pids = linux_pids
@@ -46,7 +47,7 @@ fn select_many(
 fn run_processes_command(
     In(this, RunProcessesCommand { pids, command }, cx): In<ProcessesActor, RunProcessesCommand>,
 ) {
-    let pids: std::collections::HashSet<_> = pids.into_iter().collect();
+    let pids: HashSet<_> = pids.into_iter().collect();
     for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
         if let Some(action) = process_action(command, row.pid) {
             if row.takes_actions() {
@@ -80,7 +81,7 @@ fn deselect(In(this, _msg, _): In<ProcessesActor, Deselect>) {
 
 #[handler]
 fn terminate(In(this, _msg, cx): In<ProcessesActor, Terminate>) {
-    let selected: std::collections::HashSet<_> = this.selected_pids.iter().copied().collect();
+    let selected: HashSet<_> = this.selected_pids.iter().copied().collect();
     for row in this
         .rows
         .iter()
@@ -98,7 +99,7 @@ fn terminate(In(this, _msg, cx): In<ProcessesActor, Terminate>) {
 fn run_group_command(
     In(this, RunGroupCommand { pids, command }, cx): In<ProcessesActor, RunGroupCommand>,
 ) {
-    let pids: std::collections::HashSet<_> = pids.into_iter().collect();
+    let pids: HashSet<_> = pids.into_iter().collect();
     for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
         let pid = row.pid;
         if !row.takes_actions() {
@@ -128,7 +129,7 @@ fn run_new_task(In(this, _msg, _): In<ProcessesActor, RunNewTask>) {
 fn run_process_command(
     In(this, RunProcessCommand(command), cx): In<ProcessesActor, RunProcessCommand>,
 ) {
-    let selected: std::collections::HashSet<_> = this.selected_pids.iter().copied().collect();
+    let selected: HashSet<_> = this.selected_pids.iter().copied().collect();
     for row in this.rows.iter().filter(|row| selected.contains(&row.pid)) {
         if let Some(action) = process_action(command, row.pid) {
             if row.takes_actions() {

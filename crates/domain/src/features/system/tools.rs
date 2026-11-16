@@ -1,18 +1,21 @@
 use std::path::{Path, PathBuf};
 
+use crate::platform::shell::Launch;
 use app_contracts::features::system::SystemTool;
 use windows_core::HSTRING;
-use crate::platform::shell::Launch;
 
-use crate::bindings::{
-    RegGetValueW, HKEY, HKEY_CURRENT_USER,
-    HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ,
-};
+use crate::bindings::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
 
 enum Target {
-    Program { file: &'static str, args: &'static str },
+    Program {
+        file: &'static str,
+        args: &'static str,
+    },
     Settings(&'static str),
-    Sysinternals { names: &'static [&'static str], page: &'static str },
+    Sysinternals {
+        names: &'static [&'static str],
+        page: &'static str,
+    },
     EnvironmentEditor,
 }
 
@@ -86,7 +89,10 @@ pub(super) fn resolve(tool: SystemTool, locate: fn(&str) -> Option<PathBuf>) -> 
 
 pub(super) fn download(tool: SystemTool) -> Option<Launch> {
     match target(tool) {
-        Target::Sysinternals { page, .. } => Some(Launch::new(format!("{}{page}", Sysinternals::Downloads), "")),
+        Target::Sysinternals { page, .. } => Some(Launch::new(
+            format!("{}{page}", Sysinternals::Downloads),
+            "",
+        )),
         _ => None,
     }
 }
@@ -102,18 +108,23 @@ pub(super) fn missing(locate: fn(&str) -> Option<PathBuf>) -> Vec<SystemTool> {
 }
 
 pub fn locate(name: &str) -> Option<PathBuf> {
-    search_dirs().into_iter().map(|dir| dir.join(name)).find(|path| runnable(path))
+    search_dirs()
+        .into_iter()
+        .map(|dir| dir.join(name))
+        .find(|path| runnable(path))
 }
 
 fn runnable(path: &Path) -> bool {
     if path.metadata().is_ok_and(|meta| meta.is_file()) {
         return true;
     }
-    path.symlink_metadata().is_ok_and(|meta| !meta.file_type().is_symlink() && !meta.is_dir())
+    path.symlink_metadata()
+        .is_ok_and(|meta| !meta.file_type().is_symlink() && !meta.is_dir())
 }
 
 fn search_dirs() -> Vec<PathBuf> {
-    let known = |var: &str, below: &str| std::env::var_os(var).map(|root| PathBuf::from(root).join(below));
+    let known =
+        |var: &str, below: &str| std::env::var_os(var).map(|root| PathBuf::from(root).join(below));
     let mut dirs: Vec<PathBuf> = [
         known("LOCALAPPDATA", r"Microsoft\WindowsApps"),
         known("LOCALAPPDATA", r"Microsoft\WinGet\Links"),
@@ -125,7 +136,10 @@ fn search_dirs() -> Vec<PathBuf> {
     .collect();
     for (root, key) in [
         (HKEY_CURRENT_USER, "Environment"),
-        (HKEY_LOCAL_MACHINE, r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment"),
+        (
+            HKEY_LOCAL_MACHINE,
+            r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment",
+        ),
     ] {
         if let Some(path) = registry_path(root, key) {
             dirs.extend(path_entries(&path));
@@ -148,7 +162,17 @@ fn registry_path(root: HKEY, key: &str) -> Option<String> {
     for _ in 0..3 {
         let mut size = (buffer.len() * 2) as u32;
         let data = (!buffer.is_empty()).then(|| buffer.as_mut_ptr().cast());
-        let status = unsafe { RegGetValueW(root, &key, &value, RRF_RT_REG_SZ as u32, None, data, Some(&mut size)) };
+        let status = unsafe {
+            RegGetValueW(
+                root,
+                &key,
+                &value,
+                RRF_RT_REG_SZ as u32,
+                None,
+                data,
+                Some(&mut size),
+            )
+        };
         match status.0 {
             0 if data.is_some() => {
                 let len = (size as usize / 2).min(buffer.len());

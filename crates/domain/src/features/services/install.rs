@@ -12,7 +12,10 @@ pub struct ServicesDeps {
 
 impl Default for ServicesDeps {
     fn default() -> Self {
-        Self { shell: shell::run, launch: shell::launch }
+        Self {
+            shell: shell::run,
+            launch: shell::launch,
+        }
     }
 }
 
@@ -25,7 +28,9 @@ feature! {
 #[installs]
 fn services(cx: &Install<ServicesDeps>) -> anyhow::Result<ServicesFeature> {
     let deps = *cx.params();
-    let (services, _) = cx.state::<ServicesState>().driven_by(move |push| ServicesActor::new(push, deps.shell, deps.launch));
+    let (services, _) = cx
+        .state::<ServicesState>()
+        .driven_by(move |push| ServicesActor::new(push, deps.shell, deps.launch));
 
     Ok(ServicesFeature(services))
 }

@@ -4,34 +4,35 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use app_contracts::features::activity::{
-    ActivityRow, ActivityState, ActivityView, ClearArea, Filter, Group, Hide, Hover, NewGroup, NewOnly, Only,
-    PickArea, PutInGroup, Search, ShowCame, ShowSeries, ShowSpan, ShowWent, Span,
+    ActivityRow, ActivityState, ActivityView, ClearArea, Filter, Group, Hide, Hover, NewGroup,
+    NewOnly, Only, PickArea, PutInGroup, Search, ShowCame, ShowSeries, ShowSpan, ShowWent, Span,
 };
 use app_contracts::features::agents::ProcessInstance;
 use guicons::icon;
+use guinea::Mark;
 use guinea::prelude::{Dispatch, Load};
 use guinea::winui::MarkExt;
-use guinea::Mark;
 use guinea_widgets::chart::scatter::{Scatter, ScatterEvent};
 use windows_reactor::{
-    keyed, Border, Button, ButtonStyle, Callback, Canvas, CheckBox, Flyout, FlyoutExt, FlyoutPlacement, Grid, GridLength,
-    HorizontalAlignment, KeyedView, Orientation, PointerEventInfo, RadioButton, ScrollBarVisibility, ScrollViewer,
-    StackPanel, TextBox, Thickness, VerticalAlignment, View,
+    Border, Button, ButtonStyle, Callback, Canvas, CheckBox, Flyout, FlyoutExt, FlyoutPlacement,
+    Grid, GridLength, HorizontalAlignment, KeyedView, Orientation, PointerEventInfo, RadioButton,
+    ScrollBarVisibility, ScrollViewer, StackPanel, TextBox, Thickness, VerticalAlignment, View,
+    keyed,
 };
 
 use super::components::card::card;
 use super::components::legend::legend;
-use super::components::lifetimes::{acts, options, Act, Plotted};
-use super::components::picks::{pick_lines, picked, PickCommand};
-use super::components::rows::{rows, Rows};
+use super::components::lifetimes::{Act, Plotted, acts, options};
+use super::components::picks::{PickCommand, pick_lines, picked};
+use super::components::rows::{Rows, rows};
 use super::marks::ActivityMark;
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{size, space, Palette};
+use crate::theme::{Palette, size, space};
 use crate::widgets::button::command_button;
 use crate::widgets::nothing::nothing;
 use crate::widgets::page::{loading, page_frame, page_title, status_text};
-use crate::widgets::popup_menu::{popup_menu, PopupMenu, PopupContent, popup_layer};
+use crate::widgets::popup_menu::{PopupContent, PopupMenu, popup_layer, popup_menu};
 use crate::widgets::selection::{Pinned, SelectionMark};
 use crate::widgets::separator;
 use crate::widgets::text::{caption, text};
@@ -80,7 +81,12 @@ pub struct ActivityPage {
     pressing: RefCell<Option<(Callback<ActivityPageMsg>, Callback<ProcessInstance>)>>,
 }
 
-fn shown(mark: impl Mark, label: String, checked: bool, on_change: impl Fn(bool) + 'static) -> View {
+fn shown(
+    mark: impl Mark,
+    label: String,
+    checked: bool,
+    on_change: impl Fn(bool) + 'static,
+) -> View {
     CheckBox::new()
         .mark(mark)
         .is_checked(checked)
@@ -145,7 +151,8 @@ impl ActivityPage {
             return on_press.clone();
         }
         let pressed = forward.clone();
-        let on_press = Callback::new(move |row: ProcessInstance| pressed.call(ActivityPageMsg::Press(row)));
+        let on_press =
+            Callback::new(move |row: ProcessInstance| pressed.call(ActivityPageMsg::Press(row)));
         *pressing = Some((forward.clone(), on_press.clone()));
         on_press
     }
@@ -172,14 +179,27 @@ impl ActivityPage {
             card: ActivityMark::RowMenu,
             backdrop: ActivityMark::RowMenuBackdrop,
             palette,
-            on_command: Callback::new(move |command: PickCommand| picked.call(ActivityPageMsg::Pick(command))),
+            on_command: Callback::new(move |command: PickCommand| {
+                picked.call(ActivityPageMsg::Pick(command))
+            }),
             on_dismiss: Callback::new(move |()| dismissed.call(ActivityPageMsg::MenuDismiss)),
         }))
     }
 
-    fn menu(state: &ActivityState, dispatch: &Dispatch, l10n: &L10n, palette: Palette, manage: Callback<()>) -> View {
+    fn menu(
+        state: &ActivityState,
+        dispatch: &Dispatch,
+        l10n: &L10n,
+        palette: Palette,
+        manage: Callback<()>,
+    ) -> View {
         let filter = &state.filter;
-        let (came, went, new_only, series) = (dispatch.clone(), dispatch.clone(), dispatch.clone(), dispatch.clone());
+        let (came, went, new_only, series) = (
+            dispatch.clone(),
+            dispatch.clone(),
+            dispatch.clone(),
+            dispatch.clone(),
+        );
         let spans: Vec<KeyedView> = Span::ALL
             .into_iter()
             .map(|span| {
@@ -196,14 +216,30 @@ impl ActivityPage {
             })
             .collect();
         let choices = StackPanel::new().children((
-            shown(ActivityMark::Came, l10n.activity_came(), filter.came, move |on| came.emit(ShowCame(on))),
-            shown(ActivityMark::Went, l10n.activity_went(), filter.went, move |on| went.emit(ShowWent(on))),
-            shown(ActivityMark::NewOnly, l10n.activity_new_only(), filter.new_only, move |on| {
-                new_only.emit(NewOnly(on))
-            }),
-            shown(ActivityMark::Series, l10n.activity_series(), filter.series, move |on| {
-                series.emit(ShowSeries(on))
-            }),
+            shown(
+                ActivityMark::Came,
+                l10n.activity_came(),
+                filter.came,
+                move |on| came.emit(ShowCame(on)),
+            ),
+            shown(
+                ActivityMark::Went,
+                l10n.activity_went(),
+                filter.went,
+                move |on| went.emit(ShowWent(on)),
+            ),
+            shown(
+                ActivityMark::NewOnly,
+                l10n.activity_new_only(),
+                filter.new_only,
+                move |on| new_only.emit(NewOnly(on)),
+            ),
+            shown(
+                ActivityMark::Series,
+                l10n.activity_series(),
+                filter.series,
+                move |on| series.emit(ShowSeries(on)),
+            ),
             separator(palette).margin(Thickness::xy(0.0, space::Control)),
             StackPanel::new().keyed_children(spans),
             separator(palette).margin(Thickness::xy(0.0, space::Control)),
@@ -220,11 +256,19 @@ impl ActivityPage {
             .flyout_with(Flyout::rich(choices).placement(FlyoutPlacement::BottomEdgeAlignedRight))
     }
 
-    fn header(state: &ActivityState, dispatch: &Dispatch, l10n: &L10n, palette: Palette, manage: Callback<()>) -> View {
+    fn header(
+        state: &ActivityState,
+        dispatch: &Dispatch,
+        l10n: &L10n,
+        palette: Palette,
+        manage: Callback<()>,
+    ) -> View {
         Grid::new()
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .children((
-                Border::new().grid_column(0).content(page_title(l10n.activity_title())),
+                Border::new()
+                    .grid_column(0)
+                    .content(page_title(l10n.activity_title())),
                 Border::new()
                     .grid_column(1)
                     .vertical_alignment(VerticalAlignment::Center)
@@ -233,7 +277,13 @@ impl ActivityPage {
             .into()
     }
 
-    fn range_bar(view: &ActivityView, state: &ActivityState, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+    fn range_bar(
+        view: &ActivityView,
+        state: &ActivityState,
+        dispatch: &Dispatch,
+        l10n: &L10n,
+        palette: Palette,
+    ) -> View {
         let searched = dispatch.clone();
         let cleared = dispatch.clone();
         let where_: View = match view.scatter.area {
@@ -243,9 +293,13 @@ impl ActivityPage {
                 .children((
                     caption(l10n.activity_paused(format::clock(view.from), format::clock(view.to)))
                         .vertical_alignment(VerticalAlignment::Center),
-                    command_button(ActivityMark::ClearArea, l10n.activity_live(), None, true, move || {
-                        cleared.emit(ClearArea)
-                    }),
+                    command_button(
+                        ActivityMark::ClearArea,
+                        l10n.activity_live(),
+                        None,
+                        true,
+                        move || cleared.emit(ClearArea),
+                    ),
                 ))
                 .into(),
             None => caption(
@@ -261,8 +315,12 @@ impl ActivityPage {
             .columns([GridLength::Star(1.0), GridLength::Auto])
             .margin(Thickness::xy(space::Cell, space::Control))
             .children((
-                Border::new().grid_column(0).vertical_alignment(VerticalAlignment::Center).content(where_),
-                TextBox::new().text(&state.filter.text)
+                Border::new()
+                    .grid_column(0)
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .content(where_),
+                TextBox::new()
+                    .text(&state.filter.text)
                     .mark(ActivityMark::Search)
                     .grid_column(1)
                     .width(SearchBox::Width)
@@ -272,7 +330,13 @@ impl ActivityPage {
             .into()
     }
 
-    fn chart(&self, view: &ActivityView, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
+    fn chart(
+        &self,
+        view: &ActivityView,
+        dispatch: &Dispatch,
+        l10n: &L10n,
+        palette: Palette,
+    ) -> View {
         let scatter = view.scatter.clone();
         let chart = self.chart.clone();
         chart.set_frame_budget(Some(Plot::FrameBudget));
@@ -282,7 +346,8 @@ impl ActivityPage {
         let placeholder = caption(l10n.activity_chart_loading())
             .foreground(palette.secondary_text)
             .horizontal_alignment(HorizontalAlignment::Center)
-            .vertical_alignment(VerticalAlignment::Center).into();
+            .vertical_alignment(VerticalAlignment::Center)
+            .into();
         let plot = super::components::deferred::deferred(placeholder, move || {
             let plotted = {
                 let mut kept = kept.borrow_mut();
@@ -308,7 +373,11 @@ impl ActivityPage {
                 }
             })
         });
-        Border::new().mark(ActivityMark::Scatter).height(Plot::Height).content(plot).into()
+        Border::new()
+            .mark(ActivityMark::Scatter)
+            .height(Plot::Height)
+            .content(plot)
+            .into()
     }
 
     fn hover_card(&self, state: &ActivityState, l10n: &L10n, palette: Palette) -> Option<View> {
@@ -331,17 +400,29 @@ impl ActivityPage {
     ) -> View {
         let header = Self::header(state, dispatch, l10n, palette, manage_groups);
         let Load::Ready(view) = &state.view else {
-            return page_frame(header, loading(), status_text(l10n.activity_loading(), palette), palette);
+            return page_frame(
+                header,
+                loading(),
+                status_text(l10n.activity_loading(), palette),
+                palette,
+            );
         };
 
         let all = dispatch.clone();
-        let chips = picked(&state.filter, l10n, Callback::new(move |()| all.emit(Only(None))));
+        let chips = picked(
+            &state.filter,
+            l10n,
+            Callback::new(move |()| all.emit(Only(None))),
+        );
         let asked = Some((state.span, state.filter.clone()));
         if *self.asked.borrow() != asked {
             self.selected.set(None);
             self.asked.replace(asked);
         }
-        let placed = self.pinned.borrow_mut().place(&view.rows, self.selected.get(), ActivityRow::key);
+        let placed =
+            self.pinned
+                .borrow_mut()
+                .place(&view.rows, self.selected.get(), ActivityRow::key);
         let list: View = if placed.is_empty() {
             text(l10n.activity_empty())
                 .mark(ActivityMark::Empty)
@@ -364,28 +445,40 @@ impl ActivityPage {
                     palette,
                     on_press,
                 }));
-            let mut layers: Vec<View> = vec![Border::new()
-                .on_pointer_pressed(move |pointer: PointerEventInfo| {
-                    anchored.call(if pointer.is_right_button_pressed {
-                        ActivityPageMsg::MenuAnchor {
-                            x: pointer.x,
-                            y: pointer.y,
-                        }
-                    } else {
-                        ActivityPageMsg::MenuDismiss
+            let mut layers: Vec<View> = vec![
+                Border::new()
+                    .on_pointer_pressed(move |pointer: PointerEventInfo| {
+                        anchored.call(if pointer.is_right_button_pressed {
+                            ActivityPageMsg::MenuAnchor {
+                                x: pointer.x,
+                                y: pointer.y,
+                            }
+                        } else {
+                            ActivityPageMsg::MenuDismiss
+                        })
                     })
-                })
-                .content(scroller)
-                .into()];
+                    .content(scroller)
+                    .into(),
+            ];
             layers.push(popup_layer(menu));
-            Grid::new().mark(SelectionMark::Keeper).children(layers).into()
+            Grid::new()
+                .mark(SelectionMark::Keeper)
+                .children(layers)
+                .into()
         };
 
         let plot_margin = Thickness::new(space::Cell, space::Compact, space::Cell, 0.0);
         let mut layers: Vec<View> = vec![
             Border::new()
                 .grid_row(0)
-                .content(legend(&state.groups, &state.filter, &view.legend, dispatch, l10n, palette))
+                .content(legend(
+                    &state.groups,
+                    &state.filter,
+                    &view.legend,
+                    dispatch,
+                    l10n,
+                    palette,
+                ))
                 .into(),
             Border::new()
                 .grid_row(1)
@@ -396,11 +489,20 @@ impl ActivityPage {
                 .grid_row(2)
                 .content(Self::range_bar(view, state, dispatch, l10n, palette))
                 .into(),
-            Border::new().grid_row(3).content(chips.unwrap_or_else(nothing)).into(),
+            Border::new()
+                .grid_row(3)
+                .content(chips.unwrap_or_else(nothing))
+                .into(),
             Border::new().grid_row(4).content(list).into(),
         ];
         if let Some(card) = self.hover_card(state, l10n, palette) {
-            layers.push(Border::new().grid_row(1).margin(plot_margin).content(card).into());
+            layers.push(
+                Border::new()
+                    .grid_row(1)
+                    .margin(plot_margin)
+                    .content(card)
+                    .into(),
+            );
         }
         let body = Grid::new()
             .rows([
@@ -414,14 +516,24 @@ impl ActivityPage {
 
         let (from, to) = (format::clock(view.from), format::clock(view.to));
         let mut parts: Vec<View> = vec![
-            caption(l10n.activity_time_range(from, to)).width(128.0)
-                .foreground(palette.secondary_text).vertical_alignment(VerticalAlignment::Center).into(),
+            caption(l10n.activity_time_range(from, to))
+                .width(128.0)
+                .foreground(palette.secondary_text)
+                .vertical_alignment(VerticalAlignment::Center)
+                .into(),
             super::components::counts::counts(view.came, view.went, l10n, palette),
         ];
         if view.lost > 0 {
-            parts.push(caption(l10n.activity_missed(view.lost as i64)).foreground(palette.secondary_text).into());
+            parts.push(
+                caption(l10n.activity_missed(view.lost as i64))
+                    .foreground(palette.secondary_text)
+                    .into(),
+            );
         }
-        let status = StackPanel::new().orientation(Orientation::Horizontal).spacing(space::Control).children(parts);
+        let status = StackPanel::new()
+            .orientation(Orientation::Horizontal)
+            .spacing(space::Control)
+            .children(parts);
         page_frame(header, body, status, palette)
     }
 }

@@ -42,15 +42,20 @@ impl Texts {
     pub fn put(&mut self, text: &str) -> Text {
         let hash = self.hasher.hash_one(text);
         let (bytes, spans) = (&self.bytes, &self.spans);
-        if let Some(&known) = self.table.find(hash, |&known| spanned(bytes, spans, known) == text) {
+        if let Some(&known) = self
+            .table
+            .find(hash, |&known| spanned(bytes, spans, known) == text)
+        {
             return Text(known);
         }
         let new = id(self.spans.len());
-        self.spans.push((self.bytes.len() as u32, text.len() as u32));
+        self.spans
+            .push((self.bytes.len() as u32, text.len() as u32));
         self.bytes.push_str(text);
         let (bytes, spans, hasher) = (&self.bytes, &self.spans, &self.hasher);
-        self.table
-            .insert_unique(hash, new, |&known| hasher.hash_one(spanned(bytes, spans, known)));
+        self.table.insert_unique(hash, new, |&known| {
+            hasher.hash_one(spanned(bytes, spans, known))
+        });
         Text(new)
     }
 
@@ -149,7 +154,9 @@ impl Names {
         let node = &self.folders[index(folder.0)];
         node.text
             .get_or_init(|| match node.parent {
-                Some(parent) => format!(r"{}\{}", self.folder_text(parent), self.folded(node.word)).into(),
+                Some(parent) => {
+                    format!(r"{}\{}", self.folder_text(parent), self.folded(node.word)).into()
+                }
                 None => self.folded(node.word).clone(),
             })
             .clone()

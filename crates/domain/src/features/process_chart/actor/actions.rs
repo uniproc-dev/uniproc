@@ -19,7 +19,12 @@ fn period(In(this, SelectCpuPeriod(period), cx): In<ProcessChartActor, SelectCpu
 }
 
 #[handler]
-fn persistent(In(this, SetPersistentCpuComposition(value), cx): In<ProcessChartActor, SetPersistentCpuComposition>) {
+fn persistent(
+    In(this, SetPersistentCpuComposition(value), cx): In<
+        ProcessChartActor,
+        SetPersistentCpuComposition,
+    >,
+) {
     this.persistent = value;
     this.settings.persistent().set(value);
     this.push.send(ProcessChartMsg::Persistent(value));

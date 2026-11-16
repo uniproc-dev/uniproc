@@ -1,15 +1,17 @@
 use crate::pages::{Services, ServicesSettings};
 use crate::routes::ServicesRoute;
+use domain::features::services::ServicesDeps;
+use domain::features::services::ServicesFeature;
 use guinea::feature::Install;
-use guinea::winui::{mount, Layout, LayoutCx, layout};
+use guinea::winui::{Layout, LayoutCx, layout, mount};
 use windows_reactor::View;
 
 pub struct ServicesArea;
 
 #[layout]
 impl Layout for ServicesArea {
-    fn install(cx: &Install, deps: domain::features::services::ServicesDeps) -> anyhow::Result<Self> {
-        cx.install::<domain::features::services::ServicesFeature>(&deps)?;
+    fn install(cx: &Install, deps: ServicesDeps) -> anyhow::Result<Self> {
+        cx.install::<ServicesFeature>(&deps)?;
         Ok(Self)
     }
 

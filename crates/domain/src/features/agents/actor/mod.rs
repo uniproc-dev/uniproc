@@ -3,9 +3,9 @@ mod events;
 mod tasks;
 
 use super::actions::WindowsTransport;
-use super::cpu::CpuTransport;
 use super::backend::{AgentBackend, AgentEvent, InProcessError, Outdated};
 use super::connection::*;
+use super::cpu::CpuTransport;
 use amethystate::Field;
 use app_contracts::features::agents::{
     AgentConnectionState, AgentStateRequest, RunWindowsAgentInProcess,
@@ -18,6 +18,7 @@ use futures::stream::{AbortHandle, BoxStream};
 use futures::{StreamExt, future::BoxFuture};
 use guinea::prelude::*;
 use std::fmt::Debug;
+use std::time::Duration;
 use tracing::{info, warn};
 
 #[derive(Clone, Debug)]
@@ -31,7 +32,7 @@ pub struct StartConnect;
 
 #[derive(Clone, Debug)]
 pub struct TryConnectWithDelay {
-    delay: std::time::Duration,
+    delay: Duration,
     epoch: u64,
 }
 
@@ -55,7 +56,7 @@ pub struct Streamed {
 
 #[derive(Clone, Debug)]
 pub struct ReconnectAfter {
-    rest: std::time::Duration,
+    rest: Duration,
     epoch: u64,
 }
 
@@ -142,8 +143,8 @@ impl<B: AgentBackend> GenericAgentActor<B> {
         }
     }
 
-    fn attempt_window(&self) -> std::time::Duration {
-        std::time::Duration::from_secs(self.attempt_secs.get())
+    fn attempt_window(&self) -> Duration {
+        Duration::from_secs(self.attempt_secs.get())
     }
 
     fn apply(&mut self, event: ConnectionEvent) -> Option<Transition> {

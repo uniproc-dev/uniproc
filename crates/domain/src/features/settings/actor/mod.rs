@@ -4,8 +4,9 @@ use super::settings::GeneralSettings;
 use guinea::prelude::*;
 
 use app_contracts::features::settings::{
-    SetByteUnits, SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SettingsMsg,
-    SettingsState, SetMonochromeNavigation, SetAccentNavigation, ShowSidebarChart, ShowTemperatureValues, UpdateIntervalChanged,
+    SetAccentNavigation, SetByteUnits, SetMonochromeNavigation, SetNetworkUnits, SetStartPage,
+    SetTheme, SetUpdateInterval, SettingsMsg, SettingsState, ShowSidebarChart,
+    ShowTemperatureValues, UpdateIntervalChanged,
 };
 
 #[derive(Debug)]

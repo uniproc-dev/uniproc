@@ -84,7 +84,9 @@ impl SidebarCharts {
     }
 
     pub fn shown(self) -> impl Iterator<Item = SidebarChart> {
-        SidebarChart::ALL.into_iter().filter(move |chart| self.shows(*chart))
+        SidebarChart::ALL
+            .into_iter()
+            .filter(move |chart| self.shows(*chart))
     }
 
     pub fn from_hidden_ids(ids: &str) -> Self {

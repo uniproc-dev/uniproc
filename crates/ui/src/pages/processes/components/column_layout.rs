@@ -1,7 +1,7 @@
+use crate::widgets::table::{ColumnOrder, ColumnWidths, Reordered, Resized};
 use amethystate::ReactiveMap;
 use app_contracts::features::processes::{ColumnConfig, ProcessColumn};
 use guinea::Mark;
-use crate::widgets::table::{ColumnOrder, ColumnWidths, Reordered, Resized};
 
 use super::Step;
 
@@ -42,7 +42,12 @@ fn kept_order(ranks: &ReactiveMap<String, u32>) -> ColumnOrder {
         .filter_map(|column| ranks.get(column.id()).map(|rank| (rank, column)))
         .collect();
     ranked.sort_by_key(|(rank, _)| *rank);
-    ColumnOrder::new(ranked.into_iter().map(|(_, column)| column.name()).collect())
+    ColumnOrder::new(
+        ranked
+            .into_iter()
+            .map(|(_, column)| column.name())
+            .collect(),
+    )
 }
 
 impl ColumnLayout {
@@ -98,7 +103,11 @@ impl ColumnLayout {
                 continue;
             };
             if let Err(err) = ranks.insert(column.id().to_string(), &(rank as u32)) {
-                tracing::warn!(?err, column = column.id(), "could not keep the column order");
+                tracing::warn!(
+                    ?err,
+                    column = column.id(),
+                    "could not keep the column order"
+                );
             }
         }
     }
@@ -187,10 +196,13 @@ impl ColumnLayout {
 
     pub(crate) fn toggle(&mut self, column: ProcessColumn) {
         let config = self.config(column);
-        self.store(column, ColumnConfig {
-            visible: !config.visible,
-            ..config
-        });
+        self.store(
+            column,
+            ColumnConfig {
+                visible: !config.visible,
+                ..config
+            },
+        );
     }
 
     fn store(&self, column: ProcessColumn, config: ColumnConfig) {
@@ -210,7 +222,10 @@ impl ColumnLayout {
                 let config = self.config(column);
                 ColumnState {
                     column,
-                    width: self.widths.get(column.name()).unwrap_or(config.width as f64),
+                    width: self
+                        .widths
+                        .get(column.name())
+                        .unwrap_or(config.width as f64),
                     min_width: MinWidth::of(column),
                     visible: config.visible,
                 }
@@ -222,14 +237,20 @@ impl ColumnLayout {
         self.widths.apply(drag);
 
         let Some(column) = ProcessColumn::from_mark(drag.column) else {
-            tracing::warn!(column = drag.column, "resize of a column this page does not know");
+            tracing::warn!(
+                column = drag.column,
+                "resize of a column this page does not know"
+            );
             return;
         };
         let width = drag.width.round().max(0.0) as u64;
-        self.store(column, ColumnConfig {
-            width,
-            ..self.config(column)
-        });
+        self.store(
+            column,
+            ColumnConfig {
+                width,
+                ..self.config(column)
+            },
+        );
     }
 }
 

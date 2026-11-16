@@ -6,6 +6,8 @@ use app_contracts::features::metrics::{CpuHistorySample, MetricsMsg, MetricsStat
 use app_contracts::machine::MachineSummary;
 use guinea::prelude::*;
 use std::sync::{Arc, Weak};
+use std::time::SystemTime;
+use std::time::UNIX_EPOCH;
 
 #[derive(Debug)]
 pub struct MetricsActor {
@@ -41,8 +43,8 @@ actor! {
 }
 
 fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
         .unwrap_or(0)
 }

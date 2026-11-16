@@ -7,10 +7,26 @@ enum Shape {
 }
 
 const BINDINGS: [(&str, &str, Shape); 4] = [
-    ("crates/context/src/bindings.txt", "crates/context/src/bindings.rs", Shape::Whole),
-    ("crates/domain/src/bindings.txt", "crates/domain/src/bindings.rs", Shape::Whole),
-    ("crates/ui/src/bindings.txt", "crates/ui/src/bindings.rs", Shape::Minimal),
-    ("crates/xtask/src/bindings.txt", "crates/xtask/src/bindings.rs", Shape::Whole),
+    (
+        "crates/context/src/bindings.txt",
+        "crates/context/src/bindings.rs",
+        Shape::Whole,
+    ),
+    (
+        "crates/domain/src/bindings.txt",
+        "crates/domain/src/bindings.rs",
+        Shape::Whole,
+    ),
+    (
+        "crates/ui/src/bindings.txt",
+        "crates/ui/src/bindings.rs",
+        Shape::Minimal,
+    ),
+    (
+        "crates/xtask/src/bindings.txt",
+        "crates/xtask/src/bindings.rs",
+        Shape::Whole,
+    ),
 ];
 
 pub fn run(workspace_root: &Path) -> anyhow::Result<()> {
@@ -24,13 +40,23 @@ pub fn run(workspace_root: &Path) -> anyhow::Result<()> {
 fn pairs(workspace_root: &Path) -> Vec<(PathBuf, PathBuf, Shape)> {
     BINDINGS
         .iter()
-        .map(|&(filter, output, shape)| (workspace_root.join(filter), workspace_root.join(output), shape))
+        .map(|&(filter, output, shape)| {
+            (
+                workspace_root.join(filter),
+                workspace_root.join(output),
+                shape,
+            )
+        })
         .collect()
 }
 
 fn generate(filter: &Path, output: &Path, shape: Shape) {
     let mut builder = windows_bindgen::builder();
-    builder.input_default().flat().filter_file(filter).output(output);
+    builder
+        .input_default()
+        .flat()
+        .filter_file(filter)
+        .output(output);
     if let Shape::Minimal = shape {
         builder.minimal();
     }

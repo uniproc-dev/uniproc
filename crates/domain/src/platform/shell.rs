@@ -1,6 +1,7 @@
 use std::os::windows::process::CommandExt;
 use std::process::Command;
 use std::sync::Arc;
+use std::thread::Builder;
 
 use anyhow::{Result, bail};
 use app_contracts::features::processes::WindowCommand;
@@ -53,7 +54,7 @@ pub fn run(request: ShellRequest) {
 }
 
 fn run_new_task() -> Result<()> {
-    std::thread::Builder::new()
+    Builder::new()
         .name("run-new-task".into())
         .spawn(|| unsafe {
             let _ = CoInitializeEx(None, COINIT_APARTMENTTHREADED as u32);

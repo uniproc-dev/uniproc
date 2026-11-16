@@ -1,16 +1,17 @@
 use std::cell::Cell;
+use std::marker::PhantomData;
 use std::rc::Rc;
 
 use guinea::Mark;
 use guinea_widgets::resize::resize_handle;
 use windows_reactor::{
-    Border, Callback, Color, Component, ComponentContext, CornerRadius, Grid, GridLength, PointerEventInfo,
-    TextBlock, Thickness, View, ViewContext,
+    Border, Callback, Color, Component, ComponentContext, CornerRadius, Grid, GridLength,
+    PointerEventInfo, TextBlock, Thickness, View, ViewContext,
 };
 
 use super::columns::{ColumnSpec, Reordered, Resized, Space};
-use super::surface::Pointer;
 use super::sort::SortState;
+use super::surface::Pointer;
 
 pub(super) struct HeaderCell<'a, T, C> {
     pub(super) column: &'a ColumnSpec<T, C>,
@@ -23,7 +24,9 @@ pub(super) struct HeaderCell<'a, T, C> {
     pub(super) railed: bool,
 }
 
-pub(super) fn header_cell<T, C: Mark + Clone + PartialEq + 'static>(cell: HeaderCell<'_, T, C>) -> View {
+pub(super) fn header_cell<T, C: Mark + Clone + PartialEq + 'static>(
+    cell: HeaderCell<'_, T, C>,
+) -> View {
     let HeaderCell {
         column,
         sort_state,
@@ -41,20 +44,22 @@ pub(super) fn header_cell<T, C: Mark + Clone + PartialEq + 'static>(cell: Header
         Some(render) => render(state.descending),
         None => Some(
             TextBlock::new()
-                .text(if state.descending { "▼" } else { "▲" })
+                .text(if state.descending {
+                    "▼"
+                } else {
+                    "▲"
+                })
                 .into(),
         ),
     });
     let content = match indicator {
-        Some(indicator) => {
-            Grid::new()
-                .columns([GridLength::Star(1.0), GridLength::Auto])
-                .children((
-                    Border::new().grid_column(0).content(base),
-                    Border::new().grid_column(1).content(indicator),
-                ))
-                .into()
-        }
+        Some(indicator) => Grid::new()
+            .columns([GridLength::Star(1.0), GridLength::Auto])
+            .children((
+                Border::new().grid_column(0).content(base),
+                Border::new().grid_column(1).content(indicator),
+            ))
+            .into(),
         None => base,
     };
 
@@ -129,7 +134,7 @@ impl Drag {
 struct PointedHeading<C> {
     hovered: bool,
     drag: Rc<Drag>,
-    _column: std::marker::PhantomData<fn() -> C>,
+    _column: PhantomData<fn() -> C>,
 }
 
 impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
@@ -140,7 +145,7 @@ impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
         Self {
             hovered: false,
             drag: Rc::default(),
-            _column: std::marker::PhantomData,
+            _column: PhantomData,
         }
     }
 
@@ -149,9 +154,17 @@ impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
     }
 
     fn view(&self, heading: &Heading<C>, cx: &mut ViewContext<Self>) -> View {
-        let plate = if self.hovered { heading.hovered } else { Color::transparent() };
+        let plate = if self.hovered {
+            heading.hovered
+        } else {
+            Color::transparent()
+        };
         let (left, right) = heading.rounded;
-        let rail = if heading.railed { 1.0 } else { 0.0 };
+        let rail = if heading.railed {
+            1.0
+        } else {
+            0.0
+        };
 
         let layered = Grid::new().children((
             Border::new()
@@ -195,7 +208,8 @@ impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
                 pressed.sent_from.set(None);
             }))
             .on_pointer_moved(Callback::new(move |info: PointerEventInfo| {
-                let Some(anchor) = dragged.anchor.get().filter(|_| info.is_left_button_pressed) else {
+                let Some(anchor) = dragged.anchor.get().filter(|_| info.is_left_button_pressed)
+                else {
                     return;
                 };
                 let delta = info.window_x - anchor;
@@ -216,7 +230,12 @@ impl<C: Mark + Clone + PartialEq + 'static> Component for PointedHeading<C> {
     }
 }
 
-pub(super) fn handle<T, C: Mark>(column: &ColumnSpec<T, C>, width: f64, rail: Color, on_resize: Callback<Resized>) -> View {
+pub(super) fn handle<T, C: Mark>(
+    column: &ColumnSpec<T, C>,
+    width: f64,
+    rail: Color,
+    on_resize: Callback<Resized>,
+) -> View {
     let id = column.id.name();
     resize_handle(width, move |width| {
         on_resize.call(Resized { column: id, width });

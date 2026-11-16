@@ -1,9 +1,10 @@
 use app_contracts::features::system::SystemTool;
+use guinea::Mark;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ToolMark(pub SystemTool);
 
-impl guinea::Mark for ToolMark {
+impl Mark for ToolMark {
     fn name(&self) -> &'static str {
         self.0.id()
     }

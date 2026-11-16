@@ -1,3 +1,4 @@
+use super::CpuComposition;
 use std::sync::Arc;
 
 use serde::Deserialize;
@@ -11,7 +12,7 @@ pub enum ProcessChartMsg {
     Active(bool),
     Persistent(bool),
     Selected(Option<CpuPeriod>),
-    Composition(Arc<super::CpuComposition>),
+    Composition(Arc<CpuComposition>),
 }
 
 #[derive(Clone, Debug, Deserialize, guinea::Remote)]

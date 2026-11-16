@@ -1,6 +1,6 @@
 use std::alloc::{GlobalAlloc, Layout, System};
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 struct Counting;
@@ -36,7 +36,7 @@ static GLOBAL: Counting = Counting;
 
 use app_contracts::features::activity::{Clock, Filter, Group, Hue, Pick, Span};
 use app_contracts::features::agents::{ProcessCame, ProcessEvent, ProcessInstance, ProcessWent};
-use domain::features::activity::log::{view, Ask, Log, Ticks};
+use domain::features::activity::log::{Ask, Log, Ticks, view};
 
 const BASE: u64 = 1_000 * 3_600 * Ticks::Second;
 const ITERATIONS: u32 = 20;
@@ -47,7 +47,13 @@ struct World {
 }
 
 impl World {
-    fn spawn(&mut self, at: u64, parent: ProcessInstance, image: &str, lives: Option<u64>) -> ProcessInstance {
+    fn spawn(
+        &mut self,
+        at: u64,
+        parent: ProcessInstance,
+        image: &str,
+        lives: Option<u64>,
+    ) -> ProcessInstance {
         self.next += 1;
         let instance = ProcessInstance {
             pid: self.next,
@@ -90,23 +96,48 @@ fn hour(storm_every: u64) -> Vec<ProcessEvent> {
     let services = world.spawn(BASE, root, r"C:\Windows\System32\services.exe", None);
     let schedule = world.spawn(BASE, services, r"C:\Windows\System32\svchost.exe", None);
     let explorer = world.spawn(BASE, root, r"C:\Windows\explorer.exe", None);
-    let claude = world.spawn(BASE, explorer, r"C:\Users\someone\AppData\Local\claude\claude.exe", None);
+    let claude = world.spawn(
+        BASE,
+        explorer,
+        r"C:\Users\someone\AppData\Local\claude\claude.exe",
+        None,
+    );
     let ms = Ticks::Second / 1_000;
     let end = BASE + 3_600 * Ticks::Second;
     let mut at = BASE + Ticks::Second;
     while at < end {
-        world.spawn(at, schedule, r"C:\Windows\System32\taskhostw.exe", Some(30 * ms));
+        world.spawn(
+            at,
+            schedule,
+            r"C:\Windows\System32\taskhostw.exe",
+            Some(30 * ms),
+        );
         at += storm_every * ms;
     }
     let mut at = BASE + Ticks::Second;
     while at < end {
-        let shell = world.spawn(at, claude, r"C:\Program Files\PowerShell\7\pwsh.exe", Some(400 * ms));
-        world.spawn(at + 10 * ms, shell, r"C:\Program Files\Git\cmd\git.exe", Some(100 * ms));
+        let shell = world.spawn(
+            at,
+            claude,
+            r"C:\Program Files\PowerShell\7\pwsh.exe",
+            Some(400 * ms),
+        );
+        world.spawn(
+            at + 10 * ms,
+            shell,
+            r"C:\Program Files\Git\cmd\git.exe",
+            Some(100 * ms),
+        );
         at += 2 * Ticks::Second;
     }
     let mut at = BASE + 5 * Ticks::Second;
     while at < end {
-        let cargo = world.spawn(at, claude, r"C:\Users\someone\.cargo\bin\cargo.exe", Some(8 * Ticks::Second));
+        let cargo = world.spawn(
+            at,
+            claude,
+            r"C:\Users\someone\.cargo\bin\cargo.exe",
+            Some(8 * Ticks::Second),
+        );
         for n in 0..20 {
             world.spawn(
                 at + n * 200 * ms,
@@ -167,7 +198,10 @@ impl Took {
     }
 
     fn view(&mut self, log: &Log, ask: &Ask<'_>) {
-        let (counted, weighed) = (ALLOCATIONS.load(Ordering::Relaxed), BYTES.load(Ordering::Relaxed));
+        let (counted, weighed) = (
+            ALLOCATIONS.load(Ordering::Relaxed),
+            BYTES.load(Ordering::Relaxed),
+        );
         let started = Instant::now();
         let built = view(log, ask);
         let took = started.elapsed();
@@ -237,10 +271,19 @@ fn live(events: &[ProcessEvent], groups: &[Group]) {
 }
 
 fn main() {
-    let storm_every: u64 = std::env::args().nth(1).and_then(|arg| arg.parse().ok()).unwrap_or(150);
+    let storm_every: u64 = std::env::args()
+        .nth(1)
+        .and_then(|arg| arg.parse().ok())
+        .unwrap_or(150);
     let events = hour(storm_every);
-    let comes = events.iter().filter(|event| matches!(event, ProcessEvent::Came(_))).count();
-    println!("one hour, taskhostw every {storm_every} ms: {} events, {comes} starts", events.len());
+    let comes = events
+        .iter()
+        .filter(|event| matches!(event, ProcessEvent::Came(_)))
+        .count();
+    println!(
+        "one hour, taskhostw every {storm_every} ms: {} events, {comes} starts",
+        events.len()
+    );
 
     let held = LIVE.load(Ordering::Relaxed);
     let mut log = Log::default();
@@ -262,14 +305,21 @@ fn main() {
     drop(events);
     let plain = Filter::default();
     let hiding = Filter {
-        hidden: vec![Pick::Exe("git.exe".into()), Pick::Under("claude.exe".into())],
+        hidden: vec![
+            Pick::Exe("git.exe".into()),
+            Pick::Under("claude.exe".into()),
+        ],
         ..Filter::default()
     };
     let searching = Filter {
         text: "rustc".into(),
         ..Filter::default()
     };
-    for (name, filter) in [("plain", &plain), ("hiding", &hiding), ("search", &searching)] {
+    for (name, filter) in [
+        ("plain", &plain),
+        ("hiding", &hiding),
+        ("search", &searching),
+    ] {
         for span in [Span::FiveMinutes, Span::Hour] {
             let ask = Ask {
                 now,

@@ -1,4 +1,5 @@
 use super::*;
+use app_contracts::features::metrics::History;
 use app_contracts::features::process_chart::{
     CPU_OTHER_LAYER, CPU_UNATTRIBUTED_LAYER, CpuComposition, CpuLayer, CpuParticipant, CpuPeriod,
 };
@@ -29,9 +30,15 @@ enum Presence {
 
 impl Book {
     pub fn inspection_window(&self) -> Option<CpuPeriod> {
-        let to = self.reference.back().map(|sample| sample.at)
+        let to = self
+            .reference
+            .back()
+            .map(|sample| sample.at)
             .or_else(|| self.totals.back().map(|sample| sample.to))?;
-        Some(CpuPeriod { from: to.saturating_sub(60_000), to })
+        Some(CpuPeriod {
+            from: to.saturating_sub(60_000),
+            to,
+        })
     }
 
     pub fn clear_reference(&mut self) {
@@ -50,7 +57,7 @@ impl Book {
                 Some((record.cell.id, r.percent.filter(|v| v.is_finite())))
             })
             .collect();
-        if self.reference.len() == app_contracts::features::metrics::History::Points {
+        if self.reference.len() == History::Points {
             self.reference.pop_front();
         }
         self.reference.push_back(Reference {
@@ -273,7 +280,8 @@ impl Book {
                 };
                 contribution.active_ms += to - from;
                 if let Some(value) = value {
-                    contribution.peak = Some(contribution.peak.map_or(*value, |peak| peak.max(*value)));
+                    contribution.peak =
+                        Some(contribution.peak.map_or(*value, |peak| peak.max(*value)));
                     contribution.area += *value as f64 * dt;
                     if let Some(capacity) = capacity {
                         contribution.cpu_ms += *value as f64 * capacity / 100.0;
@@ -309,18 +317,26 @@ impl Book {
                 .then_with(|| contributions[b].area.total_cmp(&contributions[a].area))
                 .then_with(|| records[a].key.cmp(&records[b].key))
         });
-        let mut top: Vec<_> = held.iter().filter_map(|id| {
-            order.iter().copied().find(|&i| records[i].cell.id == *id)
-        }).take(4).collect();
+        let mut top: Vec<_> = held
+            .iter()
+            .filter_map(|id| order.iter().copied().find(|&i| records[i].cell.id == *id))
+            .take(4)
+            .collect();
         for &candidate in &order {
-            if top.contains(&candidate) { continue; }
+            if top.contains(&candidate) {
+                continue;
+            }
             if top.len() < 4 {
                 top.push(candidate);
                 continue;
             }
-            let weakest = (0..top.len()).min_by(|&a, &b| {
-                contributions[top[a]].area.total_cmp(&contributions[top[b]].area)
-            }).unwrap();
+            let weakest = (0..top.len())
+                .min_by(|&a, &b| {
+                    contributions[top[a]]
+                        .area
+                        .total_cmp(&contributions[top[b]].area)
+                })
+                .unwrap();
             let previous = contributions[top[weakest]].area;
             let margin = (previous * 0.15).max(duration * 0.3);
             if contributions[candidate].area > previous + margin {

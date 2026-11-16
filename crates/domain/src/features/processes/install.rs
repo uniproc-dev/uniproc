@@ -2,8 +2,8 @@ use app_contracts::features::processes::ProcessesState;
 use guinea::prelude::*;
 
 use super::actor::{ProcessesActor, Woke};
-use crate::platform::shell::{self, ShellRequest};
 use super::windows_scan::{self, AppWindows};
+use crate::platform::shell::{self, ShellRequest};
 
 #[derive(Clone, Copy)]
 pub struct ProcessesDeps {

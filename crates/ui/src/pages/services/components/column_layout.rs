@@ -125,7 +125,11 @@ impl ColumnLayout {
         let Some(at) = columns.iter().position(|c| *c == column) else {
             return;
         };
-        let to = if down { at + 1 } else { at.saturating_sub(1) };
+        let to = if down {
+            at + 1
+        } else {
+            at.saturating_sub(1)
+        };
         if at == 0 || to == 0 || to >= columns.len() {
             return;
         }

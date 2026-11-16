@@ -1,7 +1,7 @@
+use amethystate::Store;
 use app_contracts::features::wsl::WslState;
 use guinea::prelude::*;
 use guinea_plugin_store::StoreAccess;
-use amethystate::Store;
 use std::time::Duration;
 
 use super::actor::{RefreshDistros, WslActor};

@@ -1,9 +1,9 @@
 mod actor;
-mod install;
 mod application;
+mod install;
 
+pub use application::{ApplicationPresentation, ApplicationPresentationPlugin};
 pub use install::{WindowPresentationFeature, WindowPresentationSource};
-pub use application::{ApplicationPresentationPlugin, ApplicationPresentation};
 
 #[cfg(test)]
 mod tests;

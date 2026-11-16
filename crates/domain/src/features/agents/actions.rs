@@ -1,3 +1,6 @@
+use std::fmt::Debug;
+use std::fmt::Formatter;
+use std::fmt::Result;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,8 +19,8 @@ pub enum WindowsTransport {
     Lost,
 }
 
-impl std::fmt::Debug for WindowsTransport {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Debug for WindowsTransport {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         f.write_str(match self {
             Self::Connected(_) => "Connected",
             Self::Lost => "Lost",
@@ -48,8 +51,8 @@ pub struct WindowsActions {
     transport: Option<Arc<dyn ActsOnWindows>>,
 }
 
-impl std::fmt::Debug for WindowsActions {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl Debug for WindowsActions {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         f.debug_struct("WindowsActions")
             .field("connected", &self.transport.is_some())
             .finish()
@@ -74,7 +77,9 @@ fn on_transport(In(this, transport, _): In<WindowsActions, WindowsTransport>) {
 }
 
 #[handler]
-fn act(In(this, WindowsActionRequest(action), _): In<WindowsActions, WindowsActionRequest>) -> Reply<ActionOutcome> {
+fn act(
+    In(this, WindowsActionRequest(action), _): In<WindowsActions, WindowsActionRequest>,
+) -> Reply<ActionOutcome> {
     let Some(transport) = this.transport.clone() else {
         return Reply::now(ActionOutcome::NotConnected);
     };

@@ -1,10 +1,10 @@
 use windows_core::PCWSTR;
 
 use crate::bindings::{
-    DestroyIcon, PrivateExtractIconsW, SHGetFileInfoW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON,
+    DestroyIcon, PrivateExtractIconsW, SHFILEINFOW, SHGFI_ICON, SHGFI_SMALLICON, SHGetFileInfoW,
 };
 
-use super::bitmap::{hicon_to_rgba, RgbaImage};
+use super::bitmap::{RgbaImage, hicon_to_rgba};
 
 pub fn extract_icon_rgba(path: &str) -> Option<RgbaImage> {
     if !has_own_icon(path) {

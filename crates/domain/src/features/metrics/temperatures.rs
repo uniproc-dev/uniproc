@@ -4,12 +4,18 @@ pub(super) fn reading(sample: &TemperatureSample, category: TemperatureCategory)
     if sample.status != TemperatureStatus::Available {
         return None;
     }
-    sample.devices.iter()
-        .filter(|device| device.category == category && device.status == TemperatureStatus::Available)
+    sample
+        .devices
+        .iter()
+        .filter(|device| {
+            device.category == category && device.status == TemperatureStatus::Available
+        })
         .flat_map(|device| device.sensors.iter())
         .filter(|sensor| match category {
             TemperatureCategory::Cpu => matches!(sensor.name.as_ref(), "CPU Package" | "Package"),
-            TemperatureCategory::Gpu => matches!(sensor.name.as_ref(), "GPU Core" | "GPU Temperature"),
+            TemperatureCategory::Gpu => {
+                matches!(sensor.name.as_ref(), "GPU Core" | "GPU Temperature")
+            }
             _ => false,
         })
         .filter_map(|sensor| sensor.celsius.filter(|value| value.is_finite()))

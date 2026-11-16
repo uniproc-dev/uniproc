@@ -1,6 +1,9 @@
+use super::ApplicationPresentation;
 use super::actor::{Presented, Registered, WindowPresentationActor};
 use app_contracts::features::window::WindowPresentationState;
 use guinea::prelude::*;
+use std::sync::atomic::AtomicU64;
+use std::sync::atomic::Ordering;
 
 #[derive(Clone, Copy, Debug)]
 pub enum WindowPresentationSource {
@@ -13,10 +16,10 @@ feature! { pub WindowPresentationFeature { exports { WindowPresentationState } }
 #[installs]
 fn window_presentation(
     cx: &Install<WindowPresentationSource>,
-    application: super::ApplicationPresentation,
+    application: ApplicationPresentation,
 ) -> anyhow::Result<WindowPresentationFeature> {
-    static NEXT_ROOT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
-    let id = NEXT_ROOT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    static NEXT_ROOT: AtomicU64 = AtomicU64::new(1);
+    let id = NEXT_ROOT.fetch_add(1, Ordering::Relaxed);
     let (state, actor) = cx
         .state::<WindowPresentationState>()
         .driven_by(move |push| WindowPresentationActor::new(push, id, application));

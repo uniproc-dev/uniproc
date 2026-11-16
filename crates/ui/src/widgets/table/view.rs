@@ -1,6 +1,7 @@
-use std::ops::Range;
 use std::cell::RefCell;
+use std::ops::Range;
 use std::rc::Rc;
+use windows_reactor::Key;
 
 use guinea::Mark;
 use guinea::winui::MarkExt;
@@ -11,13 +12,13 @@ use windows_reactor::{
     VerticalAlignment, View, keyed,
 };
 
+use super::columns::CellFn;
 use super::columns::{
     ColumnOrder, ColumnSpec, ColumnWidths, Laid, Look, Reordered, Resized, placed, width_of,
 };
 use super::header::{HeaderCell, Moving, handle, header_cell};
-use super::rows::rows_source;
 use super::memo::{RowCache, RowViews};
-use super::columns::CellFn;
+use super::rows::rows_source;
 use super::sort::SortState;
 
 #[derive(guinea::Mark, Clone, Copy, PartialEq, Eq, Debug)]
@@ -72,11 +73,18 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
     pub fn memoized(
         mut self,
         cache: &RefCell<RowCache<T>>,
-        key: impl Fn(&T) -> windows_reactor::Key,
+        key: impl Fn(&T) -> Key,
         cells: Rc<[CellFn<T>]>,
-    ) -> Self where T: PartialEq {
+    ) -> Self
+    where
+        T: PartialEq,
+    {
         assert_eq!(cells.len(), self.columns.len());
-        self.memoized = Some(cache.borrow_mut().update(std::mem::take(&mut self.rows), key, cells));
+        self.memoized = Some(
+            cache
+                .borrow_mut()
+                .update(std::mem::take(&mut self.rows), key, cells),
+        );
         self
     }
 
@@ -139,7 +147,10 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         self
     }
 
-    pub fn on_context(mut self, on_context: impl IntoPayloadCallback<(usize, PointerEventInfo)>) -> Self {
+    pub fn on_context(
+        mut self,
+        on_context: impl IntoPayloadCallback<(usize, PointerEventInfo)>,
+    ) -> Self {
         self.on_context = Some(on_context.into_payload_callback());
         self
     }
@@ -184,7 +195,11 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         for (at, column) in columns.iter().enumerate() {
             let slot = laid.slots[at];
             let rounded = (
-                if slot == 0 { corner_radius } else { 0.0 },
+                if slot == 0 {
+                    corner_radius
+                } else {
+                    0.0
+                },
                 if slot == last && reaches_right {
                     corner_radius
                 } else {
@@ -278,7 +293,9 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let lines = ItemsRepeater::new()
             .margin(look.rows_margin())
             .horizontal_alignment(HorizontalAlignment::Stretch)
-            .virtual_source(rows_source(rows, columns, laid, selection, spans, look, on_hover, on_context, memoized));
+            .virtual_source(rows_source(
+                rows, columns, laid, selection, spans, look, on_hover, on_context, memoized,
+            ));
 
         let content: View = match on_deselect {
             Some(on_deselect) => Grid::new()

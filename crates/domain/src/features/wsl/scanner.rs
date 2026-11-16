@@ -22,13 +22,19 @@ pub async fn scan_distros(timeout: Duration) -> anyhow::Result<Vec<DistroRow>> {
 
     Ok(parse_wsl_output(&text)
         .into_iter()
-        .map(|Listed { name, running, is_default }| DistroRow {
-            name,
-            running,
-            is_default,
-            agent: AgentPresence::NotChecked,
-            metrics: None,
-        })
+        .map(
+            |Listed {
+                 name,
+                 running,
+                 is_default,
+             }| DistroRow {
+                name,
+                running,
+                is_default,
+                agent: AgentPresence::NotChecked,
+                metrics: None,
+            },
+        )
         .collect())
 }
 

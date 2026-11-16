@@ -2,8 +2,8 @@ use guinea::prelude::*;
 use std::rc::Rc;
 
 use super::messages::ServicesMsg;
+use super::model::{ServiceColumn, ServiceOperation, ServiceRow};
 use crate::features::agents::ActionFailure;
-use super::model::{ServiceColumn, ServiceRow, ServiceOperation};
 
 #[derive(Clone, PartialEq, Debug)]
 pub struct ServicesState {

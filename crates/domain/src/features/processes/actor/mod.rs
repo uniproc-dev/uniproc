@@ -24,7 +24,8 @@ use app_contracts::features::agents::{
 use app_contracts::features::processes::{
     Deselect, DismissFailure, GroupCommand, ProcessColumn, ProcessCommand, ProcessRow,
     ProcessesMsg, ProcessesState, RunGroupCommand, RunImageCommand, RunNewTask, RunProcessCommand,
-    RunWindowCommand, Select, SelectMany, RunProcessesCommand, SelectLinux, Sort, Terminate, WslEnvironment,
+    RunProcessesCommand, RunWindowCommand, Select, SelectLinux, SelectMany, Sort, Terminate,
+    WslEnvironment,
 };
 
 #[derive(Clone, Debug)]
@@ -93,14 +94,26 @@ impl ProcessesActor {
         }
     }
 
-    fn set_selection(&mut self, pids: Vec<u32>, primary: Option<u32>, linux_pids: Vec<u32>, primary_linux: Option<u32>) {
-        self.selected = primary.filter(|pid| pids.contains(pid)).or_else(|| pids.last().copied());
-        self.selected_linux = primary_linux.filter(|pid| linux_pids.contains(pid)).or_else(|| linux_pids.last().copied());
+    fn set_selection(
+        &mut self,
+        pids: Vec<u32>,
+        primary: Option<u32>,
+        linux_pids: Vec<u32>,
+        primary_linux: Option<u32>,
+    ) {
+        self.selected = primary
+            .filter(|pid| pids.contains(pid))
+            .or_else(|| pids.last().copied());
+        self.selected_linux = primary_linux
+            .filter(|pid| linux_pids.contains(pid))
+            .or_else(|| linux_pids.last().copied());
         self.selected_pids = pids;
         self.selected_linux_pids = linux_pids;
         self.push.send(ProcessesMsg::SetSelection {
-            pids: self.selected_pids.clone(), primary: self.selected,
-            linux_pids: self.selected_linux_pids.clone(), primary_linux: self.selected_linux,
+            pids: self.selected_pids.clone(),
+            primary: self.selected,
+            linux_pids: self.selected_linux_pids.clone(),
+            primary_linux: self.selected_linux,
         });
     }
 

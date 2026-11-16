@@ -1,7 +1,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use app_contracts::features::agents::{WindowsAction, WindowsMachineSample, WindowsProcessEvents, WindowsReport};
+use app_contracts::features::agents::{
+    WindowsAction, WindowsMachineSample, WindowsProcessEvents, WindowsReport,
+};
 use app_contracts::features::settings::UpdateInterval;
 use tokio::sync::Mutex;
 use uniproc_windows_agent::agent::{Agent, ProcessEvents, Watch};
@@ -31,7 +33,10 @@ impl Sampling {
         interval: Duration,
         spec: fn(Duration) -> MetricSpec,
     ) -> anyhow::Result<(&mut Reports, Update)> {
-        let Sampling { watch: slot, reports } = self;
+        let Sampling {
+            watch: slot,
+            reports,
+        } = self;
         let watch = match &mut *slot {
             Some((held, watch)) if *held == interval => watch,
             stale => {
@@ -68,14 +73,18 @@ impl WindowsFeed {
     pub async fn report(&self) -> anyhow::Result<Option<WindowsReport>> {
         let interval = (self.interval)();
         let mut sampling = self.sampling.lock().await;
-        let (reports, update) = sampling.next(&self.agent, interval, windows_report::spec).await?;
+        let (reports, update) = sampling
+            .next(&self.agent, interval, windows_report::spec)
+            .await?;
         Ok(Some(reports.report(&update)))
     }
 
     pub async fn machine(&self) -> anyhow::Result<WindowsMachineSample> {
         let interval = (self.interval)().min(UpdateInterval::Machine);
         let mut sampling = self.machine.lock().await;
-        let (reports, update) = sampling.next(&self.agent, interval, windows_report::machine_spec).await?;
+        let (reports, update) = sampling
+            .next(&self.agent, interval, windows_report::machine_spec)
+            .await?;
         Ok(WindowsMachineSample {
             machine: Arc::new(reports.machine_sample(&update.sample)),
             clock_100ns: update.sample.sampled_at,

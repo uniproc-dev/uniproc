@@ -11,6 +11,8 @@ use app_contracts::features::agents::{
 };
 use app_contracts::features::window::WindowPresentationChanged;
 use guinea::prelude::*;
+use std::fmt::Formatter;
+use std::fmt::Result;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -65,7 +67,7 @@ pub struct ActivityActor {
 }
 
 impl std::fmt::Debug for ActivityActor {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> Result {
         f.debug_struct("ActivityActor")
             .field("span", &self.span)
             .field("filter", &self.filter)

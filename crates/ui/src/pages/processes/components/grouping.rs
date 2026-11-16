@@ -1,10 +1,12 @@
+use guinea::Mark;
+use std::cmp::Reverse;
 use std::rc::Rc;
 
 use amethystate::ReactiveMap;
 use app_contracts::features::agents::EnvironmentKind;
 use app_contracts::features::processes::{
-    ProcessView, HostedService, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessWindow,
-    WslEnvironment, WslProcess,
+    HostedService, PinnedProcess, ProcessCategory, ProcessColumn, ProcessRow, ProcessView,
+    ProcessWindow, WslEnvironment, WslProcess,
 };
 
 use super::Step;
@@ -119,7 +121,7 @@ impl SectionId {
     }
 }
 
-impl guinea::Mark for SectionId {
+impl Mark for SectionId {
     fn name(&self) -> &'static str {
         self.id()
     }
@@ -402,12 +404,17 @@ fn split_keeping(
         .collect()
 }
 
-pub(crate) fn detach_consoles(rows: &[ProcessRow]) -> (Vec<ProcessRow>, HashMap<u32, Vec<ProcessRow>>) {
+pub(crate) fn detach_consoles(
+    rows: &[ProcessRow],
+) -> (Vec<ProcessRow>, HashMap<u32, Vec<ProcessRow>>) {
     let present: HashSet<u32> = rows.iter().map(|r| r.pid).collect();
     let mut rest = Vec::with_capacity(rows.len());
     let mut consoles: HashMap<u32, Vec<ProcessRow>> = HashMap::new();
     for row in rows {
-        match row.owner_pid.filter(|owner| *owner != row.pid && present.contains(owner)) {
+        match row
+            .owner_pid
+            .filter(|owner| *owner != row.pid && present.contains(owner))
+        {
             Some(owner) => consoles.entry(owner).or_default().push(row.clone()),
             None => rest.push(row.clone()),
         }
@@ -418,7 +425,10 @@ pub(crate) fn detach_consoles(rows: &[ProcessRow]) -> (Vec<ProcessRow>, HashMap<
     (rest, consoles)
 }
 
-pub(crate) fn attach_consoles(sections: &mut [Section], mut consoles: HashMap<u32, Vec<ProcessRow>>) {
+pub(crate) fn attach_consoles(
+    sections: &mut [Section],
+    mut consoles: HashMap<u32, Vec<ProcessRow>>,
+) {
     for section in sections {
         for group in &section.groups {
             for member in &group.members {
@@ -481,7 +491,9 @@ impl SectionTotals {
             totals.add(console);
         }
         if !section.groups.iter().any(is_wsl_host) {
-            for environment in &section.environments { totals.add(&environment.leader); }
+            for environment in &section.environments {
+                totals.add(&environment.leader);
+            }
         }
         totals.group_count += section.absent.len() + section.environments.len();
         if let Some(host) = &section.host {
@@ -517,8 +529,14 @@ impl Child {
 }
 
 fn children_of(row: &ProcessRow) -> impl Iterator<Item = Child> + '_ {
-    let windows = row.windows.iter().flat_map(|titles| titles.iter().cloned().map(Child::Window));
-    let services = row.services.iter().flat_map(|services| services.iter().cloned().map(Child::Service));
+    let windows = row
+        .windows
+        .iter()
+        .flat_map(|titles| titles.iter().cloned().map(Child::Window));
+    let services = row
+        .services
+        .iter()
+        .flat_map(|services| services.iter().cloned().map(Child::Service));
     windows.chain(services)
 }
 
@@ -544,7 +562,12 @@ fn plain_row(row: &ProcessRow, depth: u8) -> DisplayRow {
     }
 }
 
-fn process_row(row: &ProcessRow, depth: u8, expanded: &ViewState<'_>, section: &Section) -> DisplayRow {
+fn process_row(
+    row: &ProcessRow,
+    depth: u8,
+    expanded: &ViewState<'_>,
+    section: &Section,
+) -> DisplayRow {
     let details = children_of(row).next().is_some()
         || section.consoles.contains_key(&row.pid)
         || section.hosts_environments(row.pid);
@@ -563,8 +586,15 @@ fn child_row(row: &ProcessRow, depth: u8, child: Child) -> DisplayRow {
     }
 }
 
-fn push_environment(out: &mut Vec<DisplayRow>, environment: &Environment, expanded: &ViewState<'_>, depth: u8) {
-    let is_expanded = expanded.groups.contains(&environment_key(environment.pid_ns));
+fn push_environment(
+    out: &mut Vec<DisplayRow>,
+    environment: &Environment,
+    expanded: &ViewState<'_>,
+    depth: u8,
+) {
+    let is_expanded = expanded
+        .groups
+        .contains(&environment_key(environment.pid_ns));
     out.push(DisplayRow {
         has_children: true,
         is_expanded,
@@ -588,7 +618,12 @@ fn push_environment(out: &mut Vec<DisplayRow>, environment: &Environment, expand
     }
 }
 
-fn push_with_details(out: &mut Vec<DisplayRow>, host: DisplayRow, section: &Section, expanded: &ViewState<'_>) {
+fn push_with_details(
+    out: &mut Vec<DisplayRow>,
+    host: DisplayRow,
+    section: &Section,
+    expanded: &ViewState<'_>,
+) {
     let open = host.details_expanded;
     let depth = host.depth.saturating_add(1);
     let row = host.row.clone();
@@ -610,7 +645,10 @@ fn push_with_details(out: &mut Vec<DisplayRow>, host: DisplayRow, section: &Sect
 }
 
 #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.flatten")]
-pub(crate) fn flatten_for_display(sections: &[Section], expanded: &ViewState<'_>) -> Vec<DisplayRow> {
+pub(crate) fn flatten_for_display(
+    sections: &[Section],
+    expanded: &ViewState<'_>,
+) -> Vec<DisplayRow> {
     let mut out = Vec::new();
 
     for section in sections {
@@ -628,7 +666,12 @@ pub(crate) fn flatten_for_display(sections: &[Section], expanded: &ViewState<'_>
 
         for group in &section.groups {
             if group.members.len() == 1 {
-                push_with_details(&mut out, process_row(&group.leader, 1, expanded, section), section, expanded);
+                push_with_details(
+                    &mut out,
+                    process_row(&group.leader, 1, expanded, section),
+                    section,
+                    expanded,
+                );
                 continue;
             }
 
@@ -639,13 +682,21 @@ pub(crate) fn flatten_for_display(sections: &[Section], expanded: &ViewState<'_>
                 group_size: group.members.len(),
                 details: false,
                 details_expanded: false,
-                exited: group.members.iter().all(|m| expanded.exited.contains(&m.pid)),
+                exited: group
+                    .members
+                    .iter()
+                    .all(|m| expanded.exited.contains(&m.pid)),
                 ..process_row(&group.leader, 1, expanded, section)
             });
 
             if is_expanded {
                 for member in &group.members {
-                    push_with_details(&mut out, process_row(member, 2, expanded, section), section, expanded);
+                    push_with_details(
+                        &mut out,
+                        process_row(member, 2, expanded, section),
+                        section,
+                        expanded,
+                    );
                 }
             }
         }
@@ -656,7 +707,12 @@ pub(crate) fn flatten_for_display(sections: &[Section], expanded: &ViewState<'_>
             }
         }
 
-        out.extend(section.absent.iter().map(|(name, pin)| DisplayRow::absent(name, pin)));
+        out.extend(
+            section
+                .absent
+                .iter()
+                .map(|(name, pin)| DisplayRow::absent(name, pin)),
+        );
 
         if section.ruled
             && let Some(last) = out.last_mut()
@@ -667,39 +723,78 @@ pub(crate) fn flatten_for_display(sections: &[Section], expanded: &ViewState<'_>
     out
 }
 
-fn individual_sections(groups: Vec<ProcessGroup>, pins: &Pins, wsl: &[WslEnvironment],
-    by_type: bool, order: &SectionOrder) -> Vec<Section> {
+fn individual_sections(
+    groups: Vec<ProcessGroup>,
+    pins: &Pins,
+    wsl: &[WslEnvironment],
+    by_type: bool,
+    order: &SectionOrder,
+) -> Vec<Section> {
     let absent = absent_pins(&groups, pins);
     let mut sections: Vec<Section> = Vec::new();
     for group in groups {
-        let id = if is_pinned(&group, pins) { SectionId::Pinned }
-            else if by_type { SectionId::Category(group.leader.category) }
-            else { SectionId::Category(ProcessCategory::ORDER[0]) };
-        let at = sections.iter().position(|section| section.id == id).unwrap_or_else(|| {
-            sections.push(Section::empty(id, by_type)); sections.len() - 1
-        });
+        let id = if is_pinned(&group, pins) {
+            SectionId::Pinned
+        } else if by_type {
+            SectionId::Category(group.leader.category)
+        } else {
+            SectionId::Category(ProcessCategory::ORDER[0])
+        };
+        let at = sections
+            .iter()
+            .position(|section| section.id == id)
+            .unwrap_or_else(|| {
+                sections.push(Section::empty(id, by_type));
+                sections.len() - 1
+            });
         sections[at].groups.push(group);
     }
     if !absent.is_empty() {
-        let at = sections.iter().position(|section| section.id == SectionId::Pinned).unwrap_or_else(|| {
-            sections.push(Section::empty(SectionId::Pinned, by_type)); sections.len() - 1
-        });
+        let at = sections
+            .iter()
+            .position(|section| section.id == SectionId::Pinned)
+            .unwrap_or_else(|| {
+                sections.push(Section::empty(SectionId::Pinned, by_type));
+                sections.len() - 1
+            });
         sections[at].absent = absent;
     }
     if !wsl.is_empty() {
         let host = sections.iter().enumerate().find_map(|(at, section)| {
-            section.groups.iter().find(|group| is_wsl_host(group)).map(|group| (at, group.leader.pid))
+            section
+                .groups
+                .iter()
+                .find(|group| is_wsl_host(group))
+                .map(|group| (at, group.leader.pid))
         });
         let at = match host {
-            Some((at, pid)) => { sections[at].environments_under = Some(pid); at }
-            None => sections.iter().position(|section| section.id == SectionId::Category(ProcessCategory::Wsl)).unwrap_or_else(|| {
-                sections.push(Section::empty(SectionId::Category(ProcessCategory::Wsl), by_type)); sections.len() - 1
-            }),
+            Some((at, pid)) => {
+                sections[at].environments_under = Some(pid);
+                at
+            }
+            None => sections
+                .iter()
+                .position(|section| section.id == SectionId::Category(ProcessCategory::Wsl))
+                .unwrap_or_else(|| {
+                    sections.push(Section::empty(
+                        SectionId::Category(ProcessCategory::Wsl),
+                        by_type,
+                    ));
+                    sections.len() - 1
+                }),
         };
         sections[at].environments = environments_of(wsl);
     }
-    sections.sort_by_key(|section| order.ids().iter().position(|id| *id == section.id).unwrap_or(usize::MAX));
-    if !by_type && sections.len() > 1 && sections[0].id == SectionId::Pinned { sections[0].ruled = true; }
+    sections.sort_by_key(|section| {
+        order
+            .ids()
+            .iter()
+            .position(|id| *id == section.id)
+            .unwrap_or(usize::MAX)
+    });
+    if !by_type && sections.len() > 1 && sections[0].id == SectionId::Pinned {
+        sections[0].ruled = true;
+    }
     sections
 }
 
@@ -710,55 +805,105 @@ pub(crate) fn ancestor_pids(rows: &[ProcessRow], wanted: &[u32]) -> Vec<u32> {
     for pid in wanted {
         let mut current = index.get(pid).copied();
         while let Some(row) = current {
-            let parent = row.details.parent_pid.and_then(|pid| index.get(&pid).copied());
-            let Some(parent) = parent else { break; };
-            if row.details.started_at != 0 && parent.details.started_at > row.details.started_at { break; }
-            if !seen.insert(parent.pid) { break; }
-            out.push(parent.pid); current = Some(parent);
+            let parent = row
+                .details
+                .parent_pid
+                .and_then(|pid| index.get(&pid).copied());
+            let Some(parent) = parent else {
+                break;
+            };
+            if row.details.started_at != 0 && parent.details.started_at > row.details.started_at {
+                break;
+            }
+            if !seen.insert(parent.pid) {
+                break;
+            }
+            out.push(parent.pid);
+            current = Some(parent);
         }
     }
     out
 }
 
 fn forest(rows: &[&ProcessRow]) -> (Vec<usize>, Vec<Vec<usize>>) {
-    let index: HashMap<u32, usize> = rows.iter().enumerate().map(|(at, row)| (row.pid, at)).collect();
-    let mut parents: Vec<Option<usize>> = rows.iter().enumerate().map(|(at, row)| {
-        row.details.parent_pid.and_then(|pid| index.get(&pid).copied()).filter(|parent| {
-            *parent != at && (rows[*parent].details.started_at == 0 || row.details.started_at == 0
-                || rows[*parent].details.started_at <= row.details.started_at)
+    let index: HashMap<u32, usize> = rows
+        .iter()
+        .enumerate()
+        .map(|(at, row)| (row.pid, at))
+        .collect();
+    let mut parents: Vec<Option<usize>> = rows
+        .iter()
+        .enumerate()
+        .map(|(at, row)| {
+            row.details
+                .parent_pid
+                .and_then(|pid| index.get(&pid).copied())
+                .filter(|parent| {
+                    *parent != at
+                        && (rows[*parent].details.started_at == 0
+                            || row.details.started_at == 0
+                            || rows[*parent].details.started_at <= row.details.started_at)
+                })
         })
-    }).collect();
+        .collect();
     let mut state = vec![0u8; rows.len()];
     for start in 0..rows.len() {
         let mut path = Vec::new();
         let mut next = Some(start);
         while let Some(at) = next {
-            if state[at] == 2 { break; }
-            if state[at] == 1 { parents[at] = None; break; }
-            state[at] = 1; path.push(at); next = parents[at];
+            if state[at] == 2 {
+                break;
+            }
+            if state[at] == 1 {
+                parents[at] = None;
+                break;
+            }
+            state[at] = 1;
+            path.push(at);
+            next = parents[at];
         }
-        for at in path { state[at] = 2; }
+        for at in path {
+            state[at] = 2;
+        }
     }
     let mut roots = Vec::new();
     let mut children = vec![Vec::new(); rows.len()];
     for (at, parent) in parents.into_iter().enumerate() {
-        match parent { Some(parent) => children[parent].push(at), None => roots.push(at) }
+        match parent {
+            Some(parent) => children[parent].push(at),
+            None => roots.push(at),
+        }
     }
     (roots, children)
 }
 
-pub(crate) fn flatten_for_mode(sections: &[Section], expanded: &ViewState<'_>, mode: ProcessView) -> Vec<DisplayRow> {
-    if mode == ProcessView::Apps { return flatten_for_display(sections, expanded); }
+pub(crate) fn flatten_for_mode(
+    sections: &[Section],
+    expanded: &ViewState<'_>,
+    mode: ProcessView,
+) -> Vec<DisplayRow> {
+    if mode == ProcessView::Apps {
+        return flatten_for_display(sections, expanded);
+    }
     let mut out = Vec::new();
     for section in sections {
         if section.headed {
             let open = !expanded.collapsed_sections.contains(&section.id);
-            out.push(DisplayRow::section(section.id, SectionTotals::of(section), open));
-            if !open { continue; }
+            out.push(DisplayRow::section(
+                section.id,
+                SectionTotals::of(section),
+                open,
+            ));
+            if !open {
+                continue;
+            }
         }
         let rows: Vec<_> = section.groups.iter().map(|group| &group.leader).collect();
-        let (roots, children) = if mode == ProcessView::Tree { forest(&rows) }
-            else { ((0..rows.len()).collect(), vec![Vec::new(); rows.len()]) };
+        let (roots, children) = if mode == ProcessView::Tree {
+            forest(&rows)
+        } else {
+            ((0..rows.len()).collect(), vec![Vec::new(); rows.len()])
+        };
         let mut pending: Vec<_> = roots.into_iter().rev().map(|at| (at, 1u8)).collect();
         while let Some((at, depth)) = pending.pop() {
             let row = rows[at];
@@ -769,14 +914,30 @@ pub(crate) fn flatten_for_mode(sections: &[Section], expanded: &ViewState<'_>, m
             let open = displayed.is_expanded;
             push_with_details(&mut out, displayed, section, expanded);
             if open {
-                pending.extend(children[at].iter().rev().map(|child| (*child, depth.saturating_add(1))));
+                pending.extend(
+                    children[at]
+                        .iter()
+                        .rev()
+                        .map(|child| (*child, depth.saturating_add(1))),
+                );
             }
         }
         if section.environments_under.is_none() {
-            for environment in &section.environments { push_environment(&mut out, environment, expanded, 1); }
+            for environment in &section.environments {
+                push_environment(&mut out, environment, expanded, 1);
+            }
         }
-        out.extend(section.absent.iter().map(|(name, pin)| DisplayRow::absent(name, pin)));
-        if section.ruled && let Some(last) = out.last_mut() { last.rule_below = true; }
+        out.extend(
+            section
+                .absent
+                .iter()
+                .map(|(name, pin)| DisplayRow::absent(name, pin)),
+        );
+        if section.ruled
+            && let Some(last) = out.last_mut()
+        {
+            last.rule_below = true;
+        }
     }
     out
 }
@@ -837,7 +998,12 @@ fn compare_by(column: ProcessColumn, a: &ProcessRow, b: &ProcessRow) -> Ordering
         ProcessColumn::CommandLine => caseless(&a.details.command_line, &b.details.command_line),
         ProcessColumn::ImagePath => caseless(&a.exe_path, &b.exe_path),
         ProcessColumn::GpuEngine => {
-            let key = |row: &ProcessRow| row.details.gpu_engine.as_ref().map(|label| (label.adapter, label.engine.clone()));
+            let key = |row: &ProcessRow| {
+                row.details
+                    .gpu_engine
+                    .as_ref()
+                    .map(|label| (label.adapter, label.engine.clone()))
+            };
             key(a).cmp(&key(b))
         }
         ProcessColumn::Platform => a.details.architecture.cmp(&b.details.architecture),
@@ -847,7 +1013,9 @@ fn compare_by(column: ProcessColumn, a: &ProcessRow, b: &ProcessRow) -> Ordering
 }
 
 fn caseless(a: &str, b: &str) -> Ordering {
-    a.chars().flat_map(char::to_lowercase).cmp(b.chars().flat_map(char::to_lowercase))
+    a.chars()
+        .flat_map(char::to_lowercase)
+        .cmp(b.chars().flat_map(char::to_lowercase))
 }
 
 fn compare_rows(
@@ -908,8 +1076,13 @@ impl CpuSort {
         if order.column == ProcessColumn::Cpu {
             let key = |item: &T| {
                 let row = row(item);
-                let cpu =
-                    sorted_cpu(row).map(|value| if next[&identity(item)] { value } else { 0 });
+                let cpu = sorted_cpu(row).map(|value| {
+                    if next[&identity(item)] {
+                        value
+                    } else {
+                        0
+                    }
+                });
                 let name: String = row
                     .display_name
                     .chars()
@@ -920,7 +1093,7 @@ impl CpuSort {
             if order.descending {
                 rows.sort_by_cached_key(|item| {
                     let (cpu, name, raw, pid) = key(item);
-                    (std::cmp::Reverse(cpu), name, raw, pid)
+                    (Reverse(cpu), name, raw, pid)
                 });
             } else {
                 rows.sort_by_cached_key(key);
@@ -1044,7 +1217,9 @@ fn refresh_groups(sections: &mut [Section], latest: &HashMap<u32, &ProcessRow>) 
 
 impl GroupsCache {
     pub(crate) fn ancestors(&self, wanted: &[u32]) -> Vec<u32> {
-        self.rows.as_ref().map_or_else(Vec::new, |rows| ancestor_pids(rows, wanted))
+        self.rows
+            .as_ref()
+            .map_or_else(Vec::new, |rows| ancestor_pids(rows, wanted))
     }
 
     pub(crate) fn empty() -> Self {
@@ -1076,8 +1251,11 @@ impl GroupsCache {
     }
 
     pub(crate) fn get_mode(
-        &mut self, rows: &Rc<[ProcessRow]>, exited: &[ProcessRow],
-        grouping: Grouping<'_>, mode: ProcessView,
+        &mut self,
+        rows: &Rc<[ProcessRow]>,
+        exited: &[ProcessRow],
+        grouping: Grouping<'_>,
+        mode: ProcessView,
     ) -> &mut [Section] {
         let Grouping {
             selected,
@@ -1094,7 +1272,8 @@ impl GroupsCache {
                 .iter()
                 .zip(exited)
                 .all(|(pid, row)| *pid == row.pid);
-        let layout_changed = self.mode != mode || !same_exited
+        let layout_changed = self.mode != mode
+            || !same_exited
             || self.selected != selected
             || self.kept != kept
             || self.order != *order
@@ -1108,13 +1287,15 @@ impl GroupsCache {
                     .as_ref()
                     .is_some_and(|before| before.as_ref() == wsl.as_ref());
             let same_rows = same(&self.rows, rows)
-                || self.rows.as_ref().is_some_and(|before| before.as_ref() == rows.as_ref());
-            let same_wsl_layout = self.wsl.as_ref().is_some_and(|before| before.is_empty() == wsl.is_empty());
-            if !layout_changed
-                && exited.is_empty()
-                && same_wsl
-                && same_rows
-            {
+                || self
+                    .rows
+                    .as_ref()
+                    .is_some_and(|before| before.as_ref() == rows.as_ref());
+            let same_wsl_layout = self
+                .wsl
+                .as_ref()
+                .is_some_and(|before| before.is_empty() == wsl.is_empty());
+            if !layout_changed && exited.is_empty() && same_wsl && same_rows {
                 self.rows = Some(rows.clone());
                 self.wsl = Some(wsl.clone());
                 return &mut self.sections;
@@ -1132,7 +1313,9 @@ impl GroupsCache {
                 HashMap::new()
             };
             if reusable && (same_rows || latest.len() == rows.len()) {
-                if !same_rows { refresh_groups(&mut self.sections, &latest); }
+                if !same_rows {
+                    refresh_groups(&mut self.sections, &latest);
+                }
                 if !same_wsl {
                     for section in &mut self.sections {
                         if !section.environments.is_empty() {
@@ -1141,10 +1324,22 @@ impl GroupsCache {
                     }
                 }
             } else {
-                let (mut rest, consoles) = if mode == ProcessView::Apps { detach_consoles(rows) } else { (rows.to_vec(), HashMap::new()) };
+                let (mut rest, consoles) = if mode == ProcessView::Apps {
+                    detach_consoles(rows)
+                } else {
+                    (rows.to_vec(), HashMap::new())
+                };
                 rest.extend(exited.iter().cloned());
-                let groups = if mode == ProcessView::Apps { group_by_name(&rest, selected) }
-                    else { rest.into_iter().map(|row| ProcessGroup { leader: row.clone(), members: vec![row] }).collect() };
+                let groups = if mode == ProcessView::Apps {
+                    group_by_name(&rest, selected)
+                } else {
+                    rest.into_iter()
+                        .map(|row| ProcessGroup {
+                            leader: row.clone(),
+                            members: vec![row],
+                        })
+                        .collect()
+                };
                 self.sections = if mode != ProcessView::Apps {
                     individual_sections(groups, pins, wsl, by_type, section_order)
                 } else if by_type {
@@ -1318,7 +1513,11 @@ impl Held {
             .filter(|_| selection.is_some() && self.selection == selection)
     }
 
-    pub(crate) fn exited(&self, selection: Option<Selection>, rows: &[ProcessRow]) -> Vec<ProcessRow> {
+    pub(crate) fn exited(
+        &self,
+        selection: Option<Selection>,
+        rows: &[ProcessRow],
+    ) -> Vec<ProcessRow> {
         if selection.is_none() || self.selection != selection {
             return Vec::new();
         }
@@ -1337,8 +1536,15 @@ impl Held {
         self.rows = selected_rows(sections, selection);
     }
 
-    pub(crate) fn hold_rows(&mut self, selection: Selection, section: Option<SectionId>, rows: Vec<ProcessRow>) {
-        if self.selection != Some(selection) { self.section = section; }
+    pub(crate) fn hold_rows(
+        &mut self,
+        selection: Selection,
+        section: Option<SectionId>,
+        rows: Vec<ProcessRow>,
+    ) {
+        if self.selection != Some(selection) {
+            self.section = section;
+        }
         self.selection = Some(selection);
         self.rows = rows;
     }
@@ -1412,10 +1618,7 @@ pub(crate) fn highlight(rows: &mut [DisplayRow], selection: Option<Selection>) {
     while at < rows.len() {
         let heading = &rows[at];
         let members = if heading.section.is_none() && heading.depth == 1 && heading.is_expanded {
-            rows[at + 1..]
-                .iter()
-                .take_while(|d| d.depth >= 2)
-                .count()
+            rows[at + 1..].iter().take_while(|d| d.depth >= 2).count()
         } else {
             0
         };
@@ -1479,7 +1682,8 @@ impl DisplayRow {
             return match wsl {
                 WslRow::Environment { pid_ns, .. } => format!("wsl/environment/{pid_ns}"),
                 WslRow::Process { global_pid } => format!("wsl/process/{global_pid}"),
-            }.into();
+            }
+            .into();
         }
         if self.absent {
             return format!("absent/{}", self.row.name).into();
@@ -1490,9 +1694,12 @@ impl DisplayRow {
             Some(Child::Window(window)) => format!("window/{pid}/{started}/{}", window.handle),
             Some(Child::Service(service)) => format!("service/{pid}/{started}/{}", service.name),
             Some(Child::Console) => format!("console/{pid}/{started}"),
-            None if self.has_children && !self.tree => format!("group/{}/{}", self.row.category.id(), self.row.name),
+            None if self.has_children && !self.tree => {
+                format!("group/{}/{}", self.row.category.id(), self.row.name)
+            }
             None => format!("process/{pid}/{started}"),
-        }.into()
+        }
+        .into()
     }
 
     fn section(id: SectionId, totals: SectionTotals, is_expanded: bool) -> Self {
@@ -1605,9 +1812,18 @@ pub(crate) fn keep_member_place(
     previous: Option<(u32, usize)>,
 ) -> Option<(u32, usize)> {
     let pid = selected?;
-    let group = sections.iter_mut().flat_map(|section| &mut section.groups)
-        .find(|group| group.members.len() > 1 && group.members.iter().any(|member| member.pid == pid))?;
-    keep_place(&mut group.members, pid, |member| member.pid == pid, previous)
+    let group = sections
+        .iter_mut()
+        .flat_map(|section| &mut section.groups)
+        .find(|group| {
+            group.members.len() > 1 && group.members.iter().any(|member| member.pid == pid)
+        })?;
+    keep_place(
+        &mut group.members,
+        pid,
+        |member| member.pid == pid,
+        previous,
+    )
 }
 
 pub(crate) fn keep_group_place(
@@ -1617,7 +1833,9 @@ pub(crate) fn keep_group_place(
 ) -> Option<(u32, usize)> {
     let pid = selected?;
     let holds = |group: &ProcessGroup| group.members.iter().any(|member| member.pid == pid);
-    let section = sections.iter().position(|section| section.groups.iter().any(holds))?;
+    let section = sections
+        .iter()
+        .position(|section| section.groups.iter().any(holds))?;
     keep_place(&mut sections[section].groups, pid, holds, previous)
 }
 
@@ -1634,7 +1852,9 @@ fn hold_positions<T>(items: &mut Vec<T>, destination: impl Fn(usize, &T) -> Opti
     let mut moving = moving.into_iter();
     for (at, item) in fixed {
         while items.len() < at {
-            let Some(next) = moving.next() else { break };
+            let Some(next) = moving.next() else {
+                break;
+            };
             items.push(next);
         }
         items.push(item);

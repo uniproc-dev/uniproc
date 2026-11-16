@@ -1,5 +1,7 @@
 use app_contracts::features::window::{Deactivated, PressedAway};
+use guinea::actor::event_bus::EventBus;
 use guinea::winui::{Page, PageCx};
+use std::rc::Rc;
 use windows_reactor::Callback;
 
 pub fn watch<P: Page>(
@@ -14,7 +16,7 @@ pub fn watch<P: Page>(
 }
 
 pub fn subscribe(
-    bus: std::rc::Rc<guinea::actor::event_bus::EventBus>,
+    bus: Rc<EventBus>,
     menu: Option<Callback<()>>,
     selection: Option<Callback<()>>,
 ) -> impl Sized + 'static {

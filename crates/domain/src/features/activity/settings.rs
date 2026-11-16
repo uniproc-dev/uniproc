@@ -49,7 +49,11 @@ pub fn remembered_groups(settings: &ActivitySettings) -> Vec<Group> {
             id,
             name: group.name,
             hue: Hue::from_id(&group.hue).unwrap_or_default(),
-            rules: group.rules.iter().filter_map(|rule| Pick::from_id(rule)).collect(),
+            rules: group
+                .rules
+                .iter()
+                .filter_map(|rule| Pick::from_id(rule))
+                .collect(),
             shown: group.shown,
         })
         .collect();
@@ -106,7 +110,9 @@ pub fn remember(settings: &ActivitySettings, span: Span, filter: &Filter) -> any
     settings.went().set(filter.went);
     settings.new_only().set(filter.new_only);
     settings.series().set(filter.series);
-    settings.only().set(filter.only.as_ref().map(Pick::id).unwrap_or_default());
+    settings
+        .only()
+        .set(filter.only.as_ref().map(Pick::id).unwrap_or_default());
     settings.other().set(filter.other);
 
     let hidden = settings.hidden();

@@ -1,6 +1,8 @@
 use crate::features::performance::PerformanceState;
+use crate::features::performance::Resource;
 use crate::machine::MachineSummary;
 use std::collections::VecDeque;
+use std::collections::vec_deque::Iter;
 
 use guinea::prelude::*;
 
@@ -26,7 +28,7 @@ impl History {
         self.0.back().copied()
     }
 
-    pub fn iter(&self) -> std::collections::vec_deque::Iter<'_, (u64, f32)> {
+    pub fn iter(&self) -> Iter<'_, (u64, f32)> {
         self.0.iter()
     }
 }
@@ -96,7 +98,7 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
                 this.cpu_power_history = Load::Loading;
             }
             if let Some(value) = performance
-                .temperature(crate::features::performance::Resource::Cpu)
+                .temperature(Resource::Cpu)
                 .map(|value| value as f32)
                 .filter(|value| value.is_finite())
             {

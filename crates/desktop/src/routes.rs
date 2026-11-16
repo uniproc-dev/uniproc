@@ -39,19 +39,22 @@ pub enum SystemRoute {
 
 impl Route {
     pub fn save(&self) -> Option<String> {
-        Some(match self {
-            Self::Processes(ProcessesRoute::Overview) => "Processes",
-            Self::Processes(ProcessesRoute::Settings) => "ProcessesSettings",
-            Self::Performance {} => "Performance",
-            Self::Activity(ActivityRoute::Overview) => "Activity",
-            Self::Activity(ActivityRoute::Groups) => "ActivityGroups",
-            Self::Services(ServicesRoute::Overview) => "Services",
-            Self::Services(ServicesRoute::Settings) => "ServicesSettings",
-            Self::Wsl {} => "Wsl",
-            Self::System(SystemRoute::Overview) => "System",
-            Self::System(SystemRoute::Tools) => "SystemTools",
-            Self::Settings {} => "Settings",
-        }.to_owned())
+        Some(
+            match self {
+                Self::Processes(ProcessesRoute::Overview) => "Processes",
+                Self::Processes(ProcessesRoute::Settings) => "ProcessesSettings",
+                Self::Performance {} => "Performance",
+                Self::Activity(ActivityRoute::Overview) => "Activity",
+                Self::Activity(ActivityRoute::Groups) => "ActivityGroups",
+                Self::Services(ServicesRoute::Overview) => "Services",
+                Self::Services(ServicesRoute::Settings) => "ServicesSettings",
+                Self::Wsl {} => "Wsl",
+                Self::System(SystemRoute::Overview) => "System",
+                Self::System(SystemRoute::Tools) => "SystemTools",
+                Self::Settings {} => "Settings",
+            }
+            .to_owned(),
+        )
     }
 
     pub fn restore(saved: &str) -> Option<Self> {

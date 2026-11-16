@@ -6,6 +6,7 @@ use app_contracts::features::agent_link::{
     AgentLinkMsg, AgentLinkState, InProcess, StartInProcess,
 };
 use guinea::prelude::*;
+use std::fmt::Formatter;
 use std::time::Duration;
 
 use app_contracts::features::agents::{
@@ -34,7 +35,7 @@ pub struct AgentLinkActor {
 }
 
 impl std::fmt::Debug for AgentLinkActor {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("AgentLinkActor")
             .field("elevated", &self.elevated)
             .field("in_process", &self.in_process)

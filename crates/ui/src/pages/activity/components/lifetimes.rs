@@ -1,18 +1,20 @@
+use std::iter::FusedIterator;
 use std::rc::Rc;
 use std::sync::Arc;
 
 use app_contracts::features::activity::{Area, Fate, Lived, Look as Ink, Scatter};
 use app_contracts::features::agents::ProcessInstance;
 use guinea_widgets::chart::scatter::{
-    Area as Brushed, Level, Marker, Scale, ScatterCursor, ScatterData, ScatterEvent, ScatterOptions, ScatterPoint, SeriesStyle,
+    Area as Brushed, Level, Marker, Scale, ScatterCursor, ScatterData, ScatterEvent,
+    ScatterOptions, ScatterPoint, SeriesStyle,
 };
 use windows_reactor::Color;
 
 use super::lasted::lasted;
-use super::timeline::{ticks, Ticks};
+use super::timeline::{Ticks, ticks};
 use crate::format;
 use crate::l10n::L10n;
-use crate::theme::{accent_color, color_f, Palette};
+use crate::theme::{Palette, accent_color, color_f};
 
 struct Look;
 
@@ -56,7 +58,9 @@ fn lived(level: Level) -> Lived {
         Level::Below(_) => Lived::Unknown,
         Level::Value(seconds) if seconds <= Look::Shortest => Lived::For(0),
         Level::Value(seconds) if seconds >= Look::Longest => Lived::For(u64::MAX),
-        Level::Value(seconds) => Lived::For((f64::from(seconds) * Ticks::Second as f64).round() as u64),
+        Level::Value(seconds) => {
+            Lived::For((f64::from(seconds) * Ticks::Second as f64).round() as u64)
+        }
         Level::Above(_) => Lived::Running,
     }
 }
@@ -75,7 +79,14 @@ fn color(ink: Ink, palette: Palette) -> Color {
         None if ink.fate == Fate::Unknown => palette.critical,
         None => palette.success,
     };
-    if ink.faint { Color { a: Look::Faint, ..base } } else { base }
+    if ink.faint {
+        Color {
+            a: Look::Faint,
+            ..base
+        }
+    } else {
+        base
+    }
 }
 
 pub struct Plotted {
@@ -130,7 +141,7 @@ impl Iterator for Points {
     }
 }
 
-impl std::iter::FusedIterator for Points {}
+impl FusedIterator for Points {}
 
 impl Plotted {
     pub fn new(scatter: Arc<Scatter>, palette: Palette) -> Self {
@@ -140,7 +151,11 @@ impl Plotted {
                 inks.push(run.look);
             }
         }
-        Self { scatter, palette, inks }
+        Self {
+            scatter,
+            palette,
+            inks,
+        }
     }
 
     fn cursor_between(&self, index: usize, from: u64, to: u64) -> Points {
@@ -169,7 +184,8 @@ impl ScatterData<ProcessInstance> for Plotted {
     fn cursor(self: Rc<Self>, from: u64, to: u64) -> Option<ScatterCursor<ProcessInstance>> {
         let count = self.inks.len();
         Some(Box::new((0..count).flat_map(move |index| {
-            self.cursor_between(index, from, to).map(move |point| (index, point))
+            self.cursor_between(index, from, to)
+                .map(move |point| (index, point))
         })))
     }
 
@@ -218,11 +234,18 @@ pub fn options(scatter: &Scatter, l10n: &L10n, palette: Palette) -> ScatterOptio
         },
         above: vec![String::new()],
         below: vec![String::new()],
-        y_lines: Look::Lines.iter().map(|&line| (seconds(line), lasted(l10n, line))).collect(),
-        x_ticks: ticks(scatter.now, scatter.now_clock, scatter.length + Scatter::Lag)
-            .into_iter()
-            .map(|(at, clock)| (at, format::clock(clock)))
+        y_lines: Look::Lines
+            .iter()
+            .map(|&line| (seconds(line), lasted(l10n, line)))
             .collect(),
+        x_ticks: ticks(
+            scatter.now,
+            scatter.now_clock,
+            scatter.length + Scatter::Lag,
+        )
+        .into_iter()
+        .map(|(at, clock)| (at, format::clock(clock)))
+        .collect(),
         grid: color_f(palette.divider_stroke),
         ink: color_f(palette.secondary_text),
         accent: color_f(accent_color()),

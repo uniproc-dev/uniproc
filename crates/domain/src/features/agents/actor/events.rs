@@ -1,4 +1,5 @@
 use super::*;
+use std::time::Duration;
 
 #[handler]
 fn init<B: AgentBackend>(In(this, _msg, cx): In<GenericAgentActor<B>, Init>) {
@@ -63,7 +64,7 @@ fn on_connect_result<B: AgentBackend>(
         if t.effect == TransitionEffect::ScheduleRetry {
             let spent = this
                 .attempt_started
-                .map_or(std::time::Duration::ZERO, |started| started.elapsed());
+                .map_or(Duration::ZERO, |started| started.elapsed());
             cx.send(TryConnectWithDelay {
                 delay: retry_in(this.attempt_window(), spent),
                 epoch: this.epoch,
@@ -184,9 +185,9 @@ fn on_connection_lost<B: AgentBackend>(
     let lasted = this
         .connected_at
         .take()
-        .map_or(std::time::Duration::MAX, |at| at.elapsed());
+        .map_or(Duration::MAX, |at| at.elapsed());
     match retry_in(this.attempt_window(), lasted) {
-        std::time::Duration::ZERO => cx.send(StartConnect),
+        Duration::ZERO => cx.send(StartConnect),
         rest => {
             warn!(
                 "[{}] the connection lasted {lasted:?}; reconnecting in {rest:?}",

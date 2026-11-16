@@ -1,11 +1,11 @@
-
+use amethystate::Store;
 use app_contracts::features::activity::{ActivityState, Clock};
 use guinea::prelude::*;
 use guinea_plugin_store::StoreAccess;
 
 use super::actor::ActivityActor;
 use super::clock;
-use super::settings::{remembered, remembered_groups, ActivitySettings};
+use super::settings::{ActivitySettings, remembered, remembered_groups};
 
 #[derive(Clone, Copy)]
 pub struct ActivityDeps {
@@ -25,7 +25,11 @@ impl Default for ActivityDeps {
 feature! { pub ActivityFeature { exports { ActivityState } } }
 
 #[installs]
-fn activity(app: &mut FeatureBuilder, store: amethystate::Store, deps: ActivityDeps) -> anyhow::Result<ActivityFeature> {
+fn activity(
+    app: &mut FeatureBuilder,
+    store: Store,
+    deps: ActivityDeps,
+) -> anyhow::Result<ActivityFeature> {
     let settings = store.try_settings::<ActivitySettings>()?;
     let (span, filter) = remembered(&settings);
     let seed = ActivityState {

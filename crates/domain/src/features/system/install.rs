@@ -1,11 +1,11 @@
 use std::path::PathBuf;
 
+use amethystate::Store;
 use app_contracts::features::system::SystemState;
 use guinea::prelude::*;
 use guinea_plugin_store::StoreAccess;
-use amethystate::Store;
 
-use super::actor::{favourites, Rescan, SystemActor};
+use super::actor::{Rescan, SystemActor, favourites};
 use super::settings::SystemSettings;
 use super::tools;
 use crate::platform::shell::{self, Launch};

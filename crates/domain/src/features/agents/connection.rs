@@ -79,12 +79,18 @@ impl ConnectionMachine {
             }
             (AgentConnectionState::Connecting, ConnectionEvent::ConnectFailed) => {
                 self.failures = self.failures.saturating_add(1);
-                (AgentConnectionState::WaitingRetry, TransitionEffect::ScheduleRetry)
+                (
+                    AgentConnectionState::WaitingRetry,
+                    TransitionEffect::ScheduleRetry,
+                )
             }
             (AgentConnectionState::Connecting, ConnectionEvent::ConnectOutdated) => {
                 self.failures = self.failures.saturating_add(1);
                 self.outdated = true;
-                (AgentConnectionState::WaitingRetry, TransitionEffect::ScheduleRetry)
+                (
+                    AgentConnectionState::WaitingRetry,
+                    TransitionEffect::ScheduleRetry,
+                )
             }
             (AgentConnectionState::WaitingRetry, ConnectionEvent::RetryDelayElapsed) => {
                 (AgentConnectionState::Connecting, TransitionEffect::None)
@@ -94,19 +100,29 @@ impl ConnectionMachine {
                 (AgentConnectionState::Disconnected, TransitionEffect::None)
             }
             _ => {
-                return Err(InvalidTransition { state: self.state, event });
+                return Err(InvalidTransition {
+                    state: self.state,
+                    event,
+                });
             }
         };
 
         self.state = to;
-        Ok(Transition { from, event, to, effect })
+        Ok(Transition {
+            from,
+            event,
+            to,
+            effect,
+        })
     }
 
     pub fn state(&self) -> AgentConnectionState {
         if self.state != AgentConnectionState::Connected && self.outdated {
             return AgentConnectionState::Outdated;
         }
-        if self.state != AgentConnectionState::Connected && self.failures >= Attempts::BeforeGivingUp {
+        if self.state != AgentConnectionState::Connected
+            && self.failures >= Attempts::BeforeGivingUp
+        {
             return AgentConnectionState::GaveUp;
         }
         self.state

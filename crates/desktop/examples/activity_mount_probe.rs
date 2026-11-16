@@ -3,6 +3,7 @@ mod frame_ready;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+use ui::pages::activity::AfterFrame;
 
 use app_contracts::features::activity::{
     ActivityRow, ActivityState, ActivityView, Came, Clock, Dot, Launcher, Lived, Scatter,
@@ -233,8 +234,12 @@ impl Component for Probe {
                     self.first_turn
                 );
                 self.index += 1;
-                let drain = Duration::from_millis(std::env::var("UNIPROC_ACTIVITY_NATIVE_DRAIN_MS").ok()
-                    .map(|value| value.parse::<u64>().unwrap()).unwrap_or(300));
+                let drain = Duration::from_millis(
+                    std::env::var("UNIPROC_ACTIVITY_NATIVE_DRAIN_MS")
+                        .ok()
+                        .map(|value| value.parse::<u64>().unwrap())
+                        .unwrap_or(300),
+                );
                 self.timer = Some(cx.set_timeout(drain, Message::Clear));
             }
             Message::Clear => {
@@ -272,8 +277,7 @@ impl Component for Probe {
             .into();
         let scene = windows_reactor::provide(
             ui::pages::activity::frame_context(),
-            self.deferred
-                .then_some(frame_ready::schedule as ui::pages::activity::AfterFrame),
+            self.deferred.then_some(frame_ready::schedule as AfterFrame),
             scene,
         );
         cx.window_frame("Activity native mount probe", scene)

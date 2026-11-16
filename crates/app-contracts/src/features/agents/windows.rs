@@ -309,7 +309,8 @@ pub struct WindowsProcessStats {
 
 impl WindowsMachineStats {
     pub fn used_physical_bytes(&self) -> u64 {
-        self.total_physical_bytes.saturating_sub(self.available_physical_bytes)
+        self.total_physical_bytes
+            .saturating_sub(self.available_physical_bytes)
     }
 
     pub fn gpu_percent(&self) -> f32 {

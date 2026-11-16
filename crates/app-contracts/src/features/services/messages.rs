@@ -2,14 +2,19 @@ use std::rc::Rc;
 
 use serde::Deserialize;
 
-use super::model::{ServiceActionKind, ServiceColumn, ServiceRow, ServiceOperation};
+use super::model::{ServiceActionKind, ServiceColumn, ServiceOperation, ServiceRow};
 use crate::features::agents::ActionFailure;
 
 #[derive(Clone)]
 pub enum ServicesMsg {
-    SetRows { rows: Rc<[ServiceRow]> },
+    SetRows {
+        rows: Rc<[ServiceRow]>,
+    },
     SetSelected(Option<String>),
-    SetSort { column: ServiceColumn, descending: bool },
+    SetSort {
+        column: ServiceColumn,
+        descending: bool,
+    },
     SetFailure(Option<ActionFailure>),
     SetOperations(Rc<[ServiceOperation]>),
 }

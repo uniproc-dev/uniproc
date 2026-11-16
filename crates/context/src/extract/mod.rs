@@ -1,6 +1,7 @@
 mod appx;
 mod bitmap;
 mod exe;
+
 #[cfg(test)]
 mod goldens;
 mod trim;

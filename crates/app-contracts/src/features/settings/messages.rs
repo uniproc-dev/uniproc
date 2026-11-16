@@ -1,7 +1,9 @@
 use guinea::prelude::Event;
 use serde::Deserialize;
 
-use super::model::{AppTheme, ByteUnits, NetworkUnits, SidebarChart, SidebarCharts, StartPage, Units};
+use super::model::{
+    AppTheme, ByteUnits, NetworkUnits, SidebarChart, SidebarCharts, StartPage, Units,
+};
 
 #[derive(Clone, Copy)]
 pub enum SettingsMsg {

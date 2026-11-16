@@ -1,10 +1,11 @@
 use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Arc;
 
 use app_contracts::features::activity::{
-    ActivityRow, ActivityView, Area, Came, Clock, Dot, Exit, Filter, Group, Hue, Launcher, Legend, Lived, Pick,
-    Piece, Run, Scatter, Series, Span, Went,
+    ActivityRow, ActivityView, Area, Came, Clock, Dot, Exit, Filter, Group, Hue, Launcher, Legend,
+    Lived, Pick, Piece, Run, Scatter, Series, Span, Went,
 };
 use std::hash::BuildHasher;
 use std::num::NonZeroU32;
@@ -16,7 +17,7 @@ use app_contracts::features::agents::{
     ProcessEvent, ProcessInstance, ScheduledTask, WindowsProcessEvents, WindowsProcessStats,
 };
 
-use super::names::{id, index, Folder, Names, Spell, Text, Texts, Word};
+use super::names::{Folder, Names, Spell, Text, Texts, Word, id, index};
 use super::packed::{Numbers, Pool};
 
 pub struct Ticks;
@@ -41,7 +42,13 @@ impl Pace {
     const Routine: usize = 20;
     const ChainDepth: usize = 16;
     const Shown: usize = 200;
-    const Shells: [&str; 5] = ["cmd.exe", "powershell.exe", "pwsh.exe", "wscript.exe", "cscript.exe"];
+    const Shells: [&str; 5] = [
+        "cmd.exe",
+        "powershell.exe",
+        "pwsh.exe",
+        "wscript.exe",
+        "cscript.exe",
+    ];
     const ConsoleHost: &str = "conhost.exe";
 }
 
@@ -188,7 +195,10 @@ impl Slot {
     const Went: u32 = 1 << 31;
 
     fn came(at: u64, index: usize) -> Self {
-        Self { at, event: index as u32 }
+        Self {
+            at,
+            event: index as u32,
+        }
     }
 
     fn went(at: u64, index: usize) -> Self {
@@ -366,7 +376,9 @@ impl<'a> Groups<'a> {
     }
 
     fn of(&self, has: impl Fn(Rule) -> bool) -> Option<usize> {
-        self.rules.iter().position(|rules| rules.iter().copied().any(&has))
+        self.rules
+            .iter()
+            .position(|rules| rules.iter().copied().any(&has))
     }
 
     fn hue(&self, group: Option<usize>) -> Option<Hue> {
@@ -416,7 +428,9 @@ impl Log {
     }
 
     fn named_since(&self, named: u32, at: u64) -> bool {
-        self.naming.get(named as usize).is_none_or(|&from| from > at)
+        self.naming
+            .get(named as usize)
+            .is_none_or(|&from| from > at)
     }
 
     fn touch(&mut self, at: u64) {
@@ -438,9 +452,7 @@ impl Log {
                 let first_seen = came.image_path.is_empty() || self.seen.insert(placed.folder);
                 let name = match placed.file {
                     Some(file) => file,
-                    None => self
-                        .names
-                        .spell(file_name(program(&came.command_line))),
+                    None => self.names.spell(file_name(program(&came.command_line))),
                 };
                 let went = self.ended_mut(came.instance).map_or(Never, |ended| {
                     ended.came = came.at;
@@ -478,7 +490,8 @@ impl Log {
                     dir: self.keep(&came.working_dir),
                     user: self.keep(&came.user),
                     task: came.scheduled_task.as_ref().map(|task| self.task(task)),
-                    services: (!came.parent_services.is_empty()).then(|| self.services(&came.parent_services)),
+                    services: (!came.parent_services.is_empty())
+                        .then(|| self.services(&came.parent_services)),
                     session: came.session_id,
                     flags,
                     graded: Cell::default(),
@@ -504,7 +517,8 @@ impl Log {
                 if came != Never {
                     self.touch(came);
                 }
-                let image_name = (!went.image_name.is_empty()).then(|| self.names.spell(&went.image_name));
+                let image_name =
+                    (!went.image_name.is_empty()).then(|| self.names.spell(&went.image_name));
                 let numbers = self.numbers.put([
                     u64::from(went.exit_code),
                     went.cpu_cycles,
@@ -561,7 +575,8 @@ impl Log {
     }
 
     fn exit(&self, ended: &Ended, since: Option<u64>, clock: fn(u64) -> Clock) -> Exit {
-        let [code, cpu_cycles, read_bytes, write_bytes, peak_commit_bytes] = self.numbers.get(ended.numbers);
+        let [code, cpu_cycles, read_bytes, write_bytes, peak_commit_bytes] =
+            self.numbers.get(ended.numbers);
         Exit {
             at: clock(ended.at),
             code: code as u32,
@@ -581,7 +596,9 @@ impl Log {
             self.timeline.push_back(slot);
             return;
         }
-        let position = self.timeline.partition_point(|&known| key_of(starts, ends, known) < key);
+        let position = self
+            .timeline
+            .partition_point(|&known| key_of(starts, ends, known) < key);
         self.timeline.insert(position, slot);
         if !slot.is_went() {
             self.regrade();
@@ -595,7 +612,9 @@ impl Log {
     fn slots(&self, instance: ProcessInstance) -> Slots {
         let (starts, ends) = (&self.starts, &self.ends);
         self.index
-            .find(self.hasher.hash_one(instance), |&slots| instance_in(starts, ends, slots) == instance)
+            .find(self.hasher.hash_one(instance), |&slots| {
+                instance_in(starts, ends, slots) == instance
+            })
             .copied()
             .unwrap_or_default()
     }
@@ -651,13 +670,17 @@ impl Log {
                 self.seen.insert(placed.folder);
             }
             let owners = self.running.entry(process.pid).or_default();
-            if owners.last().is_none_or(|known| known.start_time != process.start_time) {
+            if owners
+                .last()
+                .is_none_or(|known| known.start_time != process.start_time)
+            {
                 let name = self.names.spell(&process.name);
                 owners.push(Known {
                     name,
                     start_time: process.start_time,
                 });
-                renamed = Some(renamed.map_or(process.start_time, |from| from.min(process.start_time)));
+                renamed =
+                    Some(renamed.map_or(process.start_time, |from| from.min(process.start_time)));
             }
         }
         if let Some(from) = renamed {
@@ -676,7 +699,10 @@ impl Log {
         let Some(launcher) = self.launched_by(started) else {
             return false;
         };
-        let habit = self.habits.entry((self.names.word_of(launcher.1), folder)).or_default();
+        let habit = self
+            .habits
+            .entry((self.names.word_of(launcher.1), folder))
+            .or_default();
         *habit += 1;
         if *habit == Pace::Routine {
             self.regrade();
@@ -693,8 +719,13 @@ impl Log {
 
     fn ask(&self, filter: &Filter, groups: &[Group]) -> u32 {
         let mut asked = self.asked.borrow_mut();
-        let sorts_alike = |a: &Group, b: &Group| (&a.id, a.hue, &a.rules, a.shown) == (&b.id, b.hue, &b.rules, b.shown);
-        if asked.0 != *filter || asked.1.len() != groups.len() || !asked.1.iter().zip(groups).all(|(a, b)| sorts_alike(a, b)) {
+        let sorts_alike = |a: &Group, b: &Group| {
+            (&a.id, a.hue, &a.rules, a.shown) == (&b.id, b.hue, &b.rules, b.shown)
+        };
+        if asked.0 != *filter
+            || asked.1.len() != groups.len()
+            || !asked.1.iter().zip(groups).all(|(a, b)| sorts_alike(a, b))
+        {
             *asked = (filter.clone(), groups.to_vec());
             self.asking.set(self.asking.get() + 1);
         }
@@ -720,13 +751,17 @@ impl Log {
     fn picks(&self, started: &Started) -> Vec<Pick> {
         let mut picks = Vec::new();
         if !self.names.text(started.name).is_empty() {
-            picks.push(Pick::Exe(self.names.folded(self.names.word_of(started.name)).clone()));
+            picks.push(Pick::Exe(
+                self.names.folded(self.names.word_of(started.name)).clone(),
+            ));
         }
         if let Some(folder) = started.folder {
             picks.push(Pick::Folder(self.names.folder_text(folder)));
         }
         if let Some(launcher) = started.launcher {
-            picks.push(Pick::Under(self.names.folded(self.names.word_of(launcher)).clone()));
+            picks.push(Pick::Under(
+                self.names.folded(self.names.word_of(launcher)).clone(),
+            ));
         }
         picks
     }
@@ -766,10 +801,15 @@ impl Log {
             let Some((at, before)) = next else {
                 return false;
             };
-            if self.named(at, before).is_some_and(|name| self.names.word_of(name) == wanted) {
+            if self
+                .named(at, before)
+                .is_some_and(|name| self.names.word_of(name) == wanted)
+            {
                 return true;
             }
-            next = self.started(at).map(|started| (started.parent(), started.at));
+            next = self
+                .started(at)
+                .map(|started| (started.parent(), started.at));
         }
         false
     }
@@ -779,7 +819,9 @@ impl Log {
             return self.has(started, rule);
         }
         match rule {
-            Rule::Exe(file) => file.is_some() && file == ended.file.map(|file| self.names.word_of(file)),
+            Rule::Exe(file) => {
+                file.is_some() && file == ended.file.map(|file| self.names.word_of(file))
+            }
             Rule::Folder(folder) => folder.is_some() && folder == ended.folder,
             Rule::Under(_) => false,
         }
@@ -807,7 +849,10 @@ impl Log {
             .or_else(|| self.known(instance.pid, before).map(|known| known.name))
     }
 
-    fn ancestors<'a>(&'a self, started: &Started) -> impl Iterator<Item = (ProcessInstance, Spell)> + 'a {
+    fn ancestors<'a>(
+        &'a self,
+        started: &Started,
+    ) -> impl Iterator<Item = (ProcessInstance, Spell)> + 'a {
         let mut next = Some((started.parent(), started.at));
         std::iter::from_fn(move || {
             let (at, before) = next.take()?;
@@ -821,7 +866,9 @@ impl Log {
     }
 
     fn launched_by(&self, started: &Started) -> Option<(ProcessInstance, Spell)> {
-        self.ancestors(started).last().filter(|&(_, name)| !self.is_shell(name))
+        self.ancestors(started)
+            .last()
+            .filter(|&(_, name)| !self.is_shell(name))
     }
 
     fn lineage(&self, started: &Started) -> (Vec<Arc<str>>, Option<(ProcessInstance, Spell)>) {
@@ -861,9 +908,9 @@ impl Frame {
             Span::HalfHour => Pace::HalfHour,
             Span::Hour => Pace::Hour,
             Span::Day => Pace::Day,
-            Span::Connected => log
-                .began()
-                .map_or(Pace::Hour, |began| now.saturating_sub(began).max(Ticks::Second)),
+            Span::Connected => log.began().map_or(Pace::Hour, |began| {
+                now.saturating_sub(began).max(Ticks::Second)
+            }),
         };
         Self {
             start: now.saturating_sub(length),
@@ -877,9 +924,9 @@ impl Frame {
 }
 
 fn came_lived(started: &Started) -> Lived {
-    started
-        .went_at()
-        .map_or(Lived::Running, |at| Lived::For(at.saturating_sub(started.at)))
+    started.went_at().map_or(Lived::Running, |at| {
+        Lived::For(at.saturating_sub(started.at))
+    })
 }
 
 fn went_lived(ended: &Ended) -> Lived {
@@ -914,20 +961,29 @@ fn plotted(sieve: &Sieve<'_>, event: &Event<'_>) -> Option<(Option<usize>, Dot)>
                 return None;
             }
             let instance = started.instance();
-            let graded = sieve
-                .grade_came(started)
-                .or_else(|| log.ended(instance).and_then(|ended| sieve.grade_went(ended)));
+            let graded = sieve.grade_came(started).or_else(|| {
+                log.ended(instance)
+                    .and_then(|ended| sieve.grade_went(ended))
+            });
             (instance, graded, came_lived(started), log.routine(started))
         }
         Event::Went(ended) => {
             if ended.came_at().is_some() {
                 return None;
             }
-            (ended.instance(), sieve.grade_went(ended), Lived::Unknown, false)
+            (
+                ended.instance(),
+                sieve.grade_went(ended),
+                Lived::Unknown,
+                false,
+            )
         }
     };
     let group = graded?;
-    Some((group, Dot::new(instance, event.at(), lived, faint, sieve.hue(group))))
+    Some((
+        group,
+        Dot::new(instance, event.at(), lived, faint, sieve.hue(group)),
+    ))
 }
 
 fn counted(legend: &mut Legend, group: Option<usize>) {
@@ -1037,10 +1093,12 @@ fn scatter(sieve: &Sieve<'_>, frame: &Frame, clock: fn(u64) -> Clock) -> (Scatte
 
 fn came_of(log: &Log, groups: &Groups<'_>, started: &Started, clock: fn(u64) -> Clock) -> Came {
     let (chain, launched_by) = log.lineage(started);
-    let services: Arc<[Arc<str>]> = started
-        .services
-        .map_or_else(|| Arc::from([]), |services| log.service_lists[index(services)].clone());
-    let by_parent = launched_by.is_some_and(|(at, _)| at == started.parent()) && !services.is_empty();
+    let services: Arc<[Arc<str>]> = started.services.map_or_else(
+        || Arc::from([]),
+        |services| log.service_lists[index(services)].clone(),
+    );
+    let by_parent =
+        launched_by.is_some_and(|(at, _)| at == started.parent()) && !services.is_empty();
     let launcher = match (started.task, launched_by) {
         (Some(task), _) => Launcher::Task(log.tasks[index(task)].clone()),
         (None, Some(_)) if by_parent => Launcher::Services(services.clone()),
@@ -1074,7 +1132,10 @@ fn went_name(log: &Log, ended: &Ended) -> Option<Arc<str>> {
         .map(|started| log.text(started.name))
         .or_else(|| ended.file.map(|file| log.text(file)))
         .or_else(|| ended.image_name.map(|name| log.text(name)))
-        .or_else(|| log.named(ended.instance(), ended.at).map(|name| log.text(name)))
+        .or_else(|| {
+            log.named(ended.instance(), ended.at)
+                .map(|name| log.text(name))
+        })
 }
 
 fn went_of(log: &Log, groups: &Groups<'_>, ended: &Ended, clock: fn(u64) -> Clock) -> Went {
@@ -1131,7 +1192,8 @@ impl Gathered {
 
     fn absorb(&mut self, older: &Gathered) {
         let room = Pace::Shown.saturating_sub(self.members.len());
-        self.members.extend(older.members.iter().take(room).copied());
+        self.members
+            .extend(older.members.iter().take(room).copied());
         self.oldest = older.oldest;
         self.count += older.count;
         self.went += older.went;
@@ -1165,8 +1227,11 @@ struct Lit {
 }
 
 impl Lit {
-    fn newest_first(&self, other: &Lit) -> std::cmp::Ordering {
-        other.at.cmp(&self.at).then_with(|| other.light.key().cmp(&self.light.key()))
+    fn newest_first(&self, other: &Lit) -> Ordering {
+        other
+            .at
+            .cmp(&self.at)
+            .then_with(|| other.light.key().cmp(&self.light.key()))
     }
 }
 
@@ -1227,14 +1292,20 @@ impl<'a> Rows<'a> {
         let newest = log.started(*gathered.members.first()?)?;
         let launcher = newest.launcher?;
         let folder = log.names.folder_text(newest.folder?);
-        let mut names: Vec<_> = gathered.names.iter().map(|(&name, &count)| (log.text(name), count)).collect();
+        let mut names: Vec<_> = gathered
+            .names
+            .iter()
+            .map(|(&name, &count)| (log.text(name), count))
+            .collect();
         names.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         let mut picks = Vec::new();
         if gathered.one_file {
             picks.push(Pick::Exe(log.names.folded(gathered.file).clone()));
         }
         picks.push(Pick::Folder(folder.clone()));
-        picks.push(Pick::Under(log.names.folded(log.names.word_of(launcher)).clone()));
+        picks.push(Pick::Under(
+            log.names.folded(log.names.word_of(launcher)).clone(),
+        ));
         Some(Series {
             key: gathered.oldest,
             at: (self.clock)(newest.at),
@@ -1259,9 +1330,12 @@ impl<'a> Rows<'a> {
         let log = self.log;
         Some(match row {
             Light::Came(instance) => ActivityRow::Came(self.came(log.started(instance)?)),
-            Light::Went(instance) => {
-                ActivityRow::Went(Arc::new(went_of(log, self.groups, log.ended(instance)?, self.clock)))
-            }
+            Light::Went(instance) => ActivityRow::Went(Arc::new(went_of(
+                log,
+                self.groups,
+                log.ended(instance)?,
+                self.clock,
+            ))),
             Light::Series(gathered) => ActivityRow::Series(Arc::new(self.series(&gathered)?)),
         })
     }
@@ -1279,7 +1353,13 @@ struct Sieve<'a> {
 }
 
 impl<'a> Sieve<'a> {
-    fn new(log: &'a Log, filter: &'a Filter, groups: &'a Groups<'a>, area: Option<Area>, asked: u32) -> Self {
+    fn new(
+        log: &'a Log,
+        filter: &'a Filter,
+        groups: &'a Groups<'a>,
+        area: Option<Area>,
+        asked: u32,
+    ) -> Self {
         Self {
             log,
             filter,
@@ -1312,7 +1392,8 @@ impl<'a> Sieve<'a> {
     }
 
     fn held(&self, lived: Lived) -> bool {
-        self.band.is_none_or(|(shortest, longest)| (shortest..=longest).contains(&lived))
+        self.band
+            .is_none_or(|(shortest, longest)| (shortest..=longest).contains(&lived))
     }
 
     fn shown(&self, group: Option<usize>) -> bool {
@@ -1352,17 +1433,24 @@ impl<'a> Sieve<'a> {
                     .started(ended.instance())
                     .is_some_and(|started| self.log.hosted(started))
             })
-            && admitted(self.only, &self.hidden, |rule| self.log.went_has(ended, rule))
-            && contains(went_name(self.log, ended).as_deref().unwrap_or_default(), &self.text);
+            && admitted(self.only, &self.hidden, |rule| {
+                self.log.went_has(ended, rule)
+            })
+            && contains(
+                went_name(self.log, ended).as_deref().unwrap_or_default(),
+                &self.text,
+            );
         passes.then(|| self.log.went_group(self.groups, ended))
     }
 
     fn admits_came(&self, started: &Started) -> bool {
-        self.grade_came(started).is_some_and(|group| self.shown(group))
+        self.grade_came(started)
+            .is_some_and(|group| self.shown(group))
     }
 
     fn admits_went(&self, ended: &Ended) -> bool {
-        self.grade_went(ended).is_some_and(|group| self.shown(group))
+        self.grade_went(ended)
+            .is_some_and(|group| self.shown(group))
     }
 
     fn hue(&self, group: Option<usize>) -> Option<Hue> {
@@ -1423,7 +1511,10 @@ fn list(sieve: &Sieve<'_>, minute: u64, from: u64, to: u64) -> Listed {
                 if !sieve.admits_came(started) {
                     continue;
                 }
-                let launched = started.launched().zip(started.folder).filter(|_| sieve.filter.series);
+                let launched = started
+                    .launched()
+                    .zip(started.folder)
+                    .filter(|_| sieve.filter.series);
                 let Some(((launcher, _), folder)) = launched else {
                     listed.singles.push(Lit {
                         at: started.at,
@@ -1454,7 +1545,11 @@ fn list(sieve: &Sieve<'_>, minute: u64, from: u64, to: u64) -> Listed {
         }
     }
     listed.singles.sort_by(Lit::newest_first);
-    listed.came_at = listed.singles.iter().filter_map(|single| single.came).collect();
+    listed.came_at = listed
+        .singles
+        .iter()
+        .filter_map(|single| single.came)
+        .collect();
     listed.came_at.sort_unstable();
     listed
 }
@@ -1463,7 +1558,12 @@ fn contains(field: &str, text: &str) -> bool {
     text.is_empty() || field.to_lowercase().contains(text)
 }
 
-pub fn row(log: &Log, groups: &[Group], key: ProcessInstance, clock: fn(u64) -> Clock) -> Option<ActivityRow> {
+pub fn row(
+    log: &Log,
+    groups: &[Group],
+    key: ProcessInstance,
+    clock: fn(u64) -> Clock,
+) -> Option<ActivityRow> {
     let light = if log.started(key).is_some() {
         Light::Came(key)
     } else {
@@ -1478,15 +1578,19 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
     let groups = Groups::new(log, ask.groups);
     let asked = log.ask(ask.filter, ask.groups);
     let frame = Frame::of(log, ask.now, ask.span);
-    let (scatter, legend) = scatter(&Sieve::new(log, ask.filter, &groups, None, asked), &frame, clock);
+    let (scatter, legend) = scatter(
+        &Sieve::new(log, ask.filter, &groups, None, asked),
+        &frame,
+        clock,
+    );
     let scatter = Scatter {
         area: ask.area,
         ..scatter
     };
 
-    let (from, to) = ask
-        .area
-        .map_or((frame.start, frame.end), |area| (area.from.max(frame.start), area.to.min(frame.end)));
+    let (from, to) = ask.area.map_or((frame.start, frame.end), |area| {
+        (area.from.max(frame.start), area.to.min(frame.end))
+    });
 
     let sieve = Sieve::new(log, ask.filter, &groups, ask.area, asked);
     let mut listed = log.listed.borrow_mut();
@@ -1494,11 +1598,18 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
     listed.retain(|minute, _| (first..=last).contains(minute));
     log.walked.set(0);
     let mut edges = HashMap::new();
-    let minutes = if from < to { from / Ticks::Minute..=(to - 1) / Ticks::Minute } else { 1..=0 };
+    let minutes = if from < to {
+        from / Ticks::Minute..=(to - 1) / Ticks::Minute
+    } else {
+        1..=0
+    };
     for minute in minutes.clone() {
         let (start, end) = (minute * Ticks::Minute, (minute + 1) * Ticks::Minute);
         if from <= start && end <= to {
-            if !listed.get(&minute).is_some_and(|kept| kept.holds(&sieve, minute)) {
+            if !listed
+                .get(&minute)
+                .is_some_and(|kept| kept.holds(&sieve, minute))
+            {
                 listed.insert(minute, list(&sieve, minute, start, end));
             }
         } else {
@@ -1558,7 +1669,9 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
     let mut newest = Vec::with_capacity(Pace::Shown);
     while newest.len() < Pace::Shown {
         let light = match (lone.peek(), grouped.peek()) {
-            (Some(single), Some(series)) if single.newest_first(series).is_lt() => lone.next().map(|single| single.light.clone()),
+            (Some(single), Some(series)) if single.newest_first(series).is_lt() => {
+                lone.next().map(|single| single.light.clone())
+            }
             (Some(_), None) => lone.next().map(|single| single.light.clone()),
             (_, Some(_)) => grouped.next().map(|series| series.light),
             (None, None) => None,
@@ -1575,7 +1688,10 @@ pub fn view(log: &Log, ask: &Ask<'_>) -> ActivityView {
         kept: log.shown.take(),
         ..Rows::new(log, &groups, clock, asked)
     };
-    let rows = newest.into_iter().filter_map(|row| built.row(row)).collect();
+    let rows = newest
+        .into_iter()
+        .filter_map(|row| built.row(row))
+        .collect();
     log.shown.replace(built.shown);
 
     ActivityView {

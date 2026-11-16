@@ -4,6 +4,7 @@ use super::providers::wsl::{WslBackend, set_launch_config};
 use super::settings::AgentSettings;
 use super::{actions, providers};
 use crate::features::settings::settings::GeneralSettings;
+use amethystate::Store;
 use guinea_plugin_store::StoreAccess;
 
 use guinea::prelude::*;
@@ -12,7 +13,7 @@ use tracing::info;
 feature! { pub AgentsFeature {} }
 
 #[installs]
-fn agents(app: &mut FeatureBuilder, store: amethystate::Store) -> anyhow::Result<AgentsFeature> {
+fn agents(app: &mut FeatureBuilder, store: Store) -> anyhow::Result<AgentsFeature> {
     info!("Agents feature installed");
 
     actions::install(app);
@@ -25,10 +26,7 @@ fn agents(app: &mut FeatureBuilder, store: amethystate::Store) -> anyhow::Result
     Ok(AgentsFeature)
 }
 
-fn windows_agent_feature(
-    app: &mut FeatureBuilder,
-    store: &amethystate::Store,
-) -> anyhow::Result<()> {
+fn windows_agent_feature(app: &mut FeatureBuilder, store: &Store) -> anyhow::Result<()> {
     let settings = store.try_settings::<AgentSettings>()?;
     let general = store.try_settings::<GeneralSettings>()?;
     let addr = app.spawn(GenericAgentActor::<WindowsBackend>::new(
@@ -44,7 +42,7 @@ fn windows_agent_feature(
     Ok(())
 }
 
-fn wsl_agent_feature(app: &mut FeatureBuilder, store: &amethystate::Store) -> anyhow::Result<()> {
+fn wsl_agent_feature(app: &mut FeatureBuilder, store: &Store) -> anyhow::Result<()> {
     let settings = store.try_settings::<AgentSettings>()?;
     let general = store.try_settings::<GeneralSettings>()?;
     let (distro, agent_path) = (settings.wsl_distro(), settings.wsl_agent_path());

@@ -1,10 +1,10 @@
 use domain::features::system::{SystemDeps, SystemFeature};
 use guinea::feature::Install;
-use guinea::winui::{mount, layout, Layout, LayoutCx};
+use guinea::winui::{Layout, LayoutCx, layout, mount};
 use windows_reactor::View;
 
-use crate::routes::SystemRoute;
 use crate::pages::{System, SystemTools};
+use crate::routes::SystemRoute;
 
 #[derive(Default)]
 pub struct SystemArea;
@@ -20,6 +20,7 @@ impl Layout for SystemArea {
         cx.outlet::<SystemRoute>(|route| match route {
             SystemRoute::Overview => mount::<System>(()),
             SystemRoute::Tools => mount::<SystemTools>(()),
-        }).into()
+        })
+        .into()
     }
 }

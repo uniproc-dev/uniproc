@@ -15,7 +15,10 @@ async fn main() -> anyhow::Result<()> {
             .context("no Windows report")?;
         match report.machine.cpu_package_power_watts {
             Some(watts) => {
-                ensure!(watts.is_finite() && watts >= 0.0, "invalid CPU package power: {watts}");
+                ensure!(
+                    watts.is_finite() && watts >= 0.0,
+                    "invalid CPU package power: {watts}"
+                );
                 readings += 1;
                 println!("CPU package: {watts:.2} W");
             }
@@ -23,6 +26,9 @@ async fn main() -> anyhow::Result<()> {
         }
         tokio::time::sleep(Duration::from_secs(1)).await;
     }
-    ensure!(readings > 0, "no CPU package power readings arrived within 30 seconds");
+    ensure!(
+        readings > 0,
+        "no CPU package power readings arrived within 30 seconds"
+    );
     Ok(())
 }

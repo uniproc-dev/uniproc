@@ -1,6 +1,9 @@
 use anyhow::anyhow;
 use futures::channel::oneshot;
+use std::fmt::Debug;
+use std::fmt::Formatter;
 use std::future::Future;
+use std::thread::Builder;
 use std::time::Duration;
 use tracing::debug;
 
@@ -28,8 +31,8 @@ pub struct RpcHandle<S: RpcService> {
     tx: flume::Sender<Envelope<S>>,
 }
 
-impl<S: RpcService> std::fmt::Debug for RpcHandle<S> {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+impl<S: RpcService> Debug for RpcHandle<S> {
+    fn fmt(&self, f: &mut Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RpcHandle")
             .field("pending", &self.tx.len())
             .finish()
@@ -38,7 +41,9 @@ impl<S: RpcService> std::fmt::Debug for RpcHandle<S> {
 
 impl<S: RpcService> Clone for RpcHandle<S> {
     fn clone(&self) -> Self {
-        Self { tx: self.tx.clone() }
+        Self {
+            tx: self.tx.clone(),
+        }
     }
 }
 
@@ -47,7 +52,7 @@ impl<S: RpcService> RpcHandle<S> {
         let (ready_tx, ready_rx) = oneshot::channel::<anyhow::Result<()>>();
         let (tx, rx) = flume::unbounded::<Envelope<S>>();
 
-        std::thread::Builder::new()
+        Builder::new()
             .name(format!("rpc-{}", S::NAME))
             .spawn(move || {
                 let runtime = match compio::runtime::Runtime::new() {
@@ -102,12 +107,17 @@ impl<S: RpcService> RpcHandle<S> {
         let (reply_tx, reply_rx) = oneshot::channel();
 
         self.tx
-            .send_async(Envelope { request, reply: reply_tx })
+            .send_async(Envelope {
+                request,
+                reply: reply_tx,
+            })
             .await
             .map_err(|_| anyhow!("[{}] rpc thread is gone", S::NAME))?;
 
         match tokio::time::timeout(Self::CALL_TIMEOUT, reply_rx).await {
-            Ok(reply) => reply.map_err(|_| anyhow!("[{}] rpc thread dropped the request", S::NAME))?,
+            Ok(reply) => {
+                reply.map_err(|_| anyhow!("[{}] rpc thread dropped the request", S::NAME))?
+            }
             Err(_) => Err(anyhow!(
                 "[{}] no reply within {:?} - treating the session as dead",
                 S::NAME,

@@ -1,6 +1,26 @@
+use crate::layouts::ProcessesArea;
+#[cfg(feature = "panel-preview")]
+use crate::{
+    layouts::MainWindow,
+    meta::WINDOW_TITLE,
+    routes::{ProcessesRoute, Route},
+    window_press::WindowInput,
+};
 use app_contracts::features::settings::{AppTheme, SettingsState};
+#[cfg(not(feature = "panel-preview"))]
+use app_contracts::features::window::{Deactivated, PressedAway};
+use domain::features::settings::SettingsFeature;
+use domain::features::window_presentation::WindowPresentationFeature;
+use domain::features::window_presentation::WindowPresentationSource;
 use guinea::feature::Install;
+#[cfg(feature = "panel-preview")]
+use guinea::winui::Window;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
+use ui::l10n::use_tr;
+use ui::theme::Palette;
+use ui::widgets::popup_menu::MenuMaterialBridge;
+#[cfg(feature = "panel-preview")]
+use windows_reactor::{Border, Callback, HorizontalAlignment, VerticalAlignment};
 use windows_reactor::{ColorScheme, View, WindowTheme, WindowVisuals};
 #[cfg(not(feature = "panel-preview"))]
 use windows_reactor::{WindowBackdrop, WindowConstraints};
@@ -9,7 +29,7 @@ use windows_reactor::{WindowBackdrop, WindowConstraints};
 pub struct ProcessesPreview {
     scheme: ColorScheme,
     #[cfg(feature = "panel-preview")]
-    input: crate::window_press::WindowInput,
+    input: WindowInput,
 }
 
 #[layout]
@@ -17,10 +37,8 @@ impl Layout for ProcessesPreview {
     type Message = ColorScheme;
 
     fn install(cx: &Install) -> anyhow::Result<Self> {
-        cx.install::<domain::features::settings::SettingsFeature>(&())?;
-        cx.install::<domain::features::window_presentation::WindowPresentationFeature>(
-            &domain::features::window_presentation::WindowPresentationSource::Native,
-        )?;
+        cx.install::<SettingsFeature>(&())?;
+        cx.install::<WindowPresentationFeature>(&WindowPresentationSource::Native)?;
         let window = Self::default();
         #[cfg(feature = "panel-preview")]
         window.input.install(cx)?;
@@ -38,18 +56,14 @@ impl Layout for ProcessesPreview {
         self.input.connect(cx.bus());
         #[cfg(not(feature = "panel-preview"))]
         {
-        let bus = cx.bus();
-        cx.use_effect_guard("uniproc::window_press", (), move || {
-            crate::window_press::install(move || {
-                bus.publish(app_contracts::features::window::PressedAway)
-            })
-        });
-        let bus = cx.bus();
-        cx.use_effect_guard("uniproc::window_deactivation", (), move || {
-            crate::window_press::install_deactivation(move || {
-                bus.publish(app_contracts::features::window::Deactivated)
-            })
-        });
+            let bus = cx.bus();
+            cx.use_effect_guard("uniproc::window_press", (), move || {
+                crate::window_press::install(move || bus.publish(PressedAway))
+            });
+            let bus = cx.bus();
+            cx.use_effect_guard("uniproc::window_deactivation", (), move || {
+                crate::window_press::install_deactivation(move || bus.publish(Deactivated))
+            });
         }
         let on_scheme = cx.on(|scheme| scheme);
         cx.on_color_scheme(on_scheme);
@@ -61,7 +75,8 @@ impl Layout for ProcessesPreview {
         };
         let visuals = WindowVisuals::new().theme(theme);
         #[cfg(not(feature = "panel-preview"))]
-        let visuals = visuals.client_size(600.0, 500.0)
+        let visuals = visuals
+            .client_size(600.0, 500.0)
             .constraints(WindowConstraints {
                 min_width: Some(400.0),
                 min_height: Some(320.0),
@@ -71,35 +86,44 @@ impl Layout for ProcessesPreview {
         #[cfg(feature = "panel-preview")]
         let visuals = visuals.panel_hotkey(3, 0x50);
         cx.window_visuals(visuals);
-        let content: View = cx.mount::<crate::layouts::ProcessesArea>(&()).into();
+        let content: View = cx.mount::<ProcessesArea>(&()).into();
         #[cfg(feature = "panel-preview")]
-        let open = cx.show_window(guinea::winui::Window::of::<crate::layouts::MainWindow>()
-            .named("full-main").title(crate::meta::WINDOW_TITLE)
-            .at(crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)));
+        let open = cx.show_window(
+            Window::of::<MainWindow>()
+                .named("full-main")
+                .title(WINDOW_TITLE)
+                .at(Route::Processes(ProcessesRoute::Overview)),
+        );
         #[cfg(feature = "panel-preview")]
         let open = {
             let hide = self.input.hide();
-            Some(windows_reactor::Callback::new(move |()| { open.call(()); hide.call(()); }))
+            Some(Callback::new(move |()| {
+                open.call(());
+                hide.call(());
+            }))
         };
         #[cfg(not(feature = "panel-preview"))]
         let open = None;
-        let l10n = ui::l10n::use_tr(cx);
-        let palette = ui::theme::Palette::of(self.scheme);
+        let l10n = use_tr(cx);
+        let palette = Palette::of(self.scheme);
         let content = ui::processes_panel(content, &l10n, palette, open);
         #[cfg(feature = "panel-preview")]
-        let content = windows_reactor::Border::new()
+        let content = Border::new()
             .width(600.0)
             .height(500.0)
-            .horizontal_alignment(windows_reactor::HorizontalAlignment::Left)
-            .vertical_alignment(windows_reactor::VerticalAlignment::Top)
+            .horizontal_alignment(HorizontalAlignment::Left)
+            .vertical_alignment(VerticalAlignment::Top)
             .content(content);
         let content = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),
-            Some(crate::menu::apply_menu_acrylic as ui::widgets::popup_menu::MenuMaterialBridge),
+            Some(crate::menu::apply_menu_acrylic as MenuMaterialBridge),
             content,
         );
-        windows_reactor::provide(ui::pages::processes::content_only_context(), true,
-            windows_reactor::provide(ui::theme::scheme_context(), self.scheme, content))
+        windows_reactor::provide(
+            ui::pages::processes::content_only_context(),
+            true,
+            windows_reactor::provide(ui::theme::scheme_context(), self.scheme, content),
+        )
     }
 }
 

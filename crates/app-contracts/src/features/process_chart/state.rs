@@ -1,3 +1,5 @@
+use super::CpuComposition;
+use super::CpuPeriod;
 use std::sync::Arc;
 
 use guinea::prelude::*;
@@ -6,12 +8,12 @@ use super::ProcessChartMsg;
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProcessChartState {
-    pub composition: Arc<super::CpuComposition>,
+    pub composition: Arc<CpuComposition>,
     pub interval_ms: u64,
     pub connected: bool,
     pub active: bool,
     pub persistent: bool,
-    pub selected_period: Option<super::CpuPeriod>,
+    pub selected_period: Option<CpuPeriod>,
 }
 
 impl Default for ProcessChartState {

@@ -1,9 +1,17 @@
+use crate::layouts::Shell;
+#[cfg(feature = "panel-preview")]
+use crate::window_press::WindowInput;
 use app_contracts::features::settings::{AppTheme, SettingsState};
+#[cfg(not(feature = "panel-preview"))]
+use app_contracts::features::window::{Deactivated, PressedAway};
 use domain::features::settings::SettingsFeature;
+use domain::features::window_presentation::WindowPresentationFeature;
+use domain::features::window_presentation::WindowPresentationSource;
 use guinea::feature::Install;
 use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
+use ui::pages::activity::AfterFrame;
+use ui::widgets::popup_menu::MenuMaterialBridge;
 use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals};
-
 
 struct Window;
 
@@ -17,7 +25,7 @@ impl Window {
 pub struct MainWindow {
     scheme: ColorScheme,
     #[cfg(feature = "panel-preview")]
-    input: crate::window_press::WindowInput,
+    input: WindowInput,
 }
 
 fn window_theme(theme: AppTheme) -> WindowTheme {
@@ -41,9 +49,7 @@ impl Layout for MainWindow {
 
     fn install(ctx: &Install) -> anyhow::Result<Self> {
         ctx.install::<SettingsFeature>(&())?;
-        ctx.install::<domain::features::window_presentation::WindowPresentationFeature>(
-            &domain::features::window_presentation::WindowPresentationSource::Native,
-        )?;
+        ctx.install::<WindowPresentationFeature>(&WindowPresentationSource::Native)?;
         crate::xaml_resources::override_navigation_view_resources();
         let window = Self::default();
         #[cfg(feature = "panel-preview")]
@@ -62,18 +68,14 @@ impl Layout for MainWindow {
         self.input.connect(cx.bus());
         #[cfg(not(feature = "panel-preview"))]
         {
-        let bus = cx.bus();
-        cx.use_effect_guard("uniproc::window_press", (), move || {
-            crate::window_press::install(move || {
-                bus.publish(app_contracts::features::window::PressedAway)
-            })
-        });
-        let bus = cx.bus();
-        cx.use_effect_guard("uniproc::window_deactivation", (), move || {
-            crate::window_press::install_deactivation(move || {
-                bus.publish(app_contracts::features::window::Deactivated)
-            })
-        });
+            let bus = cx.bus();
+            cx.use_effect_guard("uniproc::window_press", (), move || {
+                crate::window_press::install(move || bus.publish(PressedAway))
+            });
+            let bus = cx.bus();
+            cx.use_effect_guard("uniproc::window_deactivation", (), move || {
+                crate::window_press::install_deactivation(move || bus.publish(Deactivated))
+            });
         }
         let on_scheme = cx.on(|scheme: ColorScheme| scheme);
         cx.on_color_scheme(on_scheme);
@@ -85,15 +87,15 @@ impl Layout for MainWindow {
                 .theme(window_theme(settings.theme)),
         );
 
-        let shell = cx.mount::<crate::layouts::Shell>(&());
+        let shell = cx.mount::<Shell>(&());
         let shell = windows_reactor::provide(
             ui::pages::activity::frame_context(),
-            Some(crate::frame_ready::schedule as ui::pages::activity::AfterFrame),
+            Some(crate::frame_ready::schedule as AfterFrame),
             shell,
         );
         let shell = windows_reactor::provide(
             ui::widgets::popup_menu::menu_material_context(),
-            Some(crate::menu::apply_menu_acrylic as ui::widgets::popup_menu::MenuMaterialBridge),
+            Some(crate::menu::apply_menu_acrylic as MenuMaterialBridge),
             shell,
         );
         windows_reactor::provide(ui::theme::scheme_context(), self.scheme, shell)

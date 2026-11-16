@@ -1,10 +1,12 @@
+use crate::features::agents::WindowsReport;
 use crate::features::performance::PerformanceSample;
 use crate::machine::MachineSummary;
+use std::sync::Arc;
 
 #[derive(Clone, Debug, guinea::Event)]
 pub struct CpuHistorySample {
     pub at: u64,
-    pub report: std::sync::Arc<crate::features::agents::WindowsReport>,
+    pub report: Arc<WindowsReport>,
 }
 
 #[derive(Clone, PartialEq, Debug)]

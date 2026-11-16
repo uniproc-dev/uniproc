@@ -1,13 +1,22 @@
+use crate::layouts::ProcessesPreview;
+use crate::routes::ProcessesRoute;
+use crate::routes::Route;
 use amethystate::Store;
 use app_contracts::l10n::L10n;
 use domain::features::activity::ActivityFeature;
 use domain::features::agents::AgentsFeature;
+use domain::features::process_chart::ProcessChartFeature;
+use domain::features::window_presentation::ApplicationPresentationPlugin;
 use guinea::prelude::*;
+#[cfg(feature = "panel-preview")]
+use guinea::winui::{PanelHost, PanelMaterial};
 use guinea::winui::Window;
 use guinea_plugin_l10n::{L10nConfig, L10nPlugin};
 use guinea_plugin_single_instance::{SingleInstanceConfig, SingleInstancePlugin};
 use guinea_plugin_store::amethystate::store::OnUnreadable;
 use guinea_plugin_store::{StoreConfig, StorePlugin};
+#[cfg(feature = "panel-preview")]
+use ui::theme::radius::Overlay;
 
 use crate::layouts::MainWindow;
 use crate::meta;
@@ -16,18 +25,23 @@ use crate::platform::{Platform, PlatformDeps};
 pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
     app.plugin::<Platform>(PlatformDeps::default())?;
     app.plugin::<SingleInstancePlugin>(SingleInstanceConfig::new(&guinea::app_meta!()))?;
-    let StorePlugin(store, _) = install_store(app, settings_store(StoreConfig::for_app(meta::APP_NAME, "settings")))?;
+    let StorePlugin(store, _) = install_store(
+        app,
+        settings_store(StoreConfig::for_app(meta::APP_NAME, "settings")),
+    )?;
     app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;
 
     #[cfg(debug_assertions)]
     if std::env::var_os("UNIPROC_NO_DEVTOOLS").is_none() {
         app.plugin::<guinea_plugin_devtools::DevToolsPlugin>(
-            guinea_plugin_devtools::DevToolsConfig::new().for_app(guinea::app_meta!()).launch(true),
+            guinea_plugin_devtools::DevToolsConfig::new()
+                .for_app(guinea::app_meta!())
+                .launch(true),
         )?;
     }
 
-    app.plugin::<domain::features::window_presentation::ApplicationPresentationPlugin>(())?;
-    app.install::<domain::features::process_chart::ProcessChartFeature>()?;
+    app.plugin::<ApplicationPresentationPlugin>(())?;
+    app.install::<ProcessChartFeature>()?;
     app.install::<AgentsFeature>()?;
     app.install::<ActivityFeature>()?;
     window(&store)
@@ -42,14 +56,15 @@ fn window(store: &Store) -> anyhow::Result<Window> {
     if std::env::var_os("UNIPROC_PROCESSES_PREVIEW").is_some()
         || std::env::args_os().any(|arg| arg == "--processes-panel")
     {
-        let panel = Window::of::<crate::layouts::ProcessesPreview>()
-            .title("Processes").at(crate::routes::ProcessesRoute::Overview);
+        let panel = Window::of::<ProcessesPreview>()
+            .title("Processes")
+            .at(crate::routes::ProcessesRoute::Overview);
         #[cfg(feature = "panel-preview")]
         let panel = panel.named("process-panel").host(
-            guinea::winui::PanelHost::new(600.0, 500.0)
+            PanelHost::new(600.0, 500.0)
                 .bottom_centered(12.0)
-                .material(guinea::winui::PanelMaterial::Acrylic)
-                .corner_radius(ui::theme::radius::Overlay)
+                .material(PanelMaterial::Acrylic)
+                .corner_radius(Overlay)
                 .border(true)
                 .noise_opacity(0.02)
                 .shade_opacity(0.08)
@@ -60,7 +75,7 @@ fn window(store: &Store) -> anyhow::Result<Window> {
     let route = crate::route_memory::restore(store)?;
     #[cfg(debug_assertions)]
     let route = if std::env::var_os("UNIPROC_PROFILE_PROCESSES").is_some() {
-        crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)
+        Route::Processes(ProcessesRoute::Overview)
     } else {
         route
     };
@@ -86,7 +101,11 @@ fn settings_store(config: StoreConfig) -> StoreConfig {
         .or_in_memory()
         .configure(|store| store.rules(|rules| rules.on_unreadable(OnUnreadable::UseDefault)));
     #[cfg(debug_assertions)]
-    let config = config.configure(|store| store.rules(|rules| rules.on_undeclared(guinea_plugin_store::amethystate::store::OnUndeclared::Drop)));
+    let config = config.configure(|store| {
+        store.rules(|rules| {
+            rules.on_undeclared(guinea_plugin_store::amethystate::store::OnUndeclared::Drop)
+        })
+    });
     config
 }
 

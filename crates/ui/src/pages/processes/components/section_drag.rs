@@ -4,8 +4,14 @@ use super::grouping::{DisplayRow, DropEdge, SectionId};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum SectionGesture {
-    Grab { section: SectionId, at: f64, offset: f64 },
-    Move { at: f64 },
+    Grab {
+        section: SectionId,
+        at: f64,
+        offset: f64,
+    },
+    Move {
+        at: f64,
+    },
     Release,
     Lost,
 }
@@ -108,7 +114,8 @@ pub(crate) fn mark(rows: &mut [DisplayRow], grab: &Grab, placement: Option<Place
     if !grab.moved() || !grab.held {
         return;
     }
-    let heading = |d: &DisplayRow, id: SectionId| d.section.as_ref().is_some_and(|section| section.id == id);
+    let heading =
+        |d: &DisplayRow, id: SectionId| d.section.as_ref().is_some_and(|section| section.id == id);
     for d in rows.iter_mut() {
         d.lifted = heading(d, grab.section);
     }

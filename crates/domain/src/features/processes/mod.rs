@@ -1,10 +1,10 @@
 mod actor;
-mod rows;
-mod rates;
-pub mod windows_scan;
 mod install;
+mod rates;
+mod rows;
 pub mod settings;
+pub mod windows_scan;
 mod wsl_rows;
 
-pub use rows::rows_from_report;
 pub use install::{ProcessesDeps, ProcessesFeature};
+pub use rows::rows_from_report;

@@ -1,11 +1,12 @@
 use super::*;
+use app_contracts::features::activity::Clock;
 
 pub(super) async fn work(
     mut log: Log,
     heard: Vec<Heard>,
     asked: Option<Asked>,
     hover: Option<(Option<ProcessInstance>, Vec<Group>)>,
-    clock: fn(u64) -> app_contracts::features::activity::Clock,
+    clock: fn(u64) -> Clock,
 ) -> Worked {
     for heard in heard {
         match heard {

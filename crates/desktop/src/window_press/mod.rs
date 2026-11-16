@@ -1,6 +1,6 @@
+mod activation;
 #[allow(clippy::all, non_snake_case, non_camel_case_types, dead_code)]
 pub(super) mod bindings;
-mod activation;
 #[cfg(feature = "panel-preview")]
 mod scoped;
 #[cfg(feature = "panel-preview")]
@@ -40,14 +40,21 @@ pub(super) fn root() -> Option<UIElement> {
 }
 
 pub fn selector_index(id: &str) -> Result<Option<usize>> {
-    let Some(root) = root() else { return Ok(None) };
+    let Some(root) = root() else {
+        return Ok(None);
+    };
     let mut pending = vec![root.cast::<DependencyObject>()?];
     while let Some(node) = pending.pop() {
         if AutomationProperties::GetAutomationId(&node)? == id {
             let selector = node.cast::<bindings::SelectorBar>()?;
-            let Ok(selected) = selector.SelectedItem() else { return Ok(None) };
+            let Ok(selected) = selector.SelectedItem() else {
+                return Ok(None);
+            };
             let mut index = 0;
-            return Ok(selector.Items()?.IndexOf(&selected, &mut index)?.then_some(index as usize));
+            return Ok(selector
+                .Items()?
+                .IndexOf(&selected, &mut index)?
+                .then_some(index as usize));
         }
         for index in 0..VisualTreeHelper::GetChildrenCount(&node)? {
             pending.push(VisualTreeHelper::GetChild(&node, index)?);
@@ -66,7 +73,10 @@ fn install_for(window: usize, publish: impl Fn() + 'static) -> Option<windows_co
     install_at(Some(window), publish)
 }
 
-fn install_at(window: Option<usize>, publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
+fn install_at(
+    window: Option<usize>,
+    publish: impl Fn() + 'static,
+) -> Option<windows_core::EventRevoker> {
     let publish: Rc<dyn Fn()> = Rc::new(publish);
     match FocusManager::GotFocus(move |sender, args| {
         if window.is_none_or(|window| unsafe { bindings::GetActiveWindow() } as usize == window) {
@@ -84,7 +94,9 @@ fn install_at(window: Option<usize>, publish: impl Fn() + 'static) -> Option<win
 fn on_focus(_: Ref<IInspectable>, args: Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn()>) {
     match listen_at_root(&args, publish) {
         Ok(()) => {}
-        Err(err) if err.code().is_ok() => tracing::trace!("the newly focused element has no window root"),
+        Err(err) if err.code().is_ok() => {
+            tracing::trace!("the newly focused element has no window root")
+        }
         Err(err) => tracing::warn!(%err, "could not listen to presses on the window root"),
     }
 }
@@ -98,7 +110,9 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
     let window = unsafe { bindings::GetActiveWindow() } as usize;
     let attached = ROOTS.with_borrow_mut(|roots| {
         roots.retain(|_, root| root.element.upgrade().is_some());
-        roots.get(&window).is_some_and(|root| root.identity == identity)
+        roots
+            .get(&window)
+            .is_some_and(|root| root.identity == identity)
     });
     if attached {
         return Ok(());
@@ -106,10 +120,15 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
     let handler = IInspectable::from(IReference::from(pressed_handler(publish)));
     root.AddHandler(&UIElement::PointerPressedEvent()?, &handler, true)?;
     ROOTS.with_borrow_mut(|roots| {
-        roots.insert(window, RootElement {
-            identity,
-            element: root.downgrade().unwrap_or_else(|_| windows_core::Weak::new()),
-        });
+        roots.insert(
+            window,
+            RootElement {
+                identity,
+                element: root
+                    .downgrade()
+                    .unwrap_or_else(|_| windows_core::Weak::new()),
+            },
+        );
     });
     tracing::debug!("listening to presses on the window root");
     Ok(())

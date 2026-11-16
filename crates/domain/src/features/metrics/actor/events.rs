@@ -1,4 +1,5 @@
 use super::*;
+use app_contracts::features::agents::TemperatureCategory;
 use app_contracts::features::performance::PerformanceSample;
 
 #[handler]
@@ -55,11 +56,11 @@ fn on_windows_report(In(this, msg, cx): In<MetricsActor, WindowsReportMessage>) 
             cpu_percent: machine.cpu_percent,
             cpu_temperature: super::super::temperatures::reading(
                 &machine.temperatures,
-                app_contracts::features::agents::TemperatureCategory::Cpu,
+                TemperatureCategory::Cpu,
             ),
             gpu_temperature: super::super::temperatures::reading(
                 &machine.temperatures,
-                app_contracts::features::agents::TemperatureCategory::Gpu,
+                TemperatureCategory::Gpu,
             ),
             cpu_current_mhz: machine.cpu_current_mhz,
             cpu_max_mhz: machine.cpu_max_mhz,

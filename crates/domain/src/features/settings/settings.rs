@@ -1,8 +1,10 @@
 use amethystate::amethystate;
 use amethystate::store::RuleContext;
 use app_contracts::features::settings::{
-    AppTheme, ByteUnits, NetworkUnits, SettingsState, SidebarCharts, StartPage, Units, UpdateInterval,
+    AppTheme, ByteUnits, NetworkUnits, SettingsState, SidebarCharts, StartPage, Units,
+    UpdateInterval,
 };
+use std::time::Duration;
 
 #[amethystate(prefix = "general")]
 pub struct GeneralSettings {
@@ -62,8 +64,8 @@ impl GeneralSettings {
         SidebarCharts::from_hidden_ids(&self.hidden_sidebar_charts().get())
     }
 
-    pub fn update_interval(&self) -> std::time::Duration {
-        std::time::Duration::from_millis(self.update_interval_ms().get())
+    pub fn update_interval(&self) -> Duration {
+        Duration::from_millis(self.update_interval_ms().get())
     }
 
     pub fn snapshot(&self) -> SettingsState {
