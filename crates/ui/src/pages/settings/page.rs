@@ -9,13 +9,14 @@ use guicons::icon;
 use guinea::prelude::Dispatch;
 use guinea::winui::MarkExt;
 use windows_reactor::{
-    Border, CheckBox, NumberBox, Orientation, Slider, StackPanel, Thickness, VerticalAlignment,
-    View,
+    Border, Callback, CheckBox, NumberBox, Orientation, Slider, StackPanel, Thickness,
+    VerticalAlignment, View,
 };
 
 use super::marks::SettingsMark;
 use crate::l10n::L10n;
 use crate::theme::{Palette, setting, space};
+use crate::widgets::link_card::{LinkCard, Trailing, link_card};
 use crate::widgets::setting_card::{
     SettingCard, card_words, choice, expander_rows, setting_card, setting_expander, setting_switch,
 };
@@ -270,6 +271,7 @@ pub fn settings_view(
     dispatch: &Dispatch,
     l10n: &L10n,
     palette: Palette,
+    compact: Callback<()>,
 ) -> View {
     let appearance = settings_section(
         l10n.settings_section_appearance(),
@@ -289,6 +291,18 @@ pub fn settings_view(
             network_units_card(state, dispatch, l10n, palette),
             temperature_values_card(state, dispatch, l10n, palette),
             sidebar_charts_card(state, dispatch, l10n, palette),
+            link_card(
+                SettingsMark::Compact,
+                LinkCard {
+                    icon: Some(icon!(system).size(setting::Icon).build_element()),
+                    title: l10n.settings_compact_title(),
+                    description: Some(l10n.settings_compact_description()),
+                    trailing: Trailing::Chevron,
+                    accessory: None,
+                },
+                palette,
+                move || compact.call(()),
+            ),
         ),
     );
 

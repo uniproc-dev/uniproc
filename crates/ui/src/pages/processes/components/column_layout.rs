@@ -1,5 +1,6 @@
 use crate::widgets::table::{ColumnOrder, ColumnWidths, Reordered, Resized};
 use amethystate::ReactiveMap;
+use app_contracts::features::compact::ProcessTableProfile;
 use app_contracts::features::processes::{ColumnConfig, ProcessColumn};
 use guinea::Mark;
 
@@ -30,6 +31,7 @@ pub(crate) struct ColumnState {
 
 #[derive(Default)]
 pub(crate) struct ColumnLayout {
+    profile: ProcessTableProfile,
     configs: Option<ReactiveMap<String, ColumnConfig>>,
     widths: ColumnWidths,
     ranks: Option<ReactiveMap<String, u32>>,
@@ -52,9 +54,10 @@ fn kept_order(ranks: &ReactiveMap<String, u32>) -> ColumnOrder {
 }
 
 impl ColumnLayout {
-    pub(crate) fn new(
+    pub(crate) fn for_profile(
         configs: Option<ReactiveMap<String, ColumnConfig>>,
         ranks: Option<ReactiveMap<String, u32>>,
+        profile: ProcessTableProfile,
     ) -> Self {
         let mut widths = ColumnWidths::default();
 
@@ -71,6 +74,7 @@ impl ColumnLayout {
 
         let order = ranks.as_ref().map(kept_order).unwrap_or_default();
         Self {
+            profile,
             configs,
             widths,
             ranks,
@@ -169,7 +173,7 @@ impl ColumnLayout {
         self.placed() == ProcessColumn::ALL
             && ProcessColumn::ALL
                 .into_iter()
-                .all(|column| self.visible(column) == column.default_config().visible)
+                .all(|column| self.visible(column) == self.profile.column_default(column).visible)
     }
 
     pub(crate) fn reset(&mut self) {
@@ -182,7 +186,7 @@ impl ColumnLayout {
         }
 
         for column in ProcessColumn::ALL {
-            self.show(column, column.default_config().visible);
+            self.show(column, self.profile.column_default(column).visible);
         }
     }
 
@@ -202,7 +206,7 @@ impl ColumnLayout {
         self.configs
             .as_ref()
             .and_then(|configs| configs.get(column.id()))
-            .unwrap_or_else(|| column.default_config())
+            .unwrap_or_else(|| self.profile.column_default(column))
     }
 
     pub(crate) fn toggle(&mut self, column: ProcessColumn) {

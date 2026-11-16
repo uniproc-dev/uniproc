@@ -123,6 +123,16 @@ Routes are a `Routable` enum in `desktop/src/routes.rs`. Layouts explicitly moun
 children and select routes with `cx.outlet`. `MainWindow` is the root; the
 last route survives a restart, see `route_memory.rs`. It owns the window (size, backdrop,
 theme, colour scheme) and holds `Shell`, which draws the title bar and navigation.
+Settings has its own area and nested Overview/Compact routes. Compact view settings
+use a native screen diagram with four edge-centered positions, plus transient or
+shortcut-only visibility. `CompactFeature` is application-lived, so both windows
+observe its choices. The compact table uses its own `compact` settings namespace,
+including independent pins; the full table and CPU participant menus keep `processes`.
+Column defaults for the compact profile show only Name, CPU and Memory. Settings writes
+refresh the visible compact table without replacing its row/selection state. The footer
+gear opens Settings > Compact view in the existing full window through an application
+navigation event, without creating a window bus. Theme and units continue using the
+general settings namespace.
 Shell persists route changes through its existing navigation subscription; remembering
 the last route does not subscribe or redraw MainWindow.
 The shell mounts parts (`desktop/src/parts/`) for its footer and overlay. They redraw
@@ -497,6 +507,7 @@ migrations or compatibility shims for old local data.
   - `UNIPROC_NO_DEVTOOLS` — don't launch guinea devtools.
   - `UNIPROC_PROCESSES_PREVIEW` — open the existing Processes table in a 600×400 window without the shell, page header, status bar or CPU graph.
   - `UNIPROC_PROFILE_PROCESSES` — start at Processes for unattended profiling, without changing the configured start page.
+  - `UNIPROC_PROFILE_ROUTE=<saved route id>` — start a debug run at an existing route, such as CompactSettings, without changing the configured start page.
   - `UNIPROC_SYNTHETIC_AGENT=<n>` (+ `UNIPROC_SYNTHETIC_UNIQUE`, `UNIPROC_SYNTHETIC_JITTER`) —
     a generated Windows report of `n` processes instead of the service.
   - `dhat-heap` feature + `UNIPROC_DHAT_FILE` — heap profile.

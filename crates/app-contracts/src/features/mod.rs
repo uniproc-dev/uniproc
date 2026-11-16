@@ -1,6 +1,7 @@
 pub mod activity;
 pub mod agent_link;
 pub mod agents;
+pub mod compact;
 pub mod metrics;
 pub mod performance;
 pub mod process_chart;

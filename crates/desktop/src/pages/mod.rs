@@ -10,6 +10,6 @@ pub use activity::{Activity, ActivityGroups};
 pub use performance::Performance;
 pub use processes::{Processes, ProcessesSettings};
 pub use services::{Services, ServicesSettings};
-pub use settings::Settings;
+pub use settings::{CompactSettings, Settings};
 pub use system::{System, SystemTools};
 pub use wsl::Wsl;

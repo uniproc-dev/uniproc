@@ -6,8 +6,18 @@ pub enum Route {
     Services(ServicesRoute),
     Wsl {},
     System(SystemRoute),
-    Settings {},
+    Settings(SettingsRoute),
 }
+
+#[derive(Default, Clone, PartialEq, Debug, guinea::Routable)]
+pub enum SettingsRoute {
+    #[default]
+    Overview,
+    Compact,
+}
+
+#[derive(Clone, guinea::prelude::Event)]
+pub struct OpenCompactSettings;
 
 #[derive(Default, Clone, PartialEq, Debug, guinea::Routable)]
 pub enum ServicesRoute {
@@ -51,7 +61,8 @@ impl Route {
                 Self::Wsl {} => "Wsl",
                 Self::System(SystemRoute::Overview) => "System",
                 Self::System(SystemRoute::Tools) => "SystemTools",
-                Self::Settings {} => "Settings",
+                Self::Settings(SettingsRoute::Overview) => "Settings",
+                Self::Settings(SettingsRoute::Compact) => "CompactSettings",
             }
             .to_owned(),
         )
@@ -69,7 +80,8 @@ impl Route {
             "Wsl" => Self::Wsl {},
             "System" => Self::System(SystemRoute::Overview),
             "SystemTools" => Self::System(SystemRoute::Tools),
-            "Settings" => Self::Settings {},
+            "Settings" => Self::Settings(SettingsRoute::Overview),
+            "CompactSettings" => Self::Settings(SettingsRoute::Compact),
             _ => return None,
         })
     }
@@ -145,7 +157,8 @@ mod tests {
             Route::Wsl {},
             Route::System(SystemRoute::Overview),
             Route::System(SystemRoute::Tools),
-            Route::Settings {},
+            Route::Settings(SettingsRoute::Overview),
+            Route::Settings(SettingsRoute::Compact),
         ] {
             assert_eq!(Route::restore(&route.save().unwrap()), Some(route));
         }
@@ -161,6 +174,7 @@ mod tests {
             Route::Activity(ActivityRoute::Groups),
             Route::System(SystemRoute::Tools),
             Route::Services(ServicesRoute::Settings),
+            Route::Settings(SettingsRoute::Compact),
         ] {
             let mut app = crate::test_support::mount_application(h, route.clone()).unwrap();
             app.settle();
@@ -169,6 +183,7 @@ mod tests {
             assert_eq!(app.is_mounted::<crate::pages::ActivityGroups>(), matches!(route, Route::Activity(_)));
             assert_eq!(app.is_mounted::<crate::pages::SystemTools>(), matches!(route, Route::System(_)));
             assert_eq!(app.is_mounted::<crate::pages::ServicesSettings>(), matches!(route, Route::Services(_)));
+            assert_eq!(app.is_mounted::<crate::pages::CompactSettings>(), matches!(route, Route::Settings(SettingsRoute::Compact)));
         }
     }
 
@@ -217,7 +232,7 @@ mod tests {
         start(h);
         let h = &*h;
         let count = std::env::var("UNIPROC_ACTIVITY_PROBE_EVENTS").ok().and_then(|value| value.parse::<u32>().ok()).unwrap_or(10_000);
-        let mut app = crate::test_support::mount_application(h, Route::Settings {}).unwrap();
+        let mut app = crate::test_support::mount_application(h, Route::Settings(SettingsRoute::Overview)).unwrap();
         h.advance(Duration::from_secs(1));
         app.settle();
         h.dispatch::<ActivityState>().emit(ShowSeries(false));
@@ -247,7 +262,7 @@ mod tests {
             let renders = navigation.chain().points().into_iter().filter(|point| matches!(point,
                 Point::Render { segment, .. } if segment.ends_with("Activity"))).count();
             println!("ACTIVITY_PROBE visit={visit} events={count} harness_ms={:.3} rows={rows} dots={dots} nodes={} activity_renders={renders}", elapsed.as_secs_f64() * 1000.0, nodes(&tree));
-            app.navigate(Route::Settings {});
+            app.navigate(Route::Settings(SettingsRoute::Overview));
             app.settle();
         }
     }
@@ -293,7 +308,7 @@ mod tests {
         h.advance(Duration::from_secs(1));
 
         let left = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            app.navigate(Route::Settings {});
+            app.navigate(Route::Settings(SettingsRoute::Overview));
             app.settle();
         }));
 
@@ -352,7 +367,7 @@ mod tests {
         let mut app = crate::test_support::mount_application(h, Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
         h.advance(Duration::from_secs(1));
         app.settle();
-        for route in [Route::Processes(ProcessesRoute::Overview), Route::Performance {}, Route::Settings {}, Route::Services(crate::routes::ServicesRoute::Overview)] {
+        for route in [Route::Processes(ProcessesRoute::Overview), Route::Performance {}, Route::Settings(SettingsRoute::Overview), Route::Services(crate::routes::ServicesRoute::Overview)] {
             let navigation = app.navigate(route);
             navigation.settle();
             app.settle();
@@ -366,7 +381,10 @@ mod tests {
         let settings = store.try_settings::<domain::features::settings::settings::GeneralSettings>().unwrap();
         settings.start_page().set(app_contracts::features::settings::StartPage::LastOpened.id().to_string());
         assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
-        app.navigate(Route::Settings {}).settle();
+        app.navigate(Route::Settings(SettingsRoute::Overview)).settle();
+        app.settle();
+        assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
+        app.navigate(Route::Settings(SettingsRoute::Compact)).settle();
         app.settle();
         assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
     }
@@ -399,7 +417,7 @@ mod tests {
         app.item(0).click(ActivityMark::Row).settle();
         app.settle();
         assert!(app.items().iter().any(|item| item.find(ActivityMark::Facts).is_some()));
-        app.navigate(Route::Settings {}).settle();
+        app.navigate(Route::Settings(SettingsRoute::Overview)).settle();
         app.settle();
         h.publish(WindowsProcessEvents { events: Arc::from([event(120_002)]), ..Default::default() }).settle();
         h.advance(Duration::from_secs(6));

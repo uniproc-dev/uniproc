@@ -1,0 +1,26 @@
+{
+  "baseline_panel": {
+    "path": "D:\\projects\\uniproc\\target\\motion-panel-reactor\\src\\native\\winui\\window\\panel.rs",
+    "sha256": "DD60C78B0527E51AC88DE2FC8C72D4AA5537707D1E523369951E44FD756239E4"
+  },
+  "baseline_shadow": {
+    "path": "D:\\projects\\uniproc\\target\\motion-panel-reactor\\src\\native\\winui\\window\\panel\\shadow.rs",
+    "sha256": "5900E55006D41A7580F72D354946136EFC2774B2CA229B8C2327CCB1232A5450"
+  },
+  "fixed_panel": {
+    "path": "D:\\projects\\uniproc\\target\\agent-corner-reactor\\src\\native\\winui\\window\\panel.rs",
+    "sha256": "453ABB02D8407697EC8B022F547EACFE07B834CE7F8E282F9F8D66F180C1A50A"
+  },
+  "fixed_shadow": {
+    "path": "D:\\projects\\uniproc\\target\\agent-corner-reactor\\src\\native\\winui\\window\\panel\\shadow.rs",
+    "sha256": "5900E55006D41A7580F72D354946136EFC2774B2CA229B8C2327CCB1232A5450"
+  },
+  "transparency_bindings": {
+    "path": "D:\\projects\\uniproc\\target\\agent-corner-reactor\\src\\native\\winui\\window\\panel\\transparency_bindings.rs",
+    "sha256": "7709B86291F9283440A9DCA1B0AAE4A62FD0853075217BC211B6EEEA22D91CDB"
+  },
+  "patch": {
+    "path": "D:\\projects\\uniproc\\diagnostics\\processes-panel\\corners\\native.patch",
+    "sha256": "02AC1BDC3054AD89D8F8CE952A088640DF0DCE86E17D3B8B52BF89D4C818BDD4"
+  }
+}

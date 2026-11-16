@@ -1,0 +1,78 @@
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -25,6 +25,10 @@
+ unsafe extern "system" {
+     fn CreateDispatcherQueueController(options: DispatcherQueueOptions, controller: *mut *mut core::ffi::c_void) -> i32;
+ }
++
++#[allow(dead_code, non_snake_case, non_camel_case_types, unused_unsafe, non_upper_case_globals)]
++#[path = "D:/projects/uniproc/target/corner-probe/scale_bindings.rs"]
++mod scale_probe;
+ 
+ const HIDE: u32 = WM_APP + 0x618;
+ const HOTKEY: i32 = 0x361;
+@@ -56,6 +60,7 @@
+     hwnd: HWND,
+     visual: api::Visual,
+     _queue: Option<windows_core::IUnknown>,
++    _scale_source: Option<scale_probe::Microsoft::UI::Xaml::Hosting::DesktopWindowXamlSource>,
+     transition: Cell<super::panel_state::Transition>,
+     weak: RefCell<Option<Box<Weak<Panel>>>>,
+ }
+@@ -99,7 +104,7 @@
+             eprintln!("panel neutral shade={shade} under noise");
+             if opacity > 0. {
+                 let hwnd = unsafe { state.window.cast::<native::IWindowNative>()?.WindowHandle()? }.cast();
+-                let scale = unsafe { GetDpiForWindow(hwnd) }.max(96) as f64 / 96.;
++                let scale = std::env::var("CORNER_XAML_SCALE").ok().and_then(|s| s.parse::<f64>().ok()).unwrap_or(unsafe { GetDpiForWindow(hwnd) }.max(96) as f64 / 96.);
+                 let surface = NoiseSurface::new(size, scale, opacity)?;
+                 children.Append(&surface.element)?;
+                 noise = Some(surface);
+@@ -148,7 +153,23 @@
+             eprintln!("panel rounded visual clip: composition RectangleClip radius={radius}; native AA fringe=1physicalpx");
+         }
+         let hwnd = unsafe { state.window.cast::<native::IWindowNative>()?.WindowHandle()? }.cast();
+-        let scale = unsafe { GetDpiForWindow(hwnd) }.max(96) as f32 / 96.;
++        let requested_scale = std::env::var("CORNER_XAML_SCALE").ok().and_then(|s| s.parse::<f32>().ok());
++        let mut scale_source = None;
++        if let Some(requested) = requested_scale {
++            type Source = scale_probe::Microsoft::UI::Xaml::Hosting::DesktopWindowXamlSource;
++            eprintln!("root source QI={:?}", state.window.cast::<Source>().map(|_| ()));
++            let source = Source::new()?;
++            let id = state.window.cast::<native::IWindow2>()?.AppWindow()?.cast::<scale_probe::Microsoft::UI::Windowing::AppWindow>()?.Id()?;
++            source.Initialize(id)?;
++            source.cast::<transparency::Microsoft::UI::Composition::ICompositionSupportsSystemBackdrop>()?.SetSystemBackdrop(&transparent)?;
++            state.window.SetContent(None::<&native::UIElement>)?;
++            source.SetContent(&viewport.cast::<scale_probe::Microsoft::UI::Xaml::UIElement>()?)?;
++            let bridge = source.SiteBridge()?;
++            bridge.cast::<scale_probe::Microsoft::UI::Content::IContentSiteBridge>()?.SetOverrideScale(requested)?;
++            eprintln!("child source override={} readback={:?}", requested, bridge.cast::<scale_probe::Microsoft::UI::Content::IContentSiteBridge>()?.OverrideScale());
++            scale_source = Some(source);
++        }
++        let scale = requested_scale.unwrap_or(unsafe { GetDpiForWindow(hwnd) }.max(96) as f32 / 96.);
+         let mut info = MONITORINFO { cbSize: size_of::<MONITORINFO>() as u32, ..Default::default() };
+         if unsafe { GetMonitorInfoW(MonitorFromWindow(hwnd, MONITOR_DEFAULTTONEAREST), &mut info) } == 0 { return Err(windows_core::Error::from_thread()); }
+         let screen = info.rcMonitor;
+@@ -162,7 +183,7 @@
+         let shadow = if host.is_some_and(|host| host.shadow) {
+             Some(shadow::Shadow::new(hwnd, size, radius, scale, screen, info.rcWork)?)
+         } else { None };
+-        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, _queue: queue, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
++        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, _queue: queue, _scale_source: scale_source, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
+         let weak = Box::new(Rc::downgrade(&panel));
+         let address = &*weak as *const Weak<Panel> as usize;
+         if unsafe { SetWindowSubclass(hwnd, Some(subclass), address, address) } == 0 { return Err(windows_core::Error::from_thread()); }
+@@ -184,6 +205,13 @@
+             let rect = screen;
+             if SetWindowPos(hwnd, HWND_TOPMOST, rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top, SWP_NOACTIVATE | SWP_FRAMECHANGED) == 0 { return Err(windows_core::Error::from_thread()); }
+             eprintln!("panel monitor host={}x{} content={}x{} dpi={}", rect.right - rect.left, rect.bottom - rect.top, size.0, size.1, GetDpiForWindow(hwnd));
++        }
++        if let Some(source) = &panel._scale_source {
++            let bridge = source.SiteBridge()?.cast::<scale_probe::Microsoft::UI::Content::DesktopSiteBridge>()?;
++            bridge.MoveAndResize(scale_probe::Windows::Graphics::RectInt32 { x: 0, y: 0, width: screen.right-screen.left, height: screen.bottom-screen.top })?;
++            bridge.Show()?;
++            let root = state.surface.cast::<scale_probe::Microsoft::UI::Xaml::UIElement>()?.XamlRoot()?;
++            eprintln!("REAL child XAML RasterizationScale={:?}; native HWND dpi={}", root.RasterizationScale(), unsafe { GetDpiForWindow(hwnd) });
+         }
+         panel.prepare_frame()?;
+         panel.visual.SetOffset(panel.position(panel.shown_offset))?;

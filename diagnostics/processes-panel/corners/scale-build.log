@@ -1,0 +1,20 @@
+   Compiling windows-reactor-pre v0.108.0 (D:\projects\uniproc\target\agent-corner-reactor)
+   Compiling guinea-winui v0.36.0 (D:\projects\guinea\target\early-guinea-winui)
+   Compiling guinea v0.36.0
+   Compiling corner-native-probe v0.0.0 (D:\projects\uniproc\target\corner-probe)
+warning: function `inspect_native_geometry` is never used
+   --> main.rs:116:4
+    |
+116 | fn inspect_native_geometry(hwnd: HWND, visible: bool) {
+    |    ^^^^^^^^^^^^^^^^^^^^^^^
+    |
+    = note: `#[warn(dead_code)]` (part of `#[warn(unused)]`) on by default
+
+warning: function `find_shadow` is never used
+   --> main.rs:183:27
+    |
+183 | unsafe extern "system" fn find_shadow(hwnd: HWND, data: isize) -> i32 {
+    |                           ^^^^^^^^^^^
+
+warning: `corner-native-probe` (bin "corner-native-probe") generated 2 warnings
+    Finished `dev` profile [unoptimized] target(s) in 41.11s

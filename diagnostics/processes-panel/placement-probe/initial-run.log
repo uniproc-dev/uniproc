@@ -1,0 +1,44 @@
+panel neutral shade=0 under noise
+panel native frame: overlay=true hit-test=false thickness=1DIP theme-resource=true
+material acrylic=unchanged corner-radius=8 noise-opacity=0 content=600x500
+panel rounded visual clip: composition RectangleClip radius=8; native AA fringe=1physicalpx
+panel shadow ready: cached=696x596 sigma=12px input-transparent=true owned=true
+panel monitor host=1920x1080 content=600x500 dpi=96
+panel placement target=(660,520) hidden=1033 axis=y work-bottom=1032 gap=12
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=1
+panel completed generation=1
+PASS visible edge=Bottom dpi=96 body=(660,520)-(1260,1020) gap=12
+PASS visible edge=Top dpi=96 body=(660,12)-(1260,512) gap=12
+panel animation show=false generation=2
+panel completed generation=2
+panel completed hide generation=2
+PASS hidden edge=Top
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=3
+panel completed generation=3
+PASS visible edge=Top dpi=96 body=(660,12)-(1260,512) gap=12
+PASS visible edge=Top dpi=96 body=(660,12)-(1260,512) gap=12
+PASS visible edge=Top dpi=96 body=(660,12)-(1260,512) gap=12
+panel animation show=false generation=4
+panel completed generation=4
+panel completed hide generation=4
+PASS hidden edge=Top
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=5
+panel completed generation=5
+PASS visible edge=Top dpi=96 body=(660,12)-(1260,512) gap=12
+PASS visible edge=Right dpi=96 body=(1308,266)-(1908,766) gap=12
+PASS visible edge=Bottom dpi=96 body=(660,520)-(1260,1020) gap=12
+PASS visible edge=Left dpi=96 body=(12,266)-(612,766) gap=12
+panel animation show=false generation=6
+PASS hidden edge=Bottom
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=7
+panel completed generation=7
+PASS visible edge=Bottom dpi=96 body=(660,520)-(1260,1020) gap=12
+panel animation show=false generation=8
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=9
+panel completed generation=9
+PASS visible edge=Bottom dpi=96 body=(660,520)-(1260,1020) gap=12

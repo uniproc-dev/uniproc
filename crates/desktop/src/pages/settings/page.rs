@@ -1,8 +1,10 @@
+use crate::routes::SettingsRoute;
 use app_contracts::features::settings::SettingsState;
 use guinea::winui::{Page, PageCx, UpdateCx, page};
 use ui::l10n::use_tr;
+use ui::pages::settings::settings_view;
 use ui::theme::{Palette, scheme_context};
-use windows_reactor::View;
+use windows_reactor::{Callback, View};
 
 #[derive(Default)]
 pub struct Settings;
@@ -17,13 +19,18 @@ impl Page for Settings {
         let (state, dispatch) = cx.read::<SettingsState>();
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
+        let nav = cx.navigate::<SettingsRoute>();
+        let compact = Callback::new(move |()| {
+            let _ = nav.to(SettingsRoute::Compact);
+        });
 
-        ui::pages::settings::settings_view(&state, &dispatch, &l10n, palette)
+        settings_view(&state, &dispatch, &l10n, palette, compact)
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use crate::routes::Route;
     use app_contracts::features::settings::{
         AppTheme, ByteUnits, NetworkUnits, SetByteUnits, SetNetworkUnits, SetStartPage, SetTheme, SetUpdateInterval, SidebarChart, StartPage,
         UpdateInterval, UpdateIntervalChanged,
@@ -48,7 +55,7 @@ mod tests {
 
     fn mount(h: &Harness) -> Mounted<'_, Settings> {
         h.install::<SettingsFeature>(&()).unwrap();
-        let mut page = Mounted::mount(h.child(), ()).unwrap();
+        let mut page = Mounted::mount_at(h.child(), (), Route::Settings(SettingsRoute::Overview)).unwrap();
         page.settle();
         page
     }
@@ -117,7 +124,7 @@ mod tests {
         assert!(h.state::<SettingsState>().show_temperature_values);
         assert!(stored(&store).show_temperature_values().get());
         drop(page);
-        let mut page: Mounted<'_, Settings> = Mounted::mount(h.child(), ()).unwrap();
+        let mut page: Mounted<'_, Settings> = Mounted::mount_at(h.child(), (), Route::Settings(SettingsRoute::Overview)).unwrap();
         page.settle();
         assert_eq!(value(&page, SettingsMark::TemperatureValues, PropertyId::IsOn), PropertyValue::Bool(true));
     }
@@ -131,7 +138,7 @@ mod tests {
         assert!(h.state::<SettingsState>().monochrome_navigation);
         assert!(stored(&store).monochrome_navigation().get());
         drop(page);
-        let mut page: Mounted<'_, Settings> = Mounted::mount(h.child(), ()).unwrap();
+        let mut page: Mounted<'_, Settings> = Mounted::mount_at(h.child(), (), Route::Settings(SettingsRoute::Overview)).unwrap();
         page.settle();
         assert_eq!(value(&page, SettingsMark::MonochromeNavigation, PropertyId::IsOn), PropertyValue::Bool(true));
     }
@@ -148,7 +155,7 @@ mod tests {
         assert!(h.state::<SettingsState>().monochrome_navigation);
         assert!(h.state::<SettingsState>().accent_navigation);
         drop(page);
-        let mut page: Mounted<'_, Settings> = Mounted::mount(h.child(), ()).unwrap();
+        let mut page: Mounted<'_, Settings> = Mounted::mount_at(h.child(), (), Route::Settings(SettingsRoute::Overview)).unwrap();
         page.settle();
         assert_eq!(value(&page, SettingsMark::AccentNavigation, PropertyId::IsOn), PropertyValue::Bool(true));
         assert_eq!(value(&page, SettingsMark::AccentNavigation, PropertyId::IsEnabled), PropertyValue::Bool(false));

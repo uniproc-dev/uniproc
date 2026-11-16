@@ -14,10 +14,13 @@ use ui::l10n::use_tr;
 use ui::{ShellNav, ShellProps, shell_view};
 use windows_reactor::{Callback, View};
 
+use crate::layouts::SettingsArea;
 use crate::layouts::{ActivityArea, ProcessesArea, ServicesArea, SystemArea};
-use crate::pages::{Performance, Settings, Wsl};
+use crate::pages::{Performance, Wsl};
 use crate::parts::{Connecting, SidebarCharts};
-use crate::routes::{ActivityRoute, ProcessesRoute, Route, SystemRoute};
+use crate::routes::{
+    ActivityRoute, OpenCompactSettings, ProcessesRoute, Route, SettingsRoute, SystemRoute,
+};
 
 #[derive(Default)]
 pub struct Shell {
@@ -38,7 +41,7 @@ fn nav(route: &Route) -> ShellNav {
         Route::Services(_) => ShellNav::Services,
         Route::Wsl {} => ShellNav::Wsl,
         Route::System(_) => ShellNav::System,
-        Route::Settings {} => ShellNav::Settings,
+        Route::Settings(_) => ShellNav::Settings,
     }
 }
 
@@ -92,6 +95,14 @@ impl Layout for Shell {
         let l10n = use_tr(cx);
 
         let navigate = cx.navigate::<Route>();
+        let bus = cx.bus();
+        let settings_navigation = navigate.clone();
+        cx.use_effect_guard("uniproc::open_compact_settings", (), move || {
+            bus.subscribe_fn(move |_: OpenCompactSettings| {
+                let _ = settings_navigation.to(Route::Settings(SettingsRoute::Compact));
+            })
+        });
+
         let route = navigate.current();
         let routes = self.routes.clone();
         let remembered_route = route.clone();
@@ -121,7 +132,7 @@ impl Layout for Shell {
             (ShellNav::Services, Route::Services(ServicesRoute::Overview)),
             (ShellNav::Wsl, Route::Wsl {}),
             (ShellNav::System, Route::System(SystemRoute::Overview)),
-            (ShellNav::Settings, Route::Settings {}),
+            (ShellNav::Settings, Route::Settings(SettingsRoute::Overview)),
         ]
         .into_iter()
         .map(|(item, route)| {
@@ -157,7 +168,7 @@ impl Layout for Shell {
                 Route::Services(_) => mount::<ServicesArea>(()).keep(),
                 Route::Wsl {} => mount::<Wsl>(()).keep(),
                 Route::System(_) => mount::<SystemArea>(()),
-                Route::Settings {} => mount::<Settings>(()),
+                Route::Settings(_) => mount::<SettingsArea>(()),
             })
             .into();
 
@@ -328,7 +339,7 @@ mod tests {
         page.click_text("Settings").settle();
         page.settle();
 
-        assert_eq!(page.route(), Route::Settings {});
+        assert_eq!(page.route(), Route::Settings(SettingsRoute::Overview));
     }
 
     #[guinea::test(iterations = 4, exclusive = "agent")]

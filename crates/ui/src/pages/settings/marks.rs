@@ -17,6 +17,7 @@ pub enum SettingsMark {
     SidebarDisk,
     SidebarNetwork,
     SidebarGpu,
+    Compact,
 }
 
 impl SettingsMark {

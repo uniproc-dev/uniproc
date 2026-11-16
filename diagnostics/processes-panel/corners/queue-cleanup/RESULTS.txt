@@ -1,0 +1,109 @@
+Final queue lifecycle cleanup — implemented and checked.
+
+Native scope: D:/projects/uniproc/target/agent-corner-reactor only.
+Changed-file inventory + full SHA256: INVENTORY.txt and hashes.json.
+Incremental patch: cleanup-over-alpha.patch, based on accepted panel SHA453ABB02D8407697EC8B022F547EACFE07B834CE7F8E282F9F8D66F180C1A50A.
+Complete patch against clean motion fork: full-motion-baseline.patch.
+Both patches passed git apply --check and actual replay in isolated partial source trees;
+all replayed native files match final working copy text (patch-replay.log).
+
+Implementation:
+  app/mod.rs common run creates one RunQueue scope after UI-thread initialization.
+  Window bridge exposes scope creation; panel install only calls system_queue::ensure().
+  Scope owns Rc<RefCell<Option<Windows.System.DispatcherQueueController>>>. TLS keeps only Weak.
+  No controller field remains in Panel. Closing first/second panels cannot drop shared owner.
+  If current thread already has a Windows.System queue, ensure borrows it and leaves slot empty.
+  If queue is absent, controller is created on current thread and retained by common run.
+  A panel outside common run without an external queue returns E_UNEXPECTED rather than creating an unmanaged queue.
+
+  After Application::Start returns, cleanup still drops host, callbacks, timers,
+  local registrations and application in the original order. Then scope.finish runs.
+  Only an owned controller receives ShutdownQueueAsync. Kernel event completion +
+  MsgWaitForMultipleObjectsEx(QS_ALLINPUT,MWMO_INPUTAVAILABLE) and Peek/Translate/DispatchMessage
+  pump until IAsyncAction completes; GetResults propagates the async result.
+  WM_QUIT is removed only temporarily, recorded and reposted by a guard with its exit code.
+  Callback/startup error has priority over Start error, then shutdown error; cleanup is executed
+  even when startup or Start failed. No panel Drop performs queue shutdown.
+
+  Getter handling is intentionally via generated IDispatcherQueueStatics ABI:
+  windows-core0.100 maps null into Err(Error::empty), whose code is S_OK in this configuration.
+  Raw HRESULT + raw pointer distinguish S_OK/null and expected E_POINTER from arbitrary failure.
+  Factory-cache errors are propagated unchanged. E_ACCESSDENIED is covered explicitly.
+  No GetForCurrentThread().is_err() fallback remains in production panel/helper.
+
+Evidence:
+  final-native-tests.log:18 passed,0failed (original AA + motion12060, shadow,
+    panel state, three system queue tests).
+  final-startup-test.log:1 passed; real hidden native Panel creates queue in common run,
+    startup returns original E_INVALIDARG0x80070057; ShutdownCompleted observed before run returns;
+    returned error remains0x80070057.
+  system queue tests use real current-thread CoreMessaging queues on STA threads:
+    owned_queue_drains_and_preserves_quit: shutdown-event work drained, ShutdownCompleted observed,
+      TryEnqueue after shutdown false, original WM_QUIT wParam0x413 retained.
+    external_queue_is_not_owned_or_stopped: owner slot remains empty; queue accepts new work after
+      scope.finish; external caller later shuts it down and queued work runs.
+    only_null_queue_is_missing: S_OK/null and E_POINTER are absent; E_ACCESSDENIED stays an error.
+
+  owned-native.log / external-native.log: two actual App::run_component multi-panel runs.
+    First and second coexist. First closes; second remains active, hides/reopens; third opens.
+    Second closes; third hides/reopens and continues until final close. Nine WUI callbacks per run,
+    same UI-thread queue identity in each run, no foreground activation, process exit0.
+    Owned: QueueShutdownCompleted appears after final component drop and BEFORE APP_RETURN.
+    External: APP_RETURN shutdown_completed=false; callback posted AFTER common run executes;
+      ONLY caller's explicit later ShutdownQueueAsync raises ShutdownCompleted.
+  runtime-results.txt: owned exit=0,external exit=0.
+  Runtime runs preceded final helper formatting and error-priority ordering adjustment; neither
+  changes successful cleanup paths. Final tree then passed18+1 tests and final-probe-build.log.
+  The runtime binary used for those logs had SHA256:
+    C53B8E73643FA5A88E916C8932F1FA3D990B9356FC803C7B3F85128A43D08739
+  No additional live probes/capture after announcing scene free.
+
+Parent merge:
+  Only five native files differ from accepted alpha; see INVENTORY.txt.
+  window/mod.rs delta is mod system_queue + system_queue_scope() bridge + cfg(test) observer.
+  It contains NO placement prefs / edge / policy changes; merge those additions into parent's mod.
+  panel.rs delta removes per-panel controller storage/FFI and calls the helper, retaining alpha brush.
+  app/mod.rs adds scope/common cleanup and hidden startup regression.
+  system_queue.rs + system_queue_bindings.rs are new.
+  transparency_bindings.rs unchanged SHA7709B86291F9283440A9DCA1B0AAE4A62FD0853075217BC211B6EEEA22D91CDB.
+  panel_region, RectangleClip, shadow.rs unchanged; native Cargo.toml/lock match motion baseline.
+  Parent compact/corner forks, product files, user PID17236 untouched. No commit.
+
+Commands, cwd D:/projects/uniproc:
+  $env:CARGO_TARGET_DIR='C:/Users/ignat/AppData/Local/Temp/guinea-panel-build'
+  $env:CARGO_BUILD_JOBS='1';$env:CARGO_INCREMENTAL='0';$env:RUSTC_WRAPPER=''
+  cargo test --manifest-path target/agent-corner-reactor/Cargo.toml --offline -j1 native::winui::window -- --nocapture
+    PASS18/18, final-native-tests.log
+  cargo test --manifest-path target/agent-corner-reactor/Cargo.toml --offline -j1 startup_error_after_queue_creation -- --nocapture --test-threads=1
+    PASS1/1, final-startup-test.log
+  cargo build --manifest-path target/corner-probe/Cargo.toml --bin corner-queue-cleanup-probe --offline -j1
+    PASS, final-probe-build.log
+  & target/corner-probe/queue-cleanup.ps1
+    PASS both actual owned/external multi-panel sequences; runtime-driver.log and *-native.log.
+  git apply --check --unsafe-paths --directory=target/corner-probe/queue-patch-check/accepted diagnostics/processes-panel/corners/queue-cleanup/cleanup-over-alpha.patch
+  git apply --check --unsafe-paths --directory=target/corner-probe/queue-patch-check/motion diagnostics/processes-panel/corners/queue-cleanup/full-motion-baseline.patch
+    PASS on fresh copies, followed by successful apply + text replay comparison.
+
+Reproducible new queue binding generator:
+  generator/Cargo.toml + Cargo.lock: windows-bindgen pinned =0.100.0.
+  generator/src/main.rs uses input_default(), minimal(), dead_code(), flat().
+  Inputs: Windows.winmd + Windows.Win32.winmd from windows-default0.100.0;
+    absolute paths and SHA256 in generator/inputs-sha256.json. No XAML/WinAppSDK winmd required.
+  Filters:
+    Windows.System.DispatcherQueue::{GetForCurrentThread,TryEnqueue,ShutdownStarting,ShutdownCompleted}
+    Windows.System.DispatcherQueueController::{DispatcherQueue,ShutdownQueueAsync}
+  $env:CARGO_TARGET_DIR='C:/Users/ignat/AppData/Local/Temp/corner-bindgen-build'
+  $env:CARGO_BUILD_JOBS='1';$env:CARGO_INCREMENTAL='0';$env:RUSTC_WRAPPER=''
+  cargo run --manifest-path diagnostics/processes-panel/corners/queue-cleanup/generator/Cargo.toml --locked --offline -j1 -- D:/projects/uniproc/target/corner-probe/reproduced-system-queue.rs
+    PASS byte-identical; generator/reproduction.log.
+    SHA2568FF05A5ABC4DC0CFCE786B8A79989CE5A94697EC1BE32267D93985AE2D56527D.
+  Probe binding adds HasThreadAccess solely to inspect the UI-thread checks.
+  Earlier alpha transparency generator remains separately available under ../transparency-generator/.
+
+API contract sources:
+  https://learn.microsoft.com/en-us/windows/win32/api/dispatcherqueue/nf-dispatcherqueue-createdispatcherqueuecontroller
+  https://learn.microsoft.com/en-us/uwp/api/windows.system.dispatcherqueuecontroller.shutdownqueueasync
+  https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex
+
+No memory-leak byte measurement claimed. Contract is checked through actual QueueShutdownCompleted,
+async results, post-return external queue work, preserved startup error and WM_QUIT.

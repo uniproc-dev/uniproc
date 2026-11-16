@@ -1,0 +1,73 @@
+panel neutral shade=0 under noise
+panel native frame: overlay=true hit-test=false thickness=1DIP theme-resource=true
+material acrylic=unchanged corner-radius=8 noise-opacity=0.02 content=320x180
+panel rounded visual clip: composition RectangleClip radius=8; native AA fringe=1physicalpx
+panel monitor host=1920x1080 content=320x180 dpi=96
+panel placement target=(800,840) hidden=1081 axis=y work-bottom=1032 gap=12
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=1
+panel noise decoded: Microsoft PNG 256x256 physical pixels; tiles=2x1; opacity=0.02; scale=1
+INSPECT id=1 tag=first-alone hwnd=12388128 tid=21364 visible=true expected=true foreground=false tick=1 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=1 tag=first-alone tid=21364
+panel completed generation=1
+OPEN id=2
+panel neutral shade=0 under noise
+panel native frame: overlay=true hit-test=false thickness=1DIP theme-resource=true
+material acrylic=unchanged corner-radius=8 noise-opacity=0.02 content=320x180
+panel rounded visual clip: composition RectangleClip radius=8; native AA fringe=1physicalpx
+panel monitor host=1920x1080 content=320x180 dpi=96
+panel placement target=(800,630) hidden=1081 axis=y work-bottom=1032 gap=222
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=1
+panel noise decoded: Microsoft PNG 256x256 physical pixels; tiles=2x1; opacity=0.02; scale=1
+panel completed generation=1
+INSPECT id=2 tag=two-alive hwnd=9837760 tid=21364 visible=true expected=true foreground=false tick=2 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=2 tag=two-alive tid=21364
+CLOSE id=1
+COMPONENT_DROP id=1 tick=10
+INSPECT id=2 tag=first-dropped hwnd=9837760 tid=21364 visible=true expected=true foreground=false tick=10 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=2 tag=first-dropped tid=21364
+panel animation show=false generation=2
+panel completed generation=2
+panel completed hide generation=2
+INSPECT id=2 tag=second-hidden hwnd=9837760 tid=21364 visible=false expected=false foreground=false tick=15 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=2 tag=second-hidden tid=21364
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=3
+panel completed generation=3
+INSPECT id=2 tag=second-reopened hwnd=9837760 tid=21364 visible=true expected=true foreground=false tick=20 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=2 tag=second-reopened tid=21364
+OPEN id=3
+panel neutral shade=0 under noise
+panel native frame: overlay=true hit-test=false thickness=1DIP theme-resource=true
+material acrylic=unchanged corner-radius=8 noise-opacity=0.02 content=320x180
+panel rounded visual clip: composition RectangleClip radius=8; native AA fringe=1physicalpx
+panel monitor host=1920x1080 content=320x180 dpi=96
+panel placement target=(800,420) hidden=1081 axis=y work-bottom=1032 gap=432
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=1
+panel noise decoded: Microsoft PNG 256x256 physical pixels; tiles=2x1; opacity=0.02; scale=1
+panel completed generation=1
+INSPECT id=3 tag=third-created hwnd=12453664 tid=21364 visible=true expected=true foreground=false tick=2 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=3 tag=third-created tid=21364
+panel animation show=false generation=2
+panel completed generation=2
+panel completed hide generation=2
+INSPECT id=3 tag=third-hidden hwnd=12453664 tid=21364 visible=false expected=false foreground=false tick=6 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=3 tag=third-hidden tid=21364
+CLOSE id=2
+COMPONENT_DROP id=2 tick=28
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=3
+panel completed generation=3
+INSPECT id=3 tag=third-after-second-drop hwnd=12453664 tid=21364 visible=true expected=true foreground=false tick=11 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=3 tag=third-after-second-drop tid=21364
+INSPECT id=3 tag=third-still-rendering hwnd=12453664 tid=21364 visible=true expected=true foreground=false tick=15 queue=Ok(1759141745536) access=Ok(true) enqueued=Ok(true)
+WUI_CALLBACK id=3 tag=third-still-rendering tid=21364
+CLOSE id=3
+COMPONENT_DROP id=3 tick=18
+APP_RETURN external=true callbacks=9 shutdown_completed=false failed=false
+EXTERNAL alive after common run, caller begins shutdown
+EXTERNAL_CALLBACK after common run
+QueueShutdownCompleted tid=21364
+EXTERNAL caller shutdown completed

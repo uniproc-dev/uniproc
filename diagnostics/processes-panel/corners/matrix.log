@@ -1,0 +1,44 @@
+
+DPI Radius Shadow Corner Black ChangedNonblack Positions
+--- ------ ------ ------ ----- --------------- ---------
+ 96      0   True TL         0               0 
+ 96      0   True TR         0               0 
+ 96      0   True BL         0               0 
+ 96      0   True BR         0               0 
+ 96      0  False TL         0               0 
+ 96      0  False TR         0               0 
+ 96      0  False BL         0               0 
+ 96      0  False BR         0               0 
+ 96      4   True TL         0               0 
+ 96      4   True TR         0               0 
+ 96      4   True BL         0               0 
+ 96      4   True BR         0               0 
+ 96      4  False TL         0               0 
+ 96      4  False TR         0               0 
+ 96      4  False BL         0               0 
+ 96      4  False BR         0               0 
+ 96      8   True TL         0               0 
+ 96      8   True TR         0              10 1,0;2,0;3,0;4,0;5,0;1,1;2,1;3,1;1,2;1,3
+ 96      8   True BL         0               0 
+ 96      8   True BR         0               0 
+ 96      8  False TL         0               0 
+ 96      8  False TR         0               0 
+ 96      8  False BL         0               0 
+ 96      8  False BR         0               0 
+ 96     12   True TL         0               0 
+ 96     12   True TR         0               8 1,0;9,0;1,1;1,2;1,3;1,4;1,5;1,6
+ 96     12   True BL         0               0 
+ 96     12   True BR         0               0 
+ 96     12  False TL         0               0 
+ 96     12  False TR         0               4 4,0;8,0;4,1;4,2
+ 96     12  False BL         0               0 
+ 96     12  False BR         0               0 
+ 96     16   True TL         0               0 
+ 96     16   True TR         0              53 1,0;2,0;3,0;4,0;5,0;6,0;7,0;11,0;12,0;0,1;1,1;2,1;3,1;4,1;5,1;6,1;7,1;0,…
+ 96     16   True BL         0               0 
+ 96     16   True BR         0               0 
+ 96     16  False TL         0               0 
+ 96     16  False TR         0              45 0,0;1,0;2,0;3,0;8,0;9,0;10,0;11,0;12,0;13,0;0,1;1,1;2,1;3,1;8,1;0,2;1,2;…
+ 96     16  False BL         0               0 
+ 96     16  False BR         0               0 
+

@@ -1,0 +1,16 @@
+panel neutral shade=0.08 under noise
+panel native frame: overlay=true hit-test=false thickness=1DIP theme-resource=true
+material acrylic=unchanged corner-radius=8 noise-opacity=0.02 content=600x500
+panel rounded visual clip: composition RectangleClip radius=8; native AA fringe=1physicalpx
+root source QI=Err(Error { code: HRESULT(0x80004002), message: "Windows.ApplicationModel.LimitedAccessFeatures" })
+child source override=1.25 readback=Ok(1.25)
+panel shadow ready: cached=870x745 sigma=15px input-transparent=true owned=true
+panel monitor host=1920x1080 content=600x500 dpi=96
+REAL child XAML RasterizationScale=Ok(1.25); native HWND dpi=96
+panel placement target=(468,313.59998) hidden=865 axis=y work-bottom=1032 gap=12
+page installed before first native show
+panel before-show popup=true frame=false windowedge=false
+panel animation show=true generation=1
+panel noise decoded: Microsoft PNG 256x256 physical pixels; tiles=3x2; opacity=0.02; scale=1
+panel completed generation=1
+native check visible=true expected=true foreground=false hwnd=28772630

@@ -63,7 +63,11 @@ if ((Get-FileHash -LiteralPath $motionPatch -Algorithm SHA256).Hash -ne 'FC023F1
 }
 & (Join-Path $PSScriptRoot 'prepare-motion.ps1') -GuineaRoot $GuineaRoot
 if ($LASTEXITCODE -ne 0) { throw 'Preparing native panel motion failed.' }
-$reactor = (Join-Path $workspace 'target/motion-panel-reactor').Replace('\', '/')
+& (Join-Path $PSScriptRoot 'prepare-compact.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing compact native preferences failed.' }
+& (Join-Path $PSScriptRoot 'prepare-corners.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing transparent panel corners failed.' }
+$reactor = (Join-Path $workspace 'target/corner-panel-reactor').Replace('\', '/')
 $patch = 'patch.crates-io.windows-reactor-pre.path="' + $reactor + '"'
 $adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui').Replace('\', '/')
 $adapterPatch = 'patch.crates-io.guinea-winui.path="' + $adapter + '"'

@@ -22,6 +22,7 @@ pub fn processes_panel(
     l10n: &L10n,
     palette: Palette,
     open: Option<Callback<()>>,
+    settings: Option<Callback<()>>,
 ) -> View {
     let open_window = Button::new()
         .grid_column(2)
@@ -63,7 +64,12 @@ pub fn processes_panel(
         .horizontal_alignment(HorizontalAlignment::Left)
         .vertical_alignment(VerticalAlignment::Center)
         .automation_name(l10n.processes_panel_settings())
-        .on_click(|| {})
+        .is_enabled(settings.is_some())
+        .on_click(move || {
+            if let Some(settings) = &settings {
+                settings.call(());
+            }
+        })
         .content(
             FontIcon::new()
                 .glyph("\u{e713}")

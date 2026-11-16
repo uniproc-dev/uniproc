@@ -1,0 +1,74 @@
+[
+  {
+    "BackingColorRef": 14729360,
+    "X": 3,
+    "Y": 0,
+    "R": 144,
+    "G": 192,
+    "B": 224,
+    "MatchesBacking": true
+  },
+  {
+    "BackingColorRef": 14729360,
+    "X": 2,
+    "Y": 1,
+    "R": 144,
+    "G": 192,
+    "B": 224,
+    "MatchesBacking": true
+  },
+  {
+    "BackingColorRef": 14729360,
+    "X": 1,
+    "Y": 2,
+    "R": 144,
+    "G": 192,
+    "B": 224,
+    "MatchesBacking": true
+  },
+  {
+    "BackingColorRef": 14729360,
+    "X": 0,
+    "Y": 3,
+    "R": 144,
+    "G": 192,
+    "B": 224,
+    "MatchesBacking": true
+  },
+  {
+    "BackingColorRef": 8429792,
+    "X": 3,
+    "Y": 0,
+    "R": 224,
+    "G": 160,
+    "B": 128,
+    "MatchesBacking": true
+  },
+  {
+    "BackingColorRef": 8429792,
+    "X": 2,
+    "Y": 1,
+    "R": 224,
+    "G": 160,
+    "B": 128,
+    "MatchesBacking": true
+  },
+  {
+    "BackingColorRef": 8429792,
+    "X": 1,
+    "Y": 2,
+    "R": 224,
+    "G": 160,
+    "B": 128,
+    "MatchesBacking": true
+  },
+  {
+    "BackingColorRef": 8429792,
+    "X": 0,
+    "Y": 3,
+    "R": 224,
+    "G": 160,
+    "B": 128,
+    "MatchesBacking": true
+  }
+]

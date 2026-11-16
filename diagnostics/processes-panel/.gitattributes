@@ -1,1 +1,2 @@
-reactor-motion.patch -text
+*.patch -text -whitespace
+*.log -whitespace

@@ -1,0 +1,1 @@
+monitor=65620 effectiveDpi=96x96 HRESULT=0

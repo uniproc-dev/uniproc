@@ -1,0 +1,406 @@
+diff --git a/src/window.rs b/src/window.rs
+index 2977b61..8887f3a 100644
+--- a/src/window.rs
++++ b/src/window.rs
+@@ -102,6 +102,8 @@ pub struct WindowVisuals {
+     pub(crate) panel: bool,
+     pub(crate) panel_content_size: Option<(f64, f64)>,
+     pub(crate) panel_hotkey: Option<(u32, u32)>,
++    pub(crate) panel_edge: Option<PanelEdge>,
++    pub(crate) panel_auto_hide: Option<bool>,
+     pub(crate) backdrop: WindowBackdrop,
+     pub(crate) client_size: Option<(f64, f64)>,
+     pub(crate) constraints: Option<WindowConstraints>,
+@@ -114,6 +116,16 @@ pub struct WindowVisuals {
+ }
+ 
+ impl WindowVisuals {
++    pub fn panel_position(mut self, edge: PanelEdge) -> Self {
++        self.panel_edge = Some(edge);
++        self
++    }
++
++    pub fn panel_auto_hide(mut self, enabled: bool) -> Self {
++        self.panel_auto_hide = Some(enabled);
++        self
++    }
++
+     /// Full-monitor native host with a separate content surface in DIPs.
+     pub fn panel_surface(mut self, width: f64, height: f64) -> Self {
+         validate_window_size(width, height);
+@@ -202,6 +214,8 @@ pub struct PanelHost {
+     pub(crate) width: f64,
+     pub(crate) height: f64,
+     pub(crate) bottom_gap: f64,
++    pub(crate) edge: PanelEdge,
++    pub(crate) auto_hide: bool,
+     pub(crate) material: PanelMaterial,
+     pub(crate) corner_radius: f64,
+     pub(crate) noise_opacity: f64,
+@@ -211,14 +225,35 @@ pub struct PanelHost {
+ }
+ #[derive(Clone, Copy, Debug, Default, PartialEq)]
+ pub enum PanelMaterial { #[default] None, Acrylic }
++
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub enum PanelEdge {
++    Top,
++    Right,
++    #[default]
++    Bottom,
++    Left,
++}
++
+ impl PanelHost {
+     pub fn new(width: f64, height: f64) -> Self {
+         validate_window_size(width, height);
+-        Self { width, height, bottom_gap: 12., material: PanelMaterial::None, corner_radius: 0., noise_opacity: 0., shade_opacity: 0., shadow: false, border: false }
++        Self { width, height, bottom_gap: 12., edge: PanelEdge::Bottom, auto_hide: true, material: PanelMaterial::None, corner_radius: 0., noise_opacity: 0., shade_opacity: 0., shadow: false, border: false }
++    }
++    pub fn edge_centered(mut self, edge: PanelEdge, gap: f64) -> Self {
++        assert!(gap.is_finite() && gap >= 0., "panel gap must be finite and nonnegative");
++        self.edge = edge;
++        self.bottom_gap = gap;
++        self
++    }
++
++    pub fn auto_hide(mut self, enabled: bool) -> Self {
++        self.auto_hide = enabled;
++        self
+     }
+     pub fn bottom_centered(mut self, gap: f64) -> Self {
+         assert!(gap.is_finite() && gap >= 0., "panel gap must be finite and nonnegative");
+-        self.bottom_gap = gap; self
++        self.bottom_gap = gap; self.edge = PanelEdge::Bottom; self
+     }
+     pub fn material(mut self, material: PanelMaterial) -> Self { self.material = material; self }
+     pub fn corner_radius(mut self, radius: f64) -> Self {
+diff --git a/src/native/winui/window/mod.rs b/src/native/winui/window/mod.rs
+index db1c694..58d74da 100644
+--- a/src/native/winui/window/mod.rs
++++ b/src/native/winui/window/mod.rs
+@@ -250,6 +250,10 @@ impl NativeWindow {
+             effective.backdrop = WindowBackdrop::None;
+             // Temporary registration stays separate from the host configuration.
+             if let Some(key) = effective.panel_hotkey { self.state.panel.borrow().as_ref().unwrap().register_hotkey(key)?; }
++            if let Some(panel) = self.state.panel.borrow().as_ref() {
++                if let Some(auto_hide) = effective.panel_auto_hide { panel.set_auto_hide(auto_hide); }
++                if let Some(edge) = effective.panel_edge { panel.set_edge(edge)?; }
++            }
+         }
+         let visuals = &effective;
+         let changes = window_visual_changes(&self.visuals, visuals);
+@@ -516,7 +520,9 @@ pub(super) fn window_visual_changes(
+     next: &WindowVisuals,
+ ) -> WindowVisualChanges {
+     WindowVisualChanges {
+-        panel: previous.panel != next.panel,
++        panel: previous.panel != next.panel
++            || previous.panel_edge != next.panel_edge
++            || previous.panel_auto_hide != next.panel_auto_hide,
+         backdrop: previous.backdrop != next.backdrop,
+         client_size: previous.client_size != next.client_size,
+         constraints: previous.constraints != next.constraints,
+diff --git a/src/native/winui/window/panel.rs b/src/native/winui/window/panel.rs
+index 3db9bc4..8ea2bd5 100644
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -12,6 +12,8 @@ use windows_sys::Win32::{Foundation::{HWND, LPARAM, LRESULT, WPARAM}, UI::{Shell
+ mod api;
+ 
+ mod shadow;
++mod edge;
++use edge::PanelPlacement;
+ #[allow(dead_code, non_snake_case, non_camel_case_types, unused_unsafe, non_upper_case_globals)]
+ #[path = "panel/aa_bindings.rs"]
+ mod aa;
+@@ -20,6 +22,7 @@ const HIDE: u32 = WM_APP + 0x618;
+ const HOTKEY: i32 = 0x361;
+ const REGION_TIMER: usize = 0x362;
+ const FINISHED: u32 = WM_APP + 0x619;
++const CAN_HIDE: u32 = WM_APP + 0x61A;
+ 
+ pub(super) struct Panel {
+     window: api::AppWindow,
+@@ -37,10 +40,13 @@ pub(super) struct Panel {
+     screen_origin: (i32, i32),
+     native_delta: Cell<(i32, i32)>,
+     hotkey: Cell<Option<(u32,u32)>>,
+-    vertical: bool,
+-    origin_x: f32,
+-    shown_offset: f32,
+-    hidden_offset: f32,
++    vertical: Cell<bool>,
++    origin_x: Cell<f32>,
++    shown_offset: Cell<f32>,
++    hidden_offset: Cell<f32>,
++    edge: Cell<PanelEdge>,
++    gap: f32,
++    auto_hide: Cell<bool>,
+     work_clip: (f32,f32,f32,f32),
+     escape: RefCell<Option<windows_core::EventRevoker>>,
+     hwnd: HWND,
+@@ -132,15 +138,19 @@ impl Panel {
+         let screen = info.rcMonitor;
+         let viewport_width = (screen.right - screen.left) as f32 / scale;
+         let viewport_height = (screen.bottom - screen.top) as f32 / scale;
+-        let vertical = host.is_some();
+-        let origin_x = if vertical { ((info.rcWork.left + info.rcWork.right) as f32 / 2. - screen.left as f32) / scale - size.0 as f32 / 2. } else { 0. };
+-        let shown_offset = if let Some(host) = host { (info.rcWork.bottom - screen.top) as f32 / scale - host.bottom_gap as f32 - size.1 as f32 } else { 0. };
+-        let hidden_offset = if vertical { viewport_height + 1. } else { -(size.0 as f32) };
+-        let work_clip = if vertical { ((info.rcWork.left-screen.left) as f32/scale, (info.rcWork.top-screen.top) as f32/scale, (info.rcWork.right-screen.left) as f32/scale, (info.rcWork.bottom-screen.top) as f32/scale) } else { (0.,0.,viewport_width,viewport_height) };
++        let work_clip = if host.is_some() { ((info.rcWork.left-screen.left) as f32/scale, (info.rcWork.top-screen.top) as f32/scale, (info.rcWork.right-screen.left) as f32/scale, (info.rcWork.bottom-screen.top) as f32/scale) } else { (0.,0.,viewport_width,viewport_height) };
++        let placement = host.map_or(
++            PanelPlacement { vertical: false, cross: 0., shown: 0., hidden: -(size.0 as f32) },
++            |host| PanelPlacement::new(host.edge, (size.0 as f32, size.1 as f32), work_clip, host.bottom_gap as f32),
++        );
++        let vertical = placement.vertical;
++        let origin_x = placement.cross;
++        let shown_offset = placement.shown;
++        let hidden_offset = placement.hidden;
+         let shadow = if host.is_some_and(|host| host.shadow) {
+             Some(shadow::Shadow::new(hwnd, size, radius, scale, screen, info.rcWork)?)
+         } else { None };
+-        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
++        let panel = Rc::new(Self { shadow, work_clip, vertical: Cell::new(vertical), origin_x: Cell::new(origin_x), shown_offset: Cell::new(shown_offset), hidden_offset: Cell::new(hidden_offset), edge: Cell::new(host.map_or(PanelEdge::Bottom, |host| host.edge)), gap: host.map_or(0., |host| host.bottom_gap as f32), auto_hide: Cell::new(host.is_none_or(|host| host.auto_hide)), window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
+         let weak = Box::new(Rc::downgrade(&panel));
+         let address = &*weak as *const Weak<Panel> as usize;
+         if unsafe { SetWindowSubclass(hwnd, Some(subclass), address, address) } == 0 { return Err(windows_core::Error::from_thread()); }
+@@ -149,7 +159,7 @@ impl Panel {
+         let raw = hwnd as usize;
+         *panel.escape.borrow_mut() = Some(state.surface.cast::<native::UIElement>()?.PreviewKeyDown(move |_, args| {
+             if let Some(args) = args.as_ref() {
+-                if args.Key().ok() == Some(native::VirtualKey::Escape) {
++                if args.Key().ok() == Some(native::VirtualKey::Escape) && unsafe { SendMessageW(raw as HWND, CAN_HIDE, 0, 0) } != 0 {
+                     let _ = args.SetHandled(true);
+                     unsafe { PostMessageW(raw as HWND, HIDE, 0, 0); }
+                 }
+@@ -164,12 +174,50 @@ impl Panel {
+             eprintln!("panel monitor host={}x{} content={}x{} dpi={}", rect.right - rect.left, rect.bottom - rect.top, size.0, size.1, GetDpiForWindow(hwnd));
+         }
+         panel.prepare_frame()?;
+-        panel.visual.SetOffset(panel.position(panel.shown_offset))?;
+-        panel.region(panel.hidden_offset)?;
+-        eprintln!("panel placement target=({},{}) hidden={} axis={} work-bottom={} gap={}", panel.origin_x, panel.shown_offset, panel.hidden_offset, if vertical { "y" } else { "x" }, info.rcWork.bottom, host.map_or(0., |host| host.bottom_gap));
++        panel.visual.SetOffset(panel.position(panel.shown_offset.get()))?;
++        panel.region(panel.hidden_offset.get())?;
++        eprintln!("panel placement target=({},{}) hidden={} axis={} work-bottom={} gap={}", panel.origin_x.get(), panel.shown_offset.get(), panel.hidden_offset.get(), if vertical { "y" } else { "x" }, info.rcWork.bottom, host.map_or(0., |host| host.bottom_gap));
+         Ok(panel)
+     }
+ 
++    pub fn set_auto_hide(&self, enabled: bool) {
++        self.auto_hide.set(enabled);
++    }
++
++    pub fn set_edge(&self, edge: PanelEdge) -> windows_core::Result<()> {
++        if self.edge.get() == edge {
++            return Ok(());
++        }
++
++        let placement = PanelPlacement::new(edge, (self.width, self.height), self.work_clip, self.gap);
++        self.started.set(None);
++        unsafe { KillTimer(self.hwnd, REGION_TIMER); }
++        self.edge.set(edge);
++        self.vertical.set(placement.vertical);
++        self.origin_x.set(placement.cross);
++        self.shown_offset.set(placement.shown);
++        self.hidden_offset.set(placement.hidden);
++        self.visual.SetOffset(self.position(placement.shown))?;
++
++        let shown = self.transition.get().desired;
++        let offset = if shown { placement.shown } else { placement.hidden };
++        self.from_x.set(offset);
++        self.region(offset)?;
++
++        if !shown {
++            if let Some(shadow) = &self.shadow { shadow.hide(); }
++            unsafe {
++                ShowWindow(self.hwnd, SW_HIDE);
++                if SetWindowPos(self.hwnd, HWND_TOPMOST, self.screen_origin.0, self.screen_origin.1, 0, 0, SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER) == 0 {
++                    return Err(windows_core::Error::from_thread());
++                }
++            }
++            self.native_delta.set((0, 0));
++        }
++
++        Ok(())
++    }
++
+     pub fn register_hotkey(&self, key: (u32,u32)) -> windows_core::Result<()> {
+         if self.hotkey.get() == Some(key) { return Ok(()); }
+         if self.hotkey.get().is_some() { return Err(windows_core::Error::from_hresult(windows_core::HRESULT(0x80070057u32 as i32))); }
+@@ -194,7 +242,12 @@ impl Panel {
+         Ok(())
+     }
+     fn position(&self, offset: f32) -> Vector3 {
+-        if self.vertical { Vector3 { x: self.origin_x, y: offset, z: 0. } } else { Vector3 { x: offset, y: 0., z: 0. } }
++        PanelPlacement {
++            vertical: self.vertical.get(),
++            cross: self.origin_x.get(),
++            shown: self.shown_offset.get(),
++            hidden: self.hidden_offset.get(),
++        }.position(offset)
+     }
+     pub fn show(&self) -> windows_core::Result<()> {
+         self.prepare_frame()?;
+@@ -221,7 +274,7 @@ impl Panel {
+ 
+     fn region(&self, x: f32) -> windows_core::Result<()> {
+         let position = self.position(x);
+-        let target = self.position(self.shown_offset);
++        let target = self.position(self.shown_offset.get());
+         let dx = ((position.x-target.x)*self.scale).round() as i32;
+         let dy = ((position.y-target.y)*self.scale).round() as i32;
+         let previous = self.native_delta.get();
+@@ -259,7 +312,7 @@ impl Panel {
+         let (a, b) = if show { ((0.1, 0.9), (0.2, 1.)) } else { ((0.7, 0.), (1., 0.5)) };
+         let eased = cubic(progress, a, b);
+ 
+-        let to = if show { self.shown_offset } else { self.hidden_offset };
++        let to = if show { self.shown_offset.get() } else { self.hidden_offset.get() };
+         self.region(self.from_x.get() + (to - self.from_x.get()) * eased)?;
+         if progress >= 1. {
+             unsafe { KillTimer(self.hwnd, REGION_TIMER); }
+@@ -277,6 +330,7 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, w: WPARAM, l: LPARA
+     let Some(panel) = weak.upgrade() else { return unsafe { DefSubclassProc(hwnd, message, w, l) }; };
+     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+         match message {
++            CAN_HIDE => return Some(panel.auto_hide.get() as isize),
+             WM_TIMER if w == REGION_TIMER => { if let Err(error) = panel.sync_region() { eprintln!("panel region: {error}"); } return Some(0); }
+             WM_SHOWWINDOW if w == 0 => { if let Some(shadow) = &panel.shadow { shadow.hide(); } }
+             WM_SHOWWINDOW if w != 0 => {
+@@ -290,14 +344,14 @@ unsafe extern "system" fn subclass(hwnd: HWND, message: u32, w: WPARAM, l: LPARA
+                 return Some(0);
+             }
+             HIDE => { let _ = panel.animate(false); return Some(0); }
+-            WM_ACTIVATE if w & 0xffff == WA_INACTIVE as usize => { let _ = panel.animate(false); }
+-            WM_CLOSE if !panel.transition.get().closed => { let _ = panel.animate(false); return Some(0); }
++            WM_ACTIVATE if w & 0xffff == WA_INACTIVE as usize && panel.auto_hide.get() => { let _ = panel.animate(false); }
++            WM_CLOSE if !panel.transition.get().closed => { if panel.auto_hide.get() { let _ = panel.animate(false); } return Some(0); }
+             FINISHED => {
+                 eprintln!("panel completed generation={w}");
+                 if panel.transition.get().is_current(w) {
+                     unsafe { KillTimer(hwnd, REGION_TIMER); }
+                     panel.started.set(None);
+-                    let x = if panel.transition.get().desired { panel.shown_offset } else { panel.hidden_offset };
++                    let x = if panel.transition.get().desired { panel.shown_offset.get() } else { panel.hidden_offset.get() };
+                     let _ = panel.region(x);
+                 }
+                 if panel.transition.get().should_hide(w) { eprintln!("panel completed hide generation={w}"); if let Some(shadow) = &panel.shadow { shadow.hide(); } unsafe { ShowWindow(hwnd, SW_HIDE); if SetWindowPos(hwnd, HWND_TOPMOST, panel.screen_origin.0, panel.screen_origin.1, 0, 0, SWP_NOSIZE|SWP_NOACTIVATE|SWP_NOOWNERZORDER)!=0 { panel.native_delta.set((0,0)); } } }
+diff --git a/src/native/winui/window/panel/edge.rs b/src/native/winui/window/panel/edge.rs
+new file mode 100644
+index 0000000..12606d9
+--- /dev/null
++++ b/src/native/winui/window/panel/edge.rs
+@@ -0,0 +1,111 @@
++use crate::PanelEdge;
++use windows_numerics::Vector3;
++
++#[derive(Clone, Copy, Debug, PartialEq)]
++pub(super) struct PanelPlacement {
++    pub vertical: bool,
++    pub cross: f32,
++    pub shown: f32,
++    pub hidden: f32,
++}
++
++impl PanelPlacement {
++    pub fn new(edge: PanelEdge, size: (f32, f32), work: (f32, f32, f32, f32), gap: f32) -> Self {
++        let (width, height) = size;
++        let (left, top, right, bottom) = work;
++        let center_x = (left + right - width) / 2.;
++        let center_y = (top + bottom - height) / 2.;
++
++        match edge {
++            PanelEdge::Top => Self {
++                vertical: true,
++                cross: center_x,
++                shown: top + gap,
++                hidden: top - height - 1.,
++            },
++            PanelEdge::Bottom => Self {
++                vertical: true,
++                cross: center_x,
++                shown: bottom - gap - height,
++                hidden: bottom + 1.,
++            },
++            PanelEdge::Left => Self {
++                vertical: false,
++                cross: center_y,
++                shown: left + gap,
++                hidden: left - width - 1.,
++            },
++            PanelEdge::Right => Self {
++                vertical: false,
++                cross: center_y,
++                shown: right - gap - width,
++                hidden: right + 1.,
++            },
++        }
++    }
++
++    pub fn position(self, offset: f32) -> Vector3 {
++        if self.vertical {
++            Vector3 {
++                x: self.cross,
++                y: offset,
++                z: 0.,
++            }
++        } else {
++            Vector3 {
++                x: offset,
++                y: self.cross,
++                z: 0.,
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn every_edge_has_a_centered_target_and_an_outside_hidden_position() {
++        for scale in [1., 1.25, 1.5, 1.75, 2., 2.5] {
++            let work = (40. / scale, 60. / scale, 1920. / scale, 1040. / scale);
++            let size = (600., 500.);
++
++            for edge in [
++                PanelEdge::Top,
++                PanelEdge::Right,
++                PanelEdge::Bottom,
++                PanelEdge::Left,
++            ] {
++                let placement = PanelPlacement::new(edge, size, work, 12.);
++                let shown = placement.position(placement.shown);
++                let hidden = placement.position(placement.hidden);
++
++                if placement.vertical {
++                    assert!((shown.x + size.0 / 2. - (work.0 + work.2) / 2.).abs() < 0.001);
++                } else {
++                    assert!((shown.y + size.1 / 2. - (work.1 + work.3) / 2.).abs() < 0.001);
++                }
++
++                match edge {
++                    PanelEdge::Top => {
++                        assert!((shown.y - work.1 - 12.).abs() < 0.001);
++                        assert!(hidden.y + size.1 < work.1);
++                    }
++                    PanelEdge::Bottom => {
++                        assert!((work.3 - shown.y - size.1 - 12.).abs() < 0.001);
++                        assert!(hidden.y > work.3);
++                    }
++                    PanelEdge::Left => {
++                        assert!((shown.x - work.0 - 12.).abs() < 0.001);
++                        assert!(hidden.x + size.0 < work.0);
++                    }
++                    PanelEdge::Right => {
++                        assert!((work.2 - shown.x - size.0 - 12.).abs() < 0.001);
++                        assert!(hidden.x > work.2);
++                    }
++                }
++            }
++        }
++    }
++}

@@ -1,0 +1,50 @@
+Compact preferences and final native integration, 2026-11-17.
+
+Native source chain:
+  motion-panel-reactor -> compact-panel-reactor -> corner-panel-reactor.
+  prepare-compact.ps1 and prepare-corners.ps1 verify source and patch hashes.
+  corner-cleanup-replay-2 reproduced all final native file hashes from a fresh copy.
+  reactor-corners.patch SHA256:
+    54BB759D5EC6ABDF95CF940965CFBF52743F003F07C5CE95D9200DB0920C08C1
+
+Final native test log: native-tests.log, 19 passed.
+  Existing region/AA/shadow/motion tests, all four placement edges at six scales,
+  owned queue shutdown/drain/WM_QUIT and external queue preservation.
+  Startup-failure and actual multi-panel lifecycle evidence is in
+  ../corners/queue-cleanup/RESULTS.txt.
+
+Final real-window probe: final-run.log, exit 0.
+  Executable SHA256:
+    E788977877AC662F3FCAD07D1510A00BDEEC201B9F2E679DB162CE9FFFFCAFA5
+  Top/Right/Bottom/Left target bounds, 600x500 DIPs, 12-DIP work-area gap.
+  Auto-hide on deactivation; shortcut-only survives deactivation and WM_CLOSE.
+  Reopen, hotkey hide, hidden reposition and animation reversal.
+  The probe never takes foreground focus.
+  Native HWND DPI in this run: 96. Geometry tests at other scales do not prove
+  physical high-DPI HWND rendering. Child-XAML scale evidence is described separately
+  in ../corners/RESULTS.txt; no physical high-DPI desktop claim is made.
+
+Reproduction after preparing the native forks, from the repository root:
+  Set CARGO_TARGET_DIR to a persistent build directory, CARGO_BUILD_JOBS=1.
+  cargo build --manifest-path diagnostics/processes-panel/placement-probe/Cargo.toml --locked --offline
+  Run uniproc-compact-native-probe.exe in the interactive desktop session.
+  It closes its own window after approximately nine seconds.
+
+Application checks:
+  Full workspace suite passed: 598 tests, 7 ignored.
+  Final focused checks passed after correcting compact GPU defaults:
+    two desktop compact-settings/two-window tests and one storage isolation test.
+  Final route test passed: settings pages do not replace the remembered working
+  page, and route changes do not redraw MainWindow.
+  Ordinary workspace/all-targets check passed.
+
+Real Uniproc verification used the service and native controls, without UI Automation:
+  Settings > Compact view opened from the global page.
+  Show compact view created the second window in the same application.
+  Choosing Right moved it to x1308,y266 at 600x500 on the 1920x1080 monitor.
+  Shortcut-only remained visible when focus returned to the full window.
+  The compact footer gear reused the existing full window and navigated it from
+  Processes back to Compact view settings.
+  Original Bottom and transient choices were restored after verification.
+  Short option labels avoid clipping; the compact default table contains only
+  Name, CPU and Memory. Full-profile defaults and pins remain independent.

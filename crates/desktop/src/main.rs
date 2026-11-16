@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod app;
+#[cfg(feature = "panel-preview")]
+mod compact_window;
 mod frame_ready;
 mod layouts;
 mod pages;
@@ -9,16 +11,16 @@ mod platform;
 mod route_memory;
 mod routes;
 
+mod menu;
+#[cfg(test)]
+mod services_e2e;
+mod table_events;
 #[cfg(test)]
 mod test_agent;
 #[cfg(test)]
-mod test_system;
-#[cfg(test)]
 mod test_support;
 #[cfg(test)]
-mod services_e2e;
-mod menu;
-mod table_events;
+mod test_system;
 mod tracing_init;
 mod window_press;
 mod xaml_resources;

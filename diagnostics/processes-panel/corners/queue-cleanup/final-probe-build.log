@@ -1,0 +1,9 @@
+warning: Cargo.toml: file `D:\projects\uniproc\target\corner-probe\main.rs` found to be present in multiple build targets:
+  * `bin` target `corner-final-probe`
+  * `bin` target `corner-motion-probe`
+warning: `corner-final-probe` (manifest) generated 1 warning
+   Compiling windows-reactor-pre v0.108.0 (D:\projects\uniproc\target\agent-corner-reactor)
+   Compiling guinea-winui v0.36.0 (D:\projects\guinea\target\early-guinea-winui)
+   Compiling guinea v0.36.0
+   Compiling corner-final-probe v0.0.0 (D:\projects\uniproc\target\corner-probe)
+    Finished `dev` profile [unoptimized] target(s) in 35.12s

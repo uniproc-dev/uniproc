@@ -5,18 +5,19 @@ use amethystate::Store;
 use app_contracts::l10n::L10n;
 use domain::features::activity::ActivityFeature;
 use domain::features::agents::AgentsFeature;
+use domain::features::compact::CompactFeature;
+#[cfg(feature = "panel-preview")]
+use domain::features::compact::settings::CompactSettings;
 use domain::features::process_chart::ProcessChartFeature;
 use domain::features::window_presentation::ApplicationPresentationPlugin;
 use guinea::prelude::*;
-#[cfg(feature = "panel-preview")]
-use guinea::winui::{PanelHost, PanelMaterial};
 use guinea::winui::Window;
 use guinea_plugin_l10n::{L10nConfig, L10nPlugin};
 use guinea_plugin_single_instance::{SingleInstanceConfig, SingleInstancePlugin};
+#[cfg(feature = "panel-preview")]
+use guinea_plugin_store::StoreAccess;
 use guinea_plugin_store::amethystate::store::OnUnreadable;
 use guinea_plugin_store::{StoreConfig, StorePlugin};
-#[cfg(feature = "panel-preview")]
-use ui::theme::radius::Overlay;
 
 use crate::layouts::MainWindow;
 use crate::meta;
@@ -41,6 +42,7 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
     }
 
     app.plugin::<ApplicationPresentationPlugin>(())?;
+    app.install::<CompactFeature>()?;
     app.install::<ProcessChartFeature>()?;
     app.install::<AgentsFeature>()?;
     app.install::<ActivityFeature>()?;
@@ -62,16 +64,11 @@ fn window(store: &Store) -> anyhow::Result<Window> {
             .at(crate::routes::ProcessesRoute::Overview);
 
         #[cfg(feature = "panel-preview")]
-        let panel = panel.named("process-panel").host(
-            PanelHost::new(600.0, 500.0)
-                .bottom_centered(12.0)
-                .material(PanelMaterial::Acrylic)
-                .corner_radius(Overlay)
-                .border(true)
-                .noise_opacity(0.02)
-                .shade_opacity(0.08)
-                .shadow(true),
-        );
+        let panel = panel
+            .named("process-panel")
+            .host(crate::compact_window::host(
+                &store.try_settings::<CompactSettings>()?,
+            ));
 
         return Ok(panel);
     }
@@ -85,9 +82,22 @@ fn window(store: &Store) -> anyhow::Result<Window> {
         route
     };
 
-    Ok(Window::of::<MainWindow>()
+    #[cfg(debug_assertions)]
+    let route = match std::env::var("UNIPROC_PROFILE_ROUTE") {
+        Ok(saved) => Route::restore(&saved)
+            .ok_or_else(|| anyhow::anyhow!("unknown profile route: {saved}"))?,
+        Err(std::env::VarError::NotPresent) => route,
+        Err(error) => return Err(error.into()),
+    };
+
+    let window = Window::of::<MainWindow>()
         .title(meta::WINDOW_TITLE)
-        .at(route))
+        .at(route);
+
+    #[cfg(feature = "panel-preview")]
+    let window = window.named("full-main");
+
+    Ok(window)
 }
 
 #[cfg(test)]
@@ -96,6 +106,7 @@ pub fn with_fakes(app: &mut FeatureBuilder, deps: PlatformDeps) -> anyhow::Resul
     let StorePlugin(store, _) = install_store(app, StoreConfig::in_memory())?;
     app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;
     app.plugin::<domain::features::window_presentation::ApplicationPresentationPlugin>(())?;
+    app.install::<CompactFeature>()?;
     app.install::<domain::features::process_chart::ProcessChartFeature>()?;
     app.install::<crate::test_agent::FakeAgentFeature>()?;
     app.install::<ActivityFeature>()?;

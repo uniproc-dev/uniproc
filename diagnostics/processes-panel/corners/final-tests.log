@@ -1,0 +1,23 @@
+   Compiling windows-reactor-pre v0.108.0 (D:\projects\uniproc\target\agent-corner-reactor)
+    Finished `test` profile [unoptimized] target(s) in 31.22s
+     Running unittests src\lib.rs (C:/Users/ignat/AppData/Local/Temp/guinea-panel-build\debug\deps\windows_reactor-416a7579988a627a.exe)
+
+running 15 tests
+test native::winui::window::panel::tests::bottom_panel_never_covers_taskbar_during_animation ... ok
+test native::winui::window::panel::shadow::tests::shadow_and_body_share_integer_motion_at_fractional_dpi ... ok
+test native::winui::window::panel::tests::clipping_respects_left_and_top_taskbars ... ok
+test native::winui::window::panel::tests::noise_tiles_preserve_physical_pixel_size ... ok
+test native::winui::window::panel::tests::curves_keep_screen_edge_endpoints_and_order ... ok
+test native::winui::window::panel::tests::physical_clip_and_input_region_follow_content_at_non_default_dpi ... ok
+test native::winui::window::panel_state::tests::reversed_hide_cannot_hide_reopened_window ... ok
+test native::winui::window::panel_state::tests::duplicate_request_preserves_pending_completion ... ok
+test native::winui::window::panel_state::tests::terminal_close_rejects_requests_and_late_completion ... ok
+test native::winui::window::panel::shadow::tests::shadow_matte_has_fractional_corner_coverage ... ok
+test native::winui::window::panel::tests::rounded_region_cuts_corners_and_keeps_workarea_clip ... ok
+test native::winui::window::panel::tests::native_origin_motion_keeps_the_workarea_edge_and_reaches_full_height ... ok
+test native::winui::window::panel::tests::native_region_keeps_fractional_corner_coverage ... ok
+test native::winui::window::panel::shadow::tests::shadow_is_soft_outside_rounded_panel_and_empty_inside ... ok
+test native::winui::window::panel::tests::motion_geometry_matrix_all_scales_radii_and_fractional_steps ... ok
+
+test result: ok. 15 passed; 0 failed; 0 ignored; 0 measured; 340 filtered out; finished in 0.59s
+

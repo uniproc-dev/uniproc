@@ -1,5 +1,7 @@
 #[derive(guinea::Mark, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ProcessesSettingsMark {
+    ViewMode,
+    GroupByType,
     Back,
     ColumnsGroup,
     SectionsGroup,

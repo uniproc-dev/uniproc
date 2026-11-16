@@ -19,6 +19,7 @@ pub fn install_with(h: &mut Harness, deps: PlatformDeps) -> Store {
             app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;
             app.plugin::<domain::features::window_presentation::ApplicationPresentationPlugin>(())?;
             app.install::<domain::features::process_chart::ProcessChartFeature>()?;
+            app.install::<domain::features::compact::CompactFeature>()?;
             Ok(store)
         })
         .unwrap();

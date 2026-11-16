@@ -1,0 +1,308 @@
+Результат: готовый native alpha fix относительно чистого motion baseline. Не коммитился.
+
+Изменены только:
+  target/agent-corner-reactor/src/native/winui/window/panel.rs
+  target/agent-corner-reactor/src/native/winui/window/panel/transparency_bindings.rs (новый generated binding)
+
+Механизм:
+  Windows.UI.Composition transparent color brush через Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop.
+  Этот интерфейс принимает Windows.UI.Composition brush, а не Microsoft.UI.Composition brush.
+  Если Windows DispatcherQueue отсутствует, CreateDispatcherQueueController создаёт её на текущем потоке;
+  controller удерживается в Panel до уничтожения host. Existing queue не заменяется.
+  DwmEnableBlurBehindWindow с включением и off-client region (-1,-1,0,0) включает прозрачное backing-композитирование.
+  Вызов находится в prepare_frame и проверяет HRESULT.
+  Нет renderer, desktop sampling в продукте, threshold/lookup радиусов или отказа от AA.
+  panel_region, RectangleClip, material/noise/frame и shadow.rs сохранены.
+  Добавлен геометрический motion regression 12060 случаев. Старый AA regression не ослаблен.
+
+Итоговые проверки (summary.json):
+  Native production Window, реальный HWND DPI96, 600x500 DIP:
+    Dark request: 5 radii x 2 shadow states x 4 corners =40; Black=0, ChangedNonblack=0.
+    Light request: та же матрица40; Black=0, ChangedNonblack=0.
+    Радиусы0/4/8/12/16; image diff — каждый20x20 corner, а не только прежние4пикселя.
+    Перед capture работают реальные native geometry/input assertions; затем только свои settled HWND
+    смещены вправо на480 physical px, чтобы исключить перекрытие другим topmost panel.
+    Все эти перемещения — только harness, не product fix.
+  Actual child-XAML rasterization, 240x200 DIP:
+    6 scales1/1.25/1.5/1.75/2/2.5 x5 radii x2 shadow states x4 corners =240.
+    Все240: Black=0, ChangedNonblack=0. Каждая r*.log содержит readback OverrideScale,
+    XamlRoot.RasterizationScale и noise scale. HWND остаётся DPI96.
+  Native motion: Dark/Light x shadow on/off, show/hide/reverse/reopen:
+    251 captured frames, 900 corner samples, Black=0; no foreground activation; workareaFailures=0.
+    Все4 процесса сами вышли с code0; логи содержат native input/workarea checks и shadow lifetime.
+  cargo native panel+shadow tests:15 passed,0failed,0ignored. Включают исходный
+    native_region_keeps_fractional_corner_coverage и новый motion_geometry_matrix... (12060 cases).
+  Прежние4 black positions r8 (3,0),(2,1),(1,2),(0,3) точно принимают каждый из двух
+    собственных background colors; backing-pixels.json. Это compositing evidence, не доказательство alpha=0.
+  Patch применён к отдельной baseline-копии; результаты совпадают с финальными файлами по тексту.
+
+Ограничения:
+  Child-XAML matrix — настоящий XAML rasterization, не transform/геометрическая имитация.
+  Это другой DesktopWindowXamlSource, не production Window root. QI Window->DesktopWindowXamlSource
+  вернул E_NOINTERFACE. Public rootbridge override production Window не получен.
+  Physical/native HWND DPI120/144/168/192/240 не проверен. Desktop scale не менялся.
+  Свежая EnumDisplayMonitors из этого процесса вернула один monitor96x96; исторический predecessor
+  monitors.txt перечислял два96x96. Не утверждаю проверку второго монитора текущим прогоном.
+  Animated pixel matrix — DPI96/r8; motion geometry отдельно6scales/5radii/2directions/201positions.
+  Полную animated-pixel матрицу остальных radii/scales не выдаю за выполненную.
+  Старые перекрытые capture и transient acrylic-background RGB changes не засчитаны; clean-* и
+  child-xaml-* — финальные последовательные серии без этих ошибок. No stale geometric candidate shipped.
+  Этот фикс не меняет position/auto-hide API и не зависит от bottom placement. Parent может отдельно
+  интегрировать свой edge/layout/policy patch; HRGN/envelope merge с моей стороны отсутствует.
+
+Точные команды, cwd D:/projects/uniproc:
+  $env:CARGO_TARGET_DIR='C:/Users/ignat/AppData/Local/Temp/guinea-panel-build'
+  $env:CARGO_BUILD_JOBS='1'; $env:CARGO_INCREMENTAL='0'; $env:RUSTC_WRAPPER=''
+  cargo build --manifest-path target/corner-probe/Cargo.toml --bin corner-final-probe --bin corner-motion-probe --offline -j1
+    PASS (final-build.log; warning только об общем main.rs двух bin targets)
+  cargo test --manifest-path target/agent-corner-reactor/Cargo.toml --offline -j1 native::winui::window::panel -- --nocapture
+    PASS15/15 (final-tests.log)
+  $env:CORNER_ONE='1'; Remove-Item Env:CORNER_SMALL,Env:CORNER_XAML_SCALE,Env:CORNER_LIGHT -ErrorAction SilentlyContinue
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File target/corner-probe/final-controlled.ps1
+    dark PASS40/40; результаты скопированы в clean-dark/
+  $env:CORNER_LIGHT='1'
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File target/corner-probe/final-controlled.ps1
+    light PASS40/40; результаты скопированы в clean-light/
+  Remove-Item Env:CORNER_LIGHT -ErrorAction SilentlyContinue
+  & target/corner-probe/motion.ps1
+    PASS251frames/900corner samples (motion.log, motion/results.json)
+  & target/corner-probe/build-scale.ps1
+    Воспроизводимая сборка диагностического child-source binary: временно подставляет frozen
+    scale-validation-panel.rs ТОЛЬКО в собственной копии, в finally восстанавливает исходные bytes.
+    Этот helper подготовлен после исходной успешной ручной сборки (scale-build.log); повторно не запускался.
+  & target/corner-probe/run-scales.ps1
+    child-XAML PASS240/240; финальные scale2/2.5 прогоны повторены отдельно:
+  $env:CORNER_SMALL='1'; $env:CORNER_XAML_SCALE='2'
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File target/corner-probe/scale-matrix.ps1
+    PASS40/40, scale2-shift.log
+  $env:CORNER_XAML_SCALE='2.5'
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File target/corner-probe/scale-matrix.ps1
+    PASS40/40, clean-scale25.log
+  & target/corner-probe/monitors.ps1
+    monitors.txt
+  git apply --check --unsafe-paths --directory=target/corner-probe/patch-check diagnostics/processes-panel/corners/native.patch
+    PASS на чистой baseline-копии (до последующего успешного apply); replay text match для обоих файлов.
+
+Артефакты:
+  native.patch — интегрируемый patch, только два native files.
+  hashes.json — baseline/final SHA256, включая unchanged shadow, и SHA256 patch.
+  probe-binary-hashes.json — фактически захешированные binaries.
+  summary.json — финальные агрегаты; clean-dark/, clean-light/, child-xaml-*/ — rawPNG+JSON+logs.
+  native96-corners.png и child-xaml-corners.png — nearest-neighbour увеличения raw corner samples.
+  motion/ — raw frame samples и native lifecycle logs.
+  backing-pixels.json + initial-two-backings/ — конкретный background passthrough прежних black pixels.
+  validation-only-scale.patch и probe-sources/ — диагностика, не продуктовый patch.
+  Native working copy Cargo.toml совпадает с baseline (SHA068DCE1551D793469BAE1D839C49000CB6819CF4A07B8AF1553A295E3AADD145).
+  Основной product code/Cargo/lock/build.ps1/prepare-corners.ps1/motionbaseline/foreign checkout не правились.
+  CUA/UIA/@oai/sky не использовались. PID17236 не менялся и не перезапускался.
+  Crash PIDs25424/36428 завершены через elevated path-verified cleanup; финальная проверка HasExited=True
+  (cleanup-final.log). Это объясняет видимые оставшиеся process objects, не живые пробы.
+
+
+=== Lifecycle review и воспроизводимый генератор ===
+Дополнение: lifecycle review — 2 панели на одном UI thread, release первой, затем третья.
+
+Точный результат: PASS runtime-сценария, exit0, 9 Windows.System.DispatcherQueue callbacks,
+43 capture iterations /40 pixel samples. Не воспроизведены crash, остановка rendering или
+потеря queue при закрытии первой панели. Native alpha fix и native.patch НЕ изменены.
+
+Фактическая последовательность (native.log):
+  Panel1 HWND15208440: owns_controller=true.
+  Panel2 HWND15997880 создана на том же UI thread46636: owns_controller=false.
+  Обе панели одновременно существуют до CLOSE id=1.
+  COMPONENT_DROP id=1 -> CONTROLLER_RELEASED hwnd15208440 owned=true.
+  Только после этого INSPECT id=2 tag=first-dropped; TryEnqueue=True и callback выполнен.
+  Panel2 hidden=False/True checks прошли в нужном порядке, тот же HWND после reopen.
+  Panel3 HWND15734888 создана: owns_controller=false, queue identity та же.
+  Panel2 закрыта. Panel3 hide/show и дальнейшие tick updates продолжаются.
+  Panel3 закрыта -> APP_RETURN callbacks=9 failed=false.
+  queue_after_release остаётся той же и после освобождения ссылки последней панели.
+
+Важно: CONTROLLER_RELEASED означает освобождение внешней COM-ссылки _queue через Drop,
+а не доказательство уничтожения самого WinRT controller object.
+Diagnostic wrapper сохраняет момент release на месте автоматического drop этого поля:
+  drop(self.inner.take()); затем GetForCurrentThread и лог.
+Не удерживает дополнительных queue/controller references между проверками.
+observation-only.patch не предназначен для интеграции.
+
+Render proof:
+  Panel1:8 samples; Panel2:20; Panel3:12.
+  В каждой видны оба реальные цвета ticking XAML Border: (36,130,190) и (45,190,130).
+  После открытия Panel3 (т.е. заведомо после release первой) ещё4 samples Panel2 содержат
+  оба цвета. Это подтверждает новую отрисовку второй, а не один сохранённый front buffer.
+  Нет foreground activation. Окна probe закрыты; scene free.
+  Это точечный lifecycle test, не повтор DPI/AA матрицы.
+
+API contract и остающаяся проблема teardown:
+  https://learn.microsoft.com/en-us/windows/win32/api/dispatcherqueue/nf-dispatcherqueue-createdispatcherqueuecontroller
+    Для DQTYPE_THREAD_CURRENT caller обязан вызвать ShutdownQueueAsync до выхода потока,
+    продолжая pump messages до завершения IAsyncAction. Повторное Create на потоке с queue — ошибка.
+  https://learn.microsoft.com/en-us/uwp/api/windows.system.dispatcherqueuecontroller?view=winrt-28000
+    Работающий event loop удерживает queue и controller. Release пользовательской ссылки
+    не завершает очередь; dispose и thread/loop lifetime — разные события.
+  https://learn.microsoft.com/en-us/uwp/api/windows.system.dispatcherqueuecontroller.shutdownqueueasync?view=winrt-28000
+    ShutdownQueueAsync явно останавливает queue после обработки оставшейся работы.
+
+Вывод review:
+  Разрушение первой панели само по себе не убивает очередь — подтверждено тестом и контрактом.
+  Однако текущая per-panel _queue теряет управляемый controller при закрытии первой панели;
+  последующие панели используют существующую queue и не получают controller для rundown.
+  В patch нет ShutdownQueueAsync/pump-until-complete перед выходом UI thread. Поэтому текущий
+  Drop<IUnknown> нельзя выдавать за завершённое соблюдение shutdown-контракта.
+  Утечку в байтах/рост памяти этим тестом не измерял; runtime failure не воспроизведён.
+  Не исправлял, как поручено. Для отдельной правки потребуется owner на уровне UI thread /
+  message-loop lifetime; вызывать shutdown из Drop первой панели нельзя, пока её queue нужна второй.
+  Это предложение по месту владения, не уже реализованный fix.
+
+Команды, cwd D:/projects/uniproc:
+  $env:CARGO_TARGET_DIR='C:/Users/ignat/AppData/Local/Temp/guinea-panel-build'
+  $env:CARGO_BUILD_JOBS='1'; $env:CARGO_INCREMENTAL='0'; $env:RUSTC_WRAPPER=''
+  Copy-Item target/corner-probe/lifecycle-observed-panel.rs target/agent-corner-reactor/src/native/winui/window/panel.rs -Force
+  try { cargo build --manifest-path target/corner-probe/Cargo.toml --bin corner-lifecycle-probe --offline -j1 }
+  finally { Copy-Item target/corner-probe/lifecycle-original-panel.rs target/agent-corner-reactor/src/native/winui/window/panel.rs -Force }
+    PASS, lifecycle-build.log. Лишь tracing заменяет тип поля на wrapper с одним Option<IUnknown>.
+  & target/corner-probe/lifecycle.ps1
+    PASS, lifecycle-run.log, lifecycle/result.txt, lifecycle/native.log, lifecycle/pixels.json.
+  Для повторения подготовлен target/corner-probe/build-lifecycle.ps1 с тем же build/restore и --locked;
+  сам helper отдельно не запускался, фактические вышеуказанные команды выполнены.
+
+Генератор transparency_bindings.rs теперь полностью воспроизводим:
+  diagnostics/processes-panel/corners/transparency-generator/Cargo.toml
+  diagnostics/processes-panel/corners/transparency-generator/Cargo.lock
+  diagnostics/processes-panel/corners/transparency-generator/src/main.rs
+  windows-bindgen = =0.100.0; windows-default/windows-metadata =0.100.0 в lock.
+  .input(C:/Users/ignat/.nuget/packages/microsoft.windowsappsdk.interactiveexperiences/2.1.6/metadata/10.0.18362.0)
+  + .input_default() (Windows.winmd и Windows.Win32.winmd из windows-default0.100.0)
+  .minimal().dead_code(); БЕЗ flat.
+  Filters:
+    Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop
+    Windows.UI.Composition.Compositor::CreateColorBrush
+    Windows.UI.Composition.CompositionColorBrush::Color
+    Windows.System.DispatcherQueue::GetForCurrentThread
+  Полные input paths + SHA256: transparency-generator/inputs-sha256.json.
+  WinUI XAML winmd для ЭТОГО генератора не нужен.
+
+Фактически выполненная команда воспроизведения:
+  $env:CARGO_TARGET_DIR='C:/Users/ignat/AppData/Local/Temp/corner-bindgen-build'
+  $env:CARGO_BUILD_JOBS='1'; $env:CARGO_INCREMENTAL='0'; $env:RUSTC_WRAPPER=''
+  cargo run --manifest-path diagnostics/processes-panel/corners/transparency-generator/Cargo.toml --locked --offline -j1 -- D:/projects/uniproc/target/corner-probe/reproduced-transparency-final.rs
+    PASS, transparency-generator/reproduction.log.
+  Получен точно исходный SHA256:
+    7709B86291F9283440A9DCA1B0AAE4A62FD0853075217BC211B6EEEA22D91CDB
+  Обе проверки generation дали byte-identical output; native bindings не перезаписывались.
+
+Native panel SHA256 после теста и восстановления:
+  453ABB02D8407697EC8B022F547EACFE07B834CE7F8E282F9F8D66F180C1A50A
+  Совпадает с принятым alpha-fix. Product/parent forks, user PID17236 не затрагивались.
+
+
+=== Final lifecycle fix ===
+Final queue lifecycle cleanup — implemented and checked.
+
+Native scope: D:/projects/uniproc/target/agent-corner-reactor only.
+Changed-file inventory + full SHA256: INVENTORY.txt and hashes.json.
+Incremental patch: cleanup-over-alpha.patch, based on accepted panel SHA453ABB02D8407697EC8B022F547EACFE07B834CE7F8E282F9F8D66F180C1A50A.
+Complete patch against clean motion fork: full-motion-baseline.patch.
+Both patches passed git apply --check and actual replay in isolated partial source trees;
+all replayed native files match final working copy text (patch-replay.log).
+
+Implementation:
+  app/mod.rs common run creates one RunQueue scope after UI-thread initialization.
+  Window bridge exposes scope creation; panel install only calls system_queue::ensure().
+  Scope owns Rc<RefCell<Option<Windows.System.DispatcherQueueController>>>. TLS keeps only Weak.
+  No controller field remains in Panel. Closing first/second panels cannot drop shared owner.
+  If current thread already has a Windows.System queue, ensure borrows it and leaves slot empty.
+  If queue is absent, controller is created on current thread and retained by common run.
+  A panel outside common run without an external queue returns E_UNEXPECTED rather than creating an unmanaged queue.
+
+  After Application::Start returns, cleanup still drops host, callbacks, timers,
+  local registrations and application in the original order. Then scope.finish runs.
+  Only an owned controller receives ShutdownQueueAsync. Kernel event completion +
+  MsgWaitForMultipleObjectsEx(QS_ALLINPUT,MWMO_INPUTAVAILABLE) and Peek/Translate/DispatchMessage
+  pump until IAsyncAction completes; GetResults propagates the async result.
+  WM_QUIT is removed only temporarily, recorded and reposted by a guard with its exit code.
+  Callback/startup error has priority over Start error, then shutdown error; cleanup is executed
+  even when startup or Start failed. No panel Drop performs queue shutdown.
+
+  Getter handling is intentionally via generated IDispatcherQueueStatics ABI:
+  windows-core0.100 maps null into Err(Error::empty), whose code is S_OK in this configuration.
+  Raw HRESULT + raw pointer distinguish S_OK/null and expected E_POINTER from arbitrary failure.
+  Factory-cache errors are propagated unchanged. E_ACCESSDENIED is covered explicitly.
+  No GetForCurrentThread().is_err() fallback remains in production panel/helper.
+
+Evidence:
+  final-native-tests.log:18 passed,0failed (original AA + motion12060, shadow,
+    panel state, three system queue tests).
+  final-startup-test.log:1 passed; real hidden native Panel creates queue in common run,
+    startup returns original E_INVALIDARG0x80070057; ShutdownCompleted observed before run returns;
+    returned error remains0x80070057.
+  system queue tests use real current-thread CoreMessaging queues on STA threads:
+    owned_queue_drains_and_preserves_quit: shutdown-event work drained, ShutdownCompleted observed,
+      TryEnqueue after shutdown false, original WM_QUIT wParam0x413 retained.
+    external_queue_is_not_owned_or_stopped: owner slot remains empty; queue accepts new work after
+      scope.finish; external caller later shuts it down and queued work runs.
+    only_null_queue_is_missing: S_OK/null and E_POINTER are absent; E_ACCESSDENIED stays an error.
+
+  owned-native.log / external-native.log: two actual App::run_component multi-panel runs.
+    First and second coexist. First closes; second remains active, hides/reopens; third opens.
+    Second closes; third hides/reopens and continues until final close. Nine WUI callbacks per run,
+    same UI-thread queue identity in each run, no foreground activation, process exit0.
+    Owned: QueueShutdownCompleted appears after final component drop and BEFORE APP_RETURN.
+    External: APP_RETURN shutdown_completed=false; callback posted AFTER common run executes;
+      ONLY caller's explicit later ShutdownQueueAsync raises ShutdownCompleted.
+  runtime-results.txt: owned exit=0,external exit=0.
+  Runtime runs preceded final helper formatting and error-priority ordering adjustment; neither
+  changes successful cleanup paths. Final tree then passed18+1 tests and final-probe-build.log.
+  The runtime binary used for those logs had SHA256:
+    C53B8E73643FA5A88E916C8932F1FA3D990B9356FC803C7B3F85128A43D08739
+  No additional live probes/capture after announcing scene free.
+
+Parent merge:
+  Only five native files differ from accepted alpha; see INVENTORY.txt.
+  window/mod.rs delta is mod system_queue + system_queue_scope() bridge + cfg(test) observer.
+  It contains NO placement prefs / edge / policy changes; merge those additions into parent's mod.
+  panel.rs delta removes per-panel controller storage/FFI and calls the helper, retaining alpha brush.
+  app/mod.rs adds scope/common cleanup and hidden startup regression.
+  system_queue.rs + system_queue_bindings.rs are new.
+  transparency_bindings.rs unchanged SHA7709B86291F9283440A9DCA1B0AAE4A62FD0853075217BC211B6EEEA22D91CDB.
+  panel_region, RectangleClip, shadow.rs unchanged; native Cargo.toml/lock match motion baseline.
+  Parent compact/corner forks, product files, user PID17236 untouched. No commit.
+
+Commands, cwd D:/projects/uniproc:
+  $env:CARGO_TARGET_DIR='C:/Users/ignat/AppData/Local/Temp/guinea-panel-build'
+  $env:CARGO_BUILD_JOBS='1';$env:CARGO_INCREMENTAL='0';$env:RUSTC_WRAPPER=''
+  cargo test --manifest-path target/agent-corner-reactor/Cargo.toml --offline -j1 native::winui::window -- --nocapture
+    PASS18/18, final-native-tests.log
+  cargo test --manifest-path target/agent-corner-reactor/Cargo.toml --offline -j1 startup_error_after_queue_creation -- --nocapture --test-threads=1
+    PASS1/1, final-startup-test.log
+  cargo build --manifest-path target/corner-probe/Cargo.toml --bin corner-queue-cleanup-probe --offline -j1
+    PASS, final-probe-build.log
+  & target/corner-probe/queue-cleanup.ps1
+    PASS both actual owned/external multi-panel sequences; runtime-driver.log and *-native.log.
+  git apply --check --unsafe-paths --directory=target/corner-probe/queue-patch-check/accepted diagnostics/processes-panel/corners/queue-cleanup/cleanup-over-alpha.patch
+  git apply --check --unsafe-paths --directory=target/corner-probe/queue-patch-check/motion diagnostics/processes-panel/corners/queue-cleanup/full-motion-baseline.patch
+    PASS on fresh copies, followed by successful apply + text replay comparison.
+
+Reproducible new queue binding generator:
+  generator/Cargo.toml + Cargo.lock: windows-bindgen pinned =0.100.0.
+  generator/src/main.rs uses input_default(), minimal(), dead_code(), flat().
+  Inputs: Windows.winmd + Windows.Win32.winmd from windows-default0.100.0;
+    absolute paths and SHA256 in generator/inputs-sha256.json. No XAML/WinAppSDK winmd required.
+  Filters:
+    Windows.System.DispatcherQueue::{GetForCurrentThread,TryEnqueue,ShutdownStarting,ShutdownCompleted}
+    Windows.System.DispatcherQueueController::{DispatcherQueue,ShutdownQueueAsync}
+  $env:CARGO_TARGET_DIR='C:/Users/ignat/AppData/Local/Temp/corner-bindgen-build'
+  $env:CARGO_BUILD_JOBS='1';$env:CARGO_INCREMENTAL='0';$env:RUSTC_WRAPPER=''
+  cargo run --manifest-path diagnostics/processes-panel/corners/queue-cleanup/generator/Cargo.toml --locked --offline -j1 -- D:/projects/uniproc/target/corner-probe/reproduced-system-queue.rs
+    PASS byte-identical; generator/reproduction.log.
+    SHA2568FF05A5ABC4DC0CFCE786B8A79989CE5A94697EC1BE32267D93985AE2D56527D.
+  Probe binding adds HasThreadAccess solely to inspect the UI-thread checks.
+  Earlier alpha transparency generator remains separately available under ../transparency-generator/.
+
+API contract sources:
+  https://learn.microsoft.com/en-us/windows/win32/api/dispatcherqueue/nf-dispatcherqueue-createdispatcherqueuecontroller
+  https://learn.microsoft.com/en-us/uwp/api/windows.system.dispatcherqueuecontroller.shutdownqueueasync
+  https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-msgwaitformultipleobjectsex
+
+No memory-leak byte measurement claimed. Contract is checked through actual QueueShutdownCompleted,
+async results, post-return external queue work, preserved startup error and WM_QUIT.

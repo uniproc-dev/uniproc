@@ -492,7 +492,7 @@ mod tests {
         })
         .unwrap();
         let mut app =
-            crate::test_support::mount_application(h, crate::routes::Route::Settings {}).unwrap();
+            crate::test_support::mount_application(h, crate::routes::Route::Settings(crate::routes::SettingsRoute::Overview)).unwrap();
         h.advance(std::time::Duration::from_secs(1));
         app.settle();
         let before = app
@@ -510,7 +510,7 @@ mod tests {
         assert!(app.find_text("42.0%").is_some());
         app.click(PerformanceMark::MemoryResource).settle();
         assert!(app.find_text("In use").is_some());
-        app.navigate(crate::routes::Route::Settings {});
+        app.navigate(crate::routes::Route::Settings(crate::routes::SettingsRoute::Overview));
         app.settle();
         assert!(!app.is_mounted::<Performance>());
         crate::test_agent::serve(report(66.0));

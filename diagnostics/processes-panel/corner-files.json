@@ -1,0 +1,40 @@
+{
+  "Patch": "54BB759D5EC6ABDF95CF940965CFBF52743F003F07C5CE95D9200DB0920C08C1",
+  "Files": [
+    {
+      "Path": "src/native/app/mod.rs",
+      "Base": "8504CB9D077D64DE8F62C4AB7E6AD1F1FF1B63E64BEB25F0E36880555D552BBC",
+      "Patched": "A8246D9A74EE2DB3C259E29010286ED8562E3446C591100F99B6A6174544B1E1"
+    },
+    {
+      "Path": "src/native/winui/window/mod.rs",
+      "Base": "5AA8AD3AF612F23164B5BA26DF490B9B644F8524D7C0EA6CDFFB6678583227B3",
+      "Patched": "C3F98CB602CFB150598C055C23A1FDC8190B1488990E677691DEC4BF1578521D"
+    },
+    {
+      "Path": "src/native/winui/window/panel.rs",
+      "Base": "D270414AE5670410D77B40E8A50A53E637238014AC95B25559E9C242519552DA",
+      "Patched": "2C3C6D304C8B937AAA3224717534EDD7EE3DDC41D7E2B22931565A44C3DD2CEA"
+    },
+    {
+      "Path": "src/native/winui/window/panel/transparency_bindings.rs",
+      "Base": null,
+      "Patched": "7709B86291F9283440A9DCA1B0AAE4A62FD0853075217BC211B6EEEA22D91CDB"
+    },
+    {
+      "Path": "src/native/winui/window/panel/shadow.rs",
+      "Base": "5900E55006D41A7580F72D354946136EFC2774B2CA229B8C2327CCB1232A5450",
+      "Patched": "E3541E709D7849AA6CF59F20AB055EABB0EA84139B61EF1435BEBA0F97AC0800"
+    },
+    {
+      "Path": "src/native/winui/window/system_queue.rs",
+      "Base": null,
+      "Patched": "6A95E5B90C6FE09688D7A53063323A816916E0C6CAD366C287EB18DD71759533"
+    },
+    {
+      "Path": "src/native/winui/window/system_queue_bindings.rs",
+      "Base": null,
+      "Patched": "8FF05A5ABC4DC0CFCE786B8A79989CE5A94697EC1BE32267D93985AE2D56527D"
+    }
+  ]
+}

@@ -1,9 +1,12 @@
 use super::feedback::ProcessesFeedback;
 use amethystate::Store;
+use app_contracts::features::compact::{CompactState, ProcessTableProfile};
 use app_contracts::features::processes::ProcessesState;
 use app_contracts::features::services::ServicesState;
 use app_contracts::features::settings::SettingsState;
 use app_contracts::features::window::WindowPresentationState;
+use domain::features::compact::settings::CompactSettings;
+use domain::features::processes::settings::ProcessesGroupingSettings;
 use domain::features::processes::settings::ProcessesSettings;
 use domain::features::services::ServicesDeps;
 use domain::features::services::ServicesFeature;
@@ -20,36 +23,76 @@ use windows_reactor::{Callback, Grid, View};
 use crate::routes::ProcessesRoute;
 use crate::table_events;
 
-#[derive(Default)]
-pub struct Processes(ProcessesPage);
+pub struct Processes(ProcessesPage, ProcessesSettingsMaps, ProcessTableProfile);
 
 pub(in crate::pages) fn open_settings(store: &Store) -> anyhow::Result<ProcessesSettingsMaps> {
-    let settings = store.try_settings::<ProcessesSettings>()?;
+    open_profile_settings(store, ProcessTableProfile::Full)
+}
 
-    Ok(ProcessesSettingsMaps {
-        columns: settings.columns().configs().clone(),
-        column_order: settings.columns().order().clone(),
-        collapsed_sections: settings.grouping().collapsed_sections().clone(),
-        pins: settings.grouping().pins().clone(),
-        group_by_type: settings.grouping().by_type().clone(),
-        view_mode: settings.grouping().view_mode().clone(),
-        memory_as_percent: settings.columns().memory_as_percent().clone(),
-        section_order: settings.grouping().section_order().clone(),
+pub(crate) fn open_profile_settings(
+    store: &Store,
+    profile: ProcessTableProfile,
+) -> anyhow::Result<ProcessesSettingsMaps> {
+    let maps = |columns, column_order, memory_as_percent, grouping: &ProcessesGroupingSettings| {
+        ProcessesSettingsMaps {
+            profile,
+            columns,
+            column_order,
+            memory_as_percent,
+            collapsed_sections: grouping.collapsed_sections().clone(),
+            pins: grouping.pins().clone(),
+            group_by_type: grouping.by_type().clone(),
+            view_mode: grouping.view_mode().clone(),
+            section_order: grouping.section_order().clone(),
+        }
+    };
+
+    Ok(match profile {
+        ProcessTableProfile::Full => {
+            let settings = store.try_settings::<ProcessesSettings>()?;
+
+            maps(
+                settings.columns().configs().clone(),
+                settings.columns().order().clone(),
+                settings.columns().memory_as_percent().clone(),
+                &settings.grouping(),
+            )
+        }
+        ProcessTableProfile::Compact => {
+            let settings = store.try_settings::<CompactSettings>()?;
+
+            maps(
+                settings.columns().configs().clone(),
+                settings.columns().order().clone(),
+                settings.columns().memory_as_percent().clone(),
+                &settings.grouping(),
+            )
+        }
     })
 }
 
 #[layout]
 impl Layout for Processes {
     type Message = ProcessesMsg;
+    type Params = ProcessTableProfile;
 
-    fn install(_ctx: &Install, store: Store, services: ServicesDeps) -> anyhow::Result<Self> {
+    fn install(
+        _ctx: &Install<ProcessTableProfile>,
+        store: Store,
+        services: ServicesDeps,
+    ) -> anyhow::Result<Self> {
         _ctx.install::<ServicesFeature>(&services)?;
+        let profile = *_ctx.params();
+        let maps = open_profile_settings(&store, profile)?;
 
-        Ok(Self(ProcessesPage::new(Some(open_settings(&store)?))))
+        Ok(Self(ProcessesPage::new(Some(maps.clone())), maps, profile))
     }
 
     fn update(&mut self, message: ProcessesMsg, _cx: &mut UpdateCx<'_, Self>) {
-        self.0.update(message);
+        match message {
+            ProcessesMsg::ReloadSettings => self.0.reload_settings(self.1.clone()),
+            message => self.0.update(message),
+        }
     }
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
@@ -65,6 +108,15 @@ impl Layout for Processes {
 
         if !cx.read::<WindowPresentationState>().0.presented {
             return Grid::new().into();
+        }
+
+        if self.2 == ProcessTableProfile::Compact {
+            let revision = cx.read::<CompactState>().0.table_revision;
+            let reload = forward.clone();
+            cx.use_effect("uniproc::compact::table_settings", revision, move || {
+                reload.call(ProcessesMsg::ReloadSettings);
+                None
+            });
         }
 
         let (state, dispatch) = cx.read::<ProcessesState>();
@@ -431,7 +483,7 @@ mod tests {
                 })
                 .unwrap();
                 let mut page: Mounted<'_, Processes> =
-                    Mounted::mount_at(h.child(), (), Route::Processes(ProcessesRoute::Overview))
+                    Mounted::mount_at(h.child(), ProcessTableProfile::Full, Route::Processes(ProcessesRoute::Overview))
                         .unwrap();
                 let fixture = || {
                     machine()
@@ -548,7 +600,7 @@ mod tests {
     }
 
     fn remount(h: &Harness) -> Mounted<'_, Processes> {
-        let params = ();
+        let params = ProcessTableProfile::Full;
         let mut page = Mounted::mount_at(h.child(), params, Route::Processes(ProcessesRoute::Overview),
         ).unwrap();
         report(h, machine());
@@ -1137,7 +1189,7 @@ mod tests {
             shell: fake_shell,
         })
         .unwrap();
-        let params = ();
+        let params = ProcessTableProfile::Full;
         let mut page = Mounted::mount_at(h.child(), params, Route::Processes(ProcessesRoute::Overview),
         ).unwrap();
         let after =|seconds: u64, page: &mut Mounted<'_, Processes>| {

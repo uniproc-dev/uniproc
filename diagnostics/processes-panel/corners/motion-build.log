@@ -1,0 +1,6 @@
+warning: Cargo.toml: file `D:\projects\uniproc\target\corner-probe\main.rs` found to be present in multiple build targets:
+  * `bin` target `corner-final-probe`
+  * `bin` target `corner-motion-probe`
+warning: `corner-final-probe` (manifest) generated 1 warning
+   Compiling corner-final-probe v0.0.0 (D:\projects\uniproc\target\corner-probe)
+    Finished `dev` profile [unoptimized] target(s) in 2.51s

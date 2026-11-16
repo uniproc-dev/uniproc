@@ -13,6 +13,7 @@ use windows_reactor::Context;
 use crate::widgets::table::{Look, Reordered, Resized, SortState, table};
 use amethystate::{Field, ReactiveMap};
 use app_contracts::features::agents::AgentConnectionState;
+use app_contracts::features::compact::ProcessTableProfile;
 use app_contracts::features::processes::{
     ColumnConfig, Deselect, GroupCommand, PinnedProcess, ProcessCategory, ProcessColumn,
     ProcessRow, ProcessView, ProcessesState, RunGroupCommand, RunImageCommand, RunNewTask,
@@ -51,7 +52,9 @@ use crate::widgets::process_menu::{MenuCommand, MenuInputs, MenuTarget, OpenMenu
 use crate::widgets::selection::SelectionMark;
 use crate::widgets::text::text;
 
+#[derive(Clone)]
 pub struct ProcessesSettingsMaps {
+    pub profile: ProcessTableProfile,
     pub columns: ReactiveMap<String, ColumnConfig>,
     pub column_order: ReactiveMap<String, u32>,
     pub collapsed_sections: ReactiveMap<String, bool>,
@@ -64,6 +67,7 @@ pub struct ProcessesSettingsMaps {
 
 #[derive(Clone)]
 pub enum ProcessesMsg {
+    ReloadSettings,
     Resized(Resized),
     Reordered(Reordered),
     ToggleGroup(String),
@@ -244,6 +248,18 @@ fn toggle_pin(map: Option<&ReactiveMap<String, PinnedProcess>>, name: String, pi
 }
 
 impl ProcessesPage {
+    pub fn reload_settings(&mut self, settings: ProcessesSettingsMaps) {
+        self.layout = ColumnLayout::for_profile(
+            Some(settings.columns),
+            Some(settings.column_order),
+            settings.profile,
+        );
+        self.memory_as_percent = settings.memory_as_percent.get();
+        self.by_type = settings.group_by_type.get();
+        self.mode = settings.view_mode.get();
+        self.section_order = SectionOrder::kept(Some(&settings.section_order));
+    }
+
     pub fn needs_services(&self) -> bool {
         self.menu
             .as_ref()
@@ -251,6 +267,9 @@ impl ProcessesPage {
     }
 
     pub fn new(settings: Option<ProcessesSettingsMaps>) -> Self {
+        let profile = settings
+            .as_ref()
+            .map_or(ProcessTableProfile::Full, |maps| maps.profile);
         let mode_setting = settings.as_ref().map(|maps| maps.view_mode.clone());
         let memory_as_percent = settings
             .as_ref()
@@ -280,7 +299,7 @@ impl ProcessesPage {
             by_type_setting,
             mode: mode_setting.as_ref().map_or(ProcessView::Apps, Field::get),
             mode_setting,
-            layout: ColumnLayout::new(columns, column_order),
+            layout: ColumnLayout::for_profile(columns, column_order, profile),
             groups: RefCell::new(GroupsCache::empty()),
             row_cache: RefCell::default(),
             cells_cache: RefCell::default(),
@@ -363,6 +382,7 @@ impl ProcessesPage {
 
     pub fn update(&mut self, message: ProcessesMsg) {
         match message {
+            ProcessesMsg::ReloadSettings => {}
             ProcessesMsg::Resized(drag) => self.layout.resize(drag),
             ProcessesMsg::Reordered(moved) => self.layout.reorder(moved),
             ProcessesMsg::ToggleGroup(name) => {

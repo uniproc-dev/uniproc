@@ -1,4 +1,4 @@
-use crate::layouts::ProcessesArea;
+use crate::layouts::CompactProcessesArea;
 use crate::menu::apply_menu_acrylic;
 #[cfg(not(feature = "panel-preview"))]
 use crate::window_press;
@@ -6,9 +6,11 @@ use crate::window_press;
 use crate::{
     layouts::MainWindow,
     meta::WINDOW_TITLE,
-    routes::{ProcessesRoute, Route},
+    routes::{OpenCompactSettings, ProcessesRoute, Route, SettingsRoute},
     window_press::WindowInput,
 };
+#[cfg(feature = "panel-preview")]
+use app_contracts::features::compact::{CompactBehavior, CompactState};
 use app_contracts::features::settings::{AppTheme, SettingsState};
 #[cfg(not(feature = "panel-preview"))]
 use app_contracts::features::window::{Deactivated, PressedAway};
@@ -82,6 +84,8 @@ impl Layout for ProcessesPreview {
         cx.on_color_scheme(on_scheme);
 
         let (settings, _) = cx.read::<SettingsState>();
+        #[cfg(feature = "panel-preview")]
+        let (compact, _) = cx.read::<CompactState>();
         let theme = match settings.theme {
             AppTheme::System => WindowTheme::System,
             AppTheme::Light => WindowTheme::Light,
@@ -101,10 +105,13 @@ impl Layout for ProcessesPreview {
             .backdrop(WindowBackdrop::Mica);
 
         #[cfg(feature = "panel-preview")]
-        let visuals = visuals.panel_hotkey(3, 0x50);
+        let visuals = visuals
+            .panel_hotkey(3, 0x50)
+            .panel_position(crate::compact_window::edge(compact.position))
+            .panel_auto_hide(compact.behavior == CompactBehavior::Transient);
         cx.window_visuals(visuals);
 
-        let content: View = cx.mount::<ProcessesArea>(&()).into();
+        let content: View = cx.mount::<CompactProcessesArea>(&()).into();
 
         #[cfg(feature = "panel-preview")]
         let open = cx.show_window(
@@ -117,19 +124,46 @@ impl Layout for ProcessesPreview {
         #[cfg(feature = "panel-preview")]
         let open = {
             let hide = self.input.hide();
+            let auto_hide = compact.behavior == CompactBehavior::Transient;
 
             Some(Callback::new(move |()| {
                 open.call(());
-                hide.call(());
+                if auto_hide {
+                    hide.call(());
+                }
             }))
         };
 
         #[cfg(not(feature = "panel-preview"))]
         let open = None;
 
+        #[cfg(feature = "panel-preview")]
+        let settings = {
+            let bus = cx.bus();
+            let show = cx.show_window(
+                Window::of::<MainWindow>()
+                    .named("full-main")
+                    .title(WINDOW_TITLE)
+                    .at(Route::Settings(SettingsRoute::Compact)),
+            );
+            let hide = self.input.hide();
+            let auto_hide = compact.behavior == CompactBehavior::Transient;
+
+            Some(Callback::new(move |()| {
+                bus.publish(OpenCompactSettings);
+                show.call(());
+                if auto_hide {
+                    hide.call(());
+                }
+            }))
+        };
+
+        #[cfg(not(feature = "panel-preview"))]
+        let settings = None;
+
         let l10n = use_tr(cx);
         let palette = Palette::of(self.scheme);
-        let content = processes_panel(content, &l10n, palette, open);
+        let content = processes_panel(content, &l10n, palette, open, settings);
 
         #[cfg(feature = "panel-preview")]
         let content = Border::new()
@@ -159,6 +193,65 @@ mod tests {
     use guinea::winui::Window;
     use guinea::winui::harness::Mounted;
     use ui::widgets::table::TableMark;
+
+    #[guinea::test(iterations = 4, exclusive = "agent")]
+    fn compact_and_full_windows_keep_independent_tables_and_open_global_compact_settings(h: &mut Harness) {
+        use app_contracts::features::compact::{CompactState, RefreshCompactTable};
+        use app_contracts::features::processes::{ProcessColumn, Sort};
+        use domain::features::compact::settings::CompactSettings;
+        use domain::features::processes::{ProcessesDeps, windows_scan::AppWindows};
+        use guinea_plugin_store::StoreAccess;
+        use ui::pages::settings::{CompactSettingsMark, SettingsMark};
+        use crate::routes::{OpenCompactSettings, Route, SettingsRoute};
+
+        crate::test_agent::reset(true);
+        crate::test_agent::serve(app_contracts::features::agents::WindowsReport {
+            processes: vec![app_contracts::features::agents::WindowsProcessStats {
+                pid: 42,
+                name: "compact-fixture.exe".into(),
+                ..Default::default()
+            }],
+            ..Default::default()
+        });
+        let store = h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps {
+            processes: ProcessesDeps { windows: AppWindows::default, ..Default::default() },
+            ..Default::default()
+        })).unwrap();
+        let mut full: Mounted<'_, Route> = Mounted::from_window(h, Window::of::<crate::layouts::MainWindow>().at(Route::Processes(crate::routes::ProcessesRoute::Overview))).unwrap();
+        let mut compact: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(h, Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview)).unwrap();
+        h.advance(std::time::Duration::from_secs(1));
+        full.settle();
+        compact.settle();
+
+        assert!(full.within(TableMark::ColumnsHeader).find(ProcessColumn::Disk).is_some());
+        assert!(compact.within(TableMark::ColumnsHeader).find(ProcessColumn::Disk).is_none());
+        assert!(full.within(TableMark::ColumnsHeader).find(ProcessColumn::Gpu).is_some());
+        assert!(compact.within(TableMark::ColumnsHeader).find(ProcessColumn::Gpu).is_none());
+        full.dispatch::<ProcessesState>().emit(Sort(ProcessColumn::Memory));
+        full.settle();
+        compact.settle();
+        assert_eq!(full.state::<ProcessesState>().sort_column, ProcessColumn::Memory);
+        assert_eq!(compact.state::<ProcessesState>().sort_column, ProcessColumn::Cpu);
+
+        let settings = store.try_settings::<CompactSettings>().unwrap();
+        let mut disk = settings.columns().configs().get("disk").unwrap();
+        disk.visible = true;
+        settings.columns().configs().insert("disk".to_string(), &disk).unwrap();
+        h.dispatch::<CompactState>().emit(RefreshCompactTable);
+        compact.settle();
+        assert!(compact.within(TableMark::ColumnsHeader).find(ProcessColumn::Disk).is_some());
+
+        full.navigate(Route::Settings(SettingsRoute::Overview)).settle();
+        full.click(SettingsMark::Compact).settle();
+        assert_eq!(full.route(), Route::Settings(SettingsRoute::Compact));
+        full.click(CompactSettingsMark::Back).settle();
+        assert_eq!(full.route(), Route::Settings(SettingsRoute::Overview));
+
+        h.bus().publish(OpenCompactSettings);
+        full.settle();
+        assert_eq!(full.route(), Route::Settings(SettingsRoute::Compact));
+        assert_eq!(compact.route(), crate::routes::ProcessesRoute::Overview);
+    }
 
     fn fixture(node: &guinea::winui::harness::Node) -> bool {
         node.text.as_deref() == Some("preview-fixture.exe") || node.children.iter().any(fixture)
@@ -195,13 +288,6 @@ mod tests {
         assert_eq!(window.state::<ProcessesState>().selected, Some(42));
         window.click(TableMark::EmptyArea).settle();
         assert_eq!(window.state::<ProcessesState>().selected, None);
-        window.navigate(crate::routes::ProcessesRoute::Settings);
-        window.settle();
-        assert!(window.is_mounted::<crate::pages::ProcessesSettings>());
-        window.navigate(crate::routes::ProcessesRoute::Overview);
-        window.settle();
-        assert!(window.items().iter().any(fixture));
-        assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
         window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
         window.settle();
         assert!(window.find(TableMark::Scroll).is_none());

@@ -1,4 +1,23 @@
 settings-title = Settings
+settings-compact-title = Compact view
+settings-compact-show = Show compact view
+settings-compact-shortcut = Ctrl+Alt+P
+settings-compact-description = Window position, visibility and process table
+settings-compact-window = Window
+settings-compact-position = Position
+settings-compact-position-description = Choose the screen edge the compact view slides in from.
+settings-compact-position-top = Top
+settings-compact-position-right = Right
+settings-compact-position-bottom = Bottom
+settings-compact-position-left = Left
+settings-compact-position-selected = { $position } (selected)
+settings-compact-screen = Screen
+settings-compact-behavior = Hide compact view
+settings-compact-behavior-description = Choose whether it stays open when you switch to another window.
+settings-compact-behavior-transient = On focus loss
+settings-compact-behavior-toggle = Shortcut only
+settings-compact-table = Process table
+settings-compact-table-description = Columns, grouping and pins are separate from the full window.
 settings-section-appearance = Appearance
 settings-section-general = General
 

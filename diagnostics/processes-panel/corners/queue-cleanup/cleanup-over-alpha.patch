@@ -1,0 +1,871 @@
+--- a/src/native/app/mod.rs
++++ b/src/native/app/mod.rs
+@@ -637,6 +637,7 @@
+ ) -> windows_core::Result<()> {
+     bootstrap_runtime()?;
+     initialize_ui_thread()?;
++    let system_queue = winui::system_queue_scope()?;
+ 
+     let startup = Rc::new(RefCell::new(Some(startup)));
+     let result = Rc::new(RefCell::new(Ok(())));
+@@ -703,7 +704,8 @@
+     drop(application);
+     #[cfg(windows_cast_diagnostics)]
+     report_casts();
+-    start.and(callback_result)
++    let shutdown = system_queue.finish();
++    callback_result.and(start).and(shutdown)
+ }
+ /// Prints the casts made while the app ran, busiest call sites first, when building with
+ /// `RUSTFLAGS=--cfg windows_cast_diagnostics`.
+@@ -1233,3 +1235,36 @@
+ mod test_support;
+ #[cfg(feature = "test")]
+ pub use test_support::*;
++
++#[cfg(test)]
++mod system_queue_cleanup_tests {
++    use super::*;
++    use std::sync::atomic::AtomicBool;
++
++    struct StartupView;
++    impl Component for StartupView {
++        type Input = ();
++        type Message = ();
++        fn create(_: &(), _: &ComponentContext<Self>) -> Self { Self }
++        fn update(&mut self, _: (), _: &ComponentContext<Self>) {}
++        fn view(&self, _: &(), _: &mut ViewContext<Self>) -> View { crate::TextBlock::new().text("hidden startup failure").into() }
++    }
++
++    #[test]
++    fn startup_error_after_queue_creation_is_preserved_and_shutdown_completes() {
++        let completed = Arc::new(AtomicBool::new(false));
++        let signal = Arc::clone(&completed);
++        let registration = Rc::new(RefCell::new(None));
++        let revoker = Rc::clone(&registration);
++        let expected = HRESULT(0x80070057u32 as i32);
++        let result = run::<LiveApplication>(move |dispatcher| {
++            let host = LiveApplication::new(dispatcher, true);
++            host.open(component::<StartupView>("root", ()), WindowPolicy::new().initially_hidden(true).panel_host(PanelHost::new(160.,120.)))?;
++            *revoker.borrow_mut() = Some(winui::observe_system_queue_shutdown(move || { signal.store(true, Ordering::SeqCst); })?);
++            Err(windows_core::Error::from_hresult(expected))
++        });
++        assert_eq!(result.err().unwrap().code(), expected);
++        assert!(completed.load(Ordering::SeqCst));
++        eprintln!("STARTUP original error=0x80070057 preserved; QueueShutdownCompleted before return");
++    }
++}
+--- a/src/native/winui/window/mod.rs
++++ b/src/native/winui/window/mod.rs
+@@ -3,6 +3,12 @@
+ pub(super) mod placement;
+ mod panel;
+ mod panel_state;
++mod system_queue;
++
++pub(crate) fn system_queue_scope() -> windows_core::Result<system_queue::RunQueue> { system_queue::enter() }
++
++#[cfg(test)]
++pub(crate) fn observe_system_queue_shutdown(callback: impl Fn() + 'static) -> windows_core::Result<windows_core::EventRevoker> { system_queue::observe_shutdown(callback) }
+ 
+ /// Advanced native window handle.
+ ///
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -18,13 +18,6 @@
+ #[allow(dead_code, non_snake_case, non_camel_case_types, unused_unsafe, non_upper_case_globals)]
+ #[path = "panel/aa_bindings.rs"]
+ mod aa;
+-
+-#[repr(C)]
+-struct DispatcherQueueOptions { size: u32, thread_type: i32, apartment_type: i32 }
+-#[link(name = "CoreMessaging")]
+-unsafe extern "system" {
+-    fn CreateDispatcherQueueController(options: DispatcherQueueOptions, controller: *mut *mut core::ffi::c_void) -> i32;
+-}
+ 
+ const HIDE: u32 = WM_APP + 0x618;
+ const HOTKEY: i32 = 0x361;
+@@ -55,7 +48,6 @@
+     escape: RefCell<Option<windows_core::EventRevoker>>,
+     hwnd: HWND,
+     visual: api::Visual,
+-    _queue: Option<windows_core::IUnknown>,
+     transition: Cell<super::panel_state::Transition>,
+     weak: RefCell<Option<Box<Weak<Panel>>>>,
+ }
+@@ -123,13 +115,7 @@
+         }
+         let element = state.surface.cast::<api::UIElement>()?;
+         let visual = api::ElementCompositionPreview::GetElementVisual(&element)?;
+-        let queue = if transparency::Windows::System::DispatcherQueue::GetForCurrentThread().is_err() {
+-            let mut controller = core::ptr::null_mut();
+-            unsafe {
+-                windows_core::HRESULT(CreateDispatcherQueueController(DispatcherQueueOptions { size: size_of::<DispatcherQueueOptions>() as u32, thread_type: 2, apartment_type: 0 }, &mut controller)).ok()?;
+-                Some(windows_core::IUnknown::from_raw(controller))
+-            }
+-        } else { None };
++        super::system_queue::ensure()?;
+         let compositor = windows_core::imp::FactoryCache::<transparency::Windows::UI::Composition::Compositor, windows_core::imp::IGenericFactory>::new().call(|factory| factory.ActivateInstance::<transparency::Windows::UI::Composition::Compositor>())?;
+         let transparent = compositor.CreateColorBrush()?;
+         transparent.SetColor(transparency::Windows::UI::Color::default())?;
+@@ -162,7 +148,7 @@
+         let shadow = if host.is_some_and(|host| host.shadow) {
+             Some(shadow::Shadow::new(hwnd, size, radius, scale, screen, info.rcWork)?)
+         } else { None };
+-        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, _queue: queue, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
++        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
+         let weak = Box::new(Rc::downgrade(&panel));
+         let address = &*weak as *const Weak<Panel> as usize;
+         if unsafe { SetWindowSubclass(hwnd, Some(subclass), address, address) } == 0 { return Err(windows_core::Error::from_thread()); }
+--- /dev/null
++++ b/src/native/winui/window/system_queue.rs
+@@ -0,0 +1,324 @@
++use std::{
++    cell::RefCell,
++    rc::{Rc, Weak},
++    sync::Arc,
++};
++use windows_core::{Error, HRESULT, Interface, Result};
++use windows_future::{AsyncActionCompletedHandler, AsyncStatus, IAsyncAction};
++use windows_sys::Win32::{Foundation::CloseHandle, UI::WindowsAndMessaging::*};
++
++#[allow(
++    dead_code,
++    non_snake_case,
++    non_camel_case_types,
++    non_upper_case_globals,
++    unused_unsafe
++)]
++#[path = "system_queue_bindings.rs"]
++mod bindings;
++use bindings::{DispatcherQueue, DispatcherQueueController};
++
++#[repr(C)]
++struct DispatcherQueueOptions {
++    size: u32,
++    thread_type: i32,
++    apartment_type: i32,
++}
++windows_core::link!("CoreMessaging.dll" "system" fn CreateDispatcherQueueController(options: DispatcherQueueOptions, controller: *mut *mut core::ffi::c_void) -> HRESULT);
++windows_core::link!("kernel32.dll" "system" fn CreateEventW(attributes: *const core::ffi::c_void, manual_reset: i32, initial: i32, name: *const u16) -> *mut core::ffi::c_void);
++windows_core::link!("kernel32.dll" "system" fn SetEvent(event: *mut core::ffi::c_void) -> i32);
++
++type ControllerSlot = RefCell<Option<DispatcherQueueController>>;
++thread_local! { static OWNER: RefCell<Weak<ControllerSlot>> = const { RefCell::new(Weak::new()) }; }
++
++pub(crate) struct RunQueue {
++    controller: Rc<ControllerSlot>,
++}
++
++pub(super) fn enter() -> Result<RunQueue> {
++    OWNER.with(|owner| {
++        if owner.borrow().upgrade().is_some() {
++            return Err(Error::from_hresult(HRESULT(0x8000FFFFu32 as i32)));
++        }
++        let controller = Rc::new(RefCell::new(None));
++        *owner.borrow_mut() = Rc::downgrade(&controller);
++        Ok(RunQueue { controller })
++    })
++}
++
++unsafe fn queue_from_abi(
++    status: HRESULT,
++    raw: *mut core::ffi::c_void,
++) -> Result<Option<DispatcherQueue>> {
++    if status == HRESULT(0x80004003u32 as i32) {
++        return Ok(None);
++    }
++    status.ok()?;
++    if raw.is_null() {
++        Ok(None)
++    } else {
++        Ok(Some(unsafe { DispatcherQueue::from_raw(raw) }))
++    }
++}
++
++fn current_queue() -> Result<Option<DispatcherQueue>> {
++    static FACTORY: windows_core::imp::FactoryCache<
++        DispatcherQueue,
++        bindings::IDispatcherQueueStatics,
++    > = windows_core::imp::FactoryCache::new();
++    FACTORY.call(|factory| unsafe {
++        let mut raw = core::ptr::null_mut();
++        let status = (factory.vtable().GetForCurrentThread)(factory.as_raw(), &mut raw);
++        queue_from_abi(status, raw)
++    })
++}
++
++fn create_controller() -> Result<DispatcherQueueController> {
++    let mut raw = core::ptr::null_mut();
++    unsafe {
++        CreateDispatcherQueueController(
++            DispatcherQueueOptions {
++                size: size_of::<DispatcherQueueOptions>() as u32,
++                thread_type: 2,
++                apartment_type: 0,
++            },
++            &mut raw,
++        )
++        .ok()?;
++        if raw.is_null() {
++            return Err(Error::from_hresult(HRESULT(0x80004003u32 as i32)));
++        }
++        Ok(DispatcherQueueController::from_raw(raw))
++    }
++}
++
++pub(super) fn ensure() -> Result<()> {
++    if current_queue()?.is_some() {
++        return Ok(());
++    }
++    let slot = OWNER
++        .with(|owner| owner.borrow().upgrade())
++        .ok_or_else(|| Error::from_hresult(HRESULT(0x8000FFFFu32 as i32)))?;
++    if slot.borrow().is_some() {
++        return Err(Error::from_hresult(HRESULT(0x8000FFFFu32 as i32)));
++    }
++    *slot.borrow_mut() = Some(create_controller()?);
++    Ok(())
++}
++
++impl RunQueue {
++    pub(crate) fn finish(self) -> Result<()> {
++        let controller = self.controller.borrow_mut().take();
++        if let Some(controller) = controller {
++            pump_until_completed(&controller.ShutdownQueueAsync()?)?;
++        }
++        Ok(())
++    }
++}
++
++struct CompletionEvent(usize);
++impl CompletionEvent {
++    fn new() -> Result<Self> {
++        let raw = unsafe { CreateEventW(core::ptr::null(), 1, 0, core::ptr::null()) };
++        if raw.is_null() {
++            Err(Error::from_thread())
++        } else {
++            Ok(Self(raw as usize))
++        }
++    }
++    fn raw(&self) -> *mut core::ffi::c_void {
++        self.0 as _
++    }
++}
++impl Drop for CompletionEvent {
++    fn drop(&mut self) {
++        unsafe {
++            CloseHandle(self.raw());
++        }
++    }
++}
++
++#[derive(Default)]
++struct QuitMessage(Option<i32>);
++impl Drop for QuitMessage {
++    fn drop(&mut self) {
++        if let Some(code) = self.0 {
++            unsafe {
++                PostQuitMessage(code);
++            }
++        }
++    }
++}
++
++pub(super) fn pump_until_completed(action: &IAsyncAction) -> Result<()> {
++    let event = Arc::new(CompletionEvent::new()?);
++    let signal = Arc::clone(&event);
++    action.SetCompleted(&AsyncActionCompletedHandler::new(move |_, _| {
++        unsafe {
++            SetEvent(signal.raw());
++        }
++        Ok(())
++    }))?;
++    let mut quit = QuitMessage::default();
++    while action.Status()? == AsyncStatus::Started {
++        let handle = event.raw();
++        let wake = unsafe {
++            MsgWaitForMultipleObjectsEx(1, &handle, u32::MAX, QS_ALLINPUT, MWMO_INPUTAVAILABLE)
++        };
++        if wake == u32::MAX {
++            return Err(Error::from_thread());
++        }
++        let mut message = MSG::default();
++        while action.Status()? == AsyncStatus::Started
++            && unsafe { PeekMessageW(&mut message, core::ptr::null_mut(), 0, 0, PM_REMOVE) } != 0
++        {
++            if message.message == WM_QUIT {
++                quit.0.get_or_insert(message.wParam as i32);
++            } else {
++                unsafe {
++                    TranslateMessage(&message);
++                    DispatchMessageW(&message);
++                }
++            }
++        }
++    }
++    action.GetResults()
++}
++
++#[cfg(test)]
++pub(super) fn observe_shutdown(
++    callback: impl Fn() + 'static,
++) -> Result<windows_core::EventRevoker> {
++    DispatcherQueue::GetForCurrentThread()?.ShutdownCompleted(move |_, _| callback())
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use bindings::DispatcherQueueHandler;
++    use std::sync::atomic::{AtomicBool, Ordering};
++
++    windows_core::link!("combase.dll" "system" fn RoInitialize(kind: u32) -> HRESULT);
++    windows_core::link!("combase.dll" "system" fn RoUninitialize());
++
++    fn on_sta(test: impl FnOnce() + Send + 'static) {
++        std::thread::spawn(move || {
++            unsafe {
++                RoInitialize(0).ok().unwrap();
++            }
++            test();
++            unsafe {
++                RoUninitialize();
++            }
++        })
++        .join()
++        .unwrap();
++    }
++
++    #[test]
++    fn only_null_queue_is_missing() {
++        assert!(
++            unsafe { queue_from_abi(HRESULT(0), core::ptr::null_mut()) }
++                .unwrap()
++                .is_none()
++        );
++        assert!(
++            unsafe { queue_from_abi(HRESULT(0x80004003u32 as i32), core::ptr::null_mut()) }
++                .unwrap()
++                .is_none()
++        );
++        let code = HRESULT(0x80070005u32 as i32);
++        assert_eq!(
++            unsafe { queue_from_abi(code, core::ptr::null_mut()) }
++                .unwrap_err()
++                .code(),
++            code
++        );
++    }
++
++    #[test]
++    fn owned_queue_drains_and_preserves_quit() {
++        on_sta(|| {
++            let scope = enter().unwrap();
++            ensure().unwrap();
++            let queue = DispatcherQueue::GetForCurrentThread().unwrap();
++            let drained = Arc::new(AtomicBool::new(false));
++            let completed = Arc::new(AtomicBool::new(false));
++            let work = Arc::clone(&drained);
++            let queued = queue.clone();
++            let _starting = queue
++                .ShutdownStarting(move |_, _| {
++                    let work = Arc::clone(&work);
++                    let _ = queued.TryEnqueue(&DispatcherQueueHandler::new(move || {
++                        work.store(true, Ordering::SeqCst);
++                    }));
++                })
++                .unwrap();
++            let done = Arc::clone(&completed);
++            let _completed = queue
++                .ShutdownCompleted(move |_, _| {
++                    done.store(true, Ordering::SeqCst);
++                })
++                .unwrap();
++            unsafe {
++                PostQuitMessage(0x413);
++            }
++            scope.finish().unwrap();
++            assert!(drained.load(Ordering::SeqCst));
++            assert!(completed.load(Ordering::SeqCst));
++            assert!(
++                !queue
++                    .TryEnqueue(&DispatcherQueueHandler::new(|| {}))
++                    .unwrap()
++            );
++            let mut message = MSG::default();
++            assert_ne!(
++                unsafe {
++                    PeekMessageW(
++                        &mut message,
++                        core::ptr::null_mut(),
++                        WM_QUIT,
++                        WM_QUIT,
++                        PM_REMOVE,
++                    )
++                },
++                0
++            );
++            assert_eq!(message.wParam, 0x413);
++            eprintln!("OWNED queue completed, shutdown drain ran, WM_QUIT=0x413 preserved");
++        });
++    }
++
++    #[test]
++    fn external_queue_is_not_owned_or_stopped() {
++        on_sta(|| {
++            let external = create_controller().unwrap();
++            let queue = external.DispatcherQueue().unwrap();
++            let completed = Arc::new(AtomicBool::new(false));
++            let done = Arc::clone(&completed);
++            let _completed = queue
++                .ShutdownCompleted(move |_, _| {
++                    done.store(true, Ordering::SeqCst);
++                })
++                .unwrap();
++            let scope = enter().unwrap();
++            ensure().unwrap();
++            assert!(scope.controller.borrow().is_none());
++            scope.finish().unwrap();
++            assert!(!completed.load(Ordering::SeqCst));
++            let ran = Arc::new(AtomicBool::new(false));
++            let work = Arc::clone(&ran);
++            assert!(
++                queue
++                    .TryEnqueue(&DispatcherQueueHandler::new(move || {
++                        work.store(true, Ordering::SeqCst);
++                    }))
++                    .unwrap()
++            );
++            pump_until_completed(&external.ShutdownQueueAsync().unwrap()).unwrap();
++            assert!(ran.load(Ordering::SeqCst));
++            assert!(completed.load(Ordering::SeqCst));
++            eprintln!("EXTERNAL queue stayed alive, caller performed shutdown");
++        });
++    }
++}
+--- /dev/null
++++ b/src/native/winui/window/system_queue_bindings.rs
+@@ -0,0 +1,421 @@
++#[repr(transparent)]
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct DispatcherQueue(windows_core::IUnknown);
++windows_core::imp::interface_hierarchy!(
++    DispatcherQueue,
++    windows_core::IUnknown,
++    windows_core::IInspectable
++);
++impl DispatcherQueue {
++    pub(crate) fn GetForCurrentThread() -> windows_core::Result<Self> {
++        Self::IDispatcherQueueStatics(|this| unsafe {
++            let mut result__ = core::mem::zeroed();
++            (windows_core::Interface::vtable(this).GetForCurrentThread)(
++                windows_core::Interface::as_raw(this),
++                &mut result__,
++            )
++            .and_then(|| windows_core::imp::Type::from_abi(result__))
++        })
++    }
++    fn IDispatcherQueueStatics<
++        R,
++        F: FnOnce(&IDispatcherQueueStatics) -> windows_core::Result<R>,
++    >(
++        callback: F,
++    ) -> windows_core::Result<R> {
++        static SHARED: windows_core::imp::FactoryCache<DispatcherQueue, IDispatcherQueueStatics> =
++            windows_core::imp::FactoryCache::new();
++        SHARED.call(callback)
++    }
++}
++impl windows_core::RuntimeType for DispatcherQueue {
++    const SIGNATURE: windows_core::imp::ConstBuffer =
++        windows_core::imp::ConstBuffer::for_class::<Self, IDispatcherQueue>();
++}
++unsafe impl windows_core::Interface for DispatcherQueue {
++    type Vtable = <IDispatcherQueue as windows_core::Interface>::Vtable;
++    const IID: windows_core::GUID = <IDispatcherQueue as windows_core::Interface>::IID;
++}
++impl core::ops::Deref for DispatcherQueue {
++    type Target = IDispatcherQueue;
++    fn deref(&self) -> &Self::Target {
++        unsafe { core::mem::transmute(self) }
++    }
++}
++impl windows_core::RuntimeName for DispatcherQueue {
++    const NAME: &'static str = "Windows.System.DispatcherQueue";
++}
++unsafe impl Send for DispatcherQueue {}
++unsafe impl Sync for DispatcherQueue {}
++#[repr(transparent)]
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct DispatcherQueueController(windows_core::IUnknown);
++windows_core::imp::interface_hierarchy!(
++    DispatcherQueueController,
++    windows_core::IUnknown,
++    windows_core::IInspectable
++);
++impl windows_core::RuntimeType for DispatcherQueueController {
++    const SIGNATURE: windows_core::imp::ConstBuffer =
++        windows_core::imp::ConstBuffer::for_class::<Self, IDispatcherQueueController>();
++}
++unsafe impl windows_core::Interface for DispatcherQueueController {
++    type Vtable = <IDispatcherQueueController as windows_core::Interface>::Vtable;
++    const IID: windows_core::GUID = <IDispatcherQueueController as windows_core::Interface>::IID;
++}
++impl core::ops::Deref for DispatcherQueueController {
++    type Target = IDispatcherQueueController;
++    fn deref(&self) -> &Self::Target {
++        unsafe { core::mem::transmute(self) }
++    }
++}
++impl windows_core::RuntimeName for DispatcherQueueController {
++    const NAME: &'static str = "Windows.System.DispatcherQueueController";
++}
++unsafe impl Send for DispatcherQueueController {}
++unsafe impl Sync for DispatcherQueueController {}
++windows_core::imp::define_interface!(
++    DispatcherQueueHandler,
++    DispatcherQueueHandler_Vtbl,
++    0xdfa2dc9c_1a2d_4917_98f2_939af1d6e0c8
++);
++impl windows_core::RuntimeType for DispatcherQueueHandler {
++    const SIGNATURE: windows_core::imp::ConstBuffer =
++        windows_core::imp::ConstBuffer::for_interface::<Self>();
++}
++impl DispatcherQueueHandler {
++    pub(crate) fn new<F: Fn() + 'static>(invoke: F) -> Self {
++        let com = windows_core::imp::DelegateBox::<Self, F>::new(
++            &DispatcherQueueHandlerBox::<F>::VTABLE,
++            invoke,
++        );
++        unsafe { core::mem::transmute(windows_core::imp::box_new(com)) }
++    }
++}
++#[repr(C)]
++pub struct DispatcherQueueHandler_Vtbl {
++    base__: windows_core::IUnknown_Vtbl,
++    Invoke: unsafe extern "system" fn(this: *mut core::ffi::c_void) -> windows_core::HRESULT,
++}
++struct DispatcherQueueHandlerBox<F: Fn() + 'static>(core::marker::PhantomData<(fn() -> F,)>);
++impl<F: Fn() + 'static> DispatcherQueueHandlerBox<F> {
++    const VTABLE: DispatcherQueueHandler_Vtbl = DispatcherQueueHandler_Vtbl {
++        base__: windows_core::IUnknown_Vtbl {
++            QueryInterface:
++                windows_core::imp::DelegateBox::<DispatcherQueueHandler, F>::QueryInterface,
++            AddRef: windows_core::imp::DelegateBox::<DispatcherQueueHandler, F>::AddRef,
++            Release: windows_core::imp::DelegateBox::<DispatcherQueueHandler, F>::Release,
++        },
++        Invoke: Self::Invoke,
++    };
++    unsafe extern "system" fn Invoke(this: *mut core::ffi::c_void) -> windows_core::HRESULT {
++        unsafe {
++            let this = &mut *(this as *mut *mut core::ffi::c_void
++                as *mut windows_core::imp::DelegateBox<DispatcherQueueHandler, F>);
++            (this.invoke)();
++            windows_core::HRESULT(0)
++        }
++    }
++}
++#[repr(transparent)]
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct DispatcherQueueShutdownStartingEventArgs(windows_core::IUnknown);
++windows_core::imp::interface_hierarchy!(
++    DispatcherQueueShutdownStartingEventArgs,
++    windows_core::IUnknown,
++    windows_core::IInspectable
++);
++impl windows_core::RuntimeType for DispatcherQueueShutdownStartingEventArgs {
++    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::for_class::<
++        Self,
++        IDispatcherQueueShutdownStartingEventArgs,
++    >();
++}
++unsafe impl windows_core::Interface for DispatcherQueueShutdownStartingEventArgs {
++    type Vtable = <IDispatcherQueueShutdownStartingEventArgs as windows_core::Interface>::Vtable;
++    const IID: windows_core::GUID =
++        <IDispatcherQueueShutdownStartingEventArgs as windows_core::Interface>::IID;
++}
++impl core::ops::Deref for DispatcherQueueShutdownStartingEventArgs {
++    type Target = IDispatcherQueueShutdownStartingEventArgs;
++    fn deref(&self) -> &Self::Target {
++        unsafe { core::mem::transmute(self) }
++    }
++}
++impl windows_core::RuntimeName for DispatcherQueueShutdownStartingEventArgs {
++    const NAME: &'static str = "Windows.System.DispatcherQueueShutdownStartingEventArgs";
++}
++unsafe impl Send for DispatcherQueueShutdownStartingEventArgs {}
++unsafe impl Sync for DispatcherQueueShutdownStartingEventArgs {}
++windows_core::imp::define_interface!(
++    IDispatcherQueue,
++    IDispatcherQueue_Vtbl,
++    0x603e88e4_a338_4ffe_a457_a5cfb9ceb899
++);
++impl windows_core::RuntimeType for IDispatcherQueue {
++    const SIGNATURE: windows_core::imp::ConstBuffer =
++        windows_core::imp::ConstBuffer::for_interface::<Self>();
++}
++impl IDispatcherQueue {
++    pub(crate) fn TryEnqueue<P0>(&self, callback: P0) -> windows_core::Result<bool>
++    where
++        P0: windows_core::Param<DispatcherQueueHandler>,
++    {
++        unsafe {
++            let mut result__ = core::mem::zeroed();
++            (windows_core::Interface::vtable(self).TryEnqueue)(
++                windows_core::Interface::as_raw(self),
++                callback.param().abi(),
++                &mut result__,
++            )
++            .map(|| result__)
++        }
++    }
++    pub(crate) fn ShutdownStarting<F>(
++        &self,
++        handler: F,
++    ) -> windows_core::Result<windows_core::EventRevoker>
++    where
++        F: Fn(
++                windows_core::Ref<DispatcherQueue>,
++                windows_core::Ref<DispatcherQueueShutdownStartingEventArgs>,
++            ) + 'static,
++    {
++        let handler: TypedEventHandler<DispatcherQueue, DispatcherQueueShutdownStartingEventArgs> = {
++            let com =
++                windows_core::imp::DelegateBox::<
++                    TypedEventHandler<DispatcherQueue, DispatcherQueueShutdownStartingEventArgs>,
++                    F,
++                >::new(
++                    &TypedEventHandlerBox::<
++                        DispatcherQueue,
++                        DispatcherQueueShutdownStartingEventArgs,
++                        F,
++                    >::VTABLE,
++                    handler,
++                );
++            unsafe { core::mem::transmute(windows_core::imp::box_new(com)) }
++        };
++        unsafe {
++            let mut result__ = core::mem::zeroed();
++            let token__ = (windows_core::Interface::vtable(self).ShutdownStarting)(
++                windows_core::Interface::as_raw(self),
++                windows_core::Interface::as_raw(&handler),
++                &mut result__,
++            )
++            .map(|| result__)?;
++            Ok(windows_core::EventRevoker::new(
++                self.clone(),
++                token__,
++                windows_core::Interface::vtable(self).RemoveShutdownStarting,
++            ))
++        }
++    }
++    pub(crate) fn ShutdownCompleted<F>(
++        &self,
++        handler: F,
++    ) -> windows_core::Result<windows_core::EventRevoker>
++    where
++        F: Fn(windows_core::Ref<DispatcherQueue>, windows_core::Ref<windows_core::IInspectable>)
++            + 'static,
++    {
++        let handler: TypedEventHandler<DispatcherQueue, windows_core::IInspectable> = {
++            let com = windows_core::imp::DelegateBox::<
++                TypedEventHandler<DispatcherQueue, windows_core::IInspectable>,
++                F,
++            >::new(
++                &TypedEventHandlerBox::<DispatcherQueue, windows_core::IInspectable, F>::VTABLE,
++                handler,
++            );
++            unsafe { core::mem::transmute(windows_core::imp::box_new(com)) }
++        };
++        unsafe {
++            let mut result__ = core::mem::zeroed();
++            let token__ = (windows_core::Interface::vtable(self).ShutdownCompleted)(
++                windows_core::Interface::as_raw(self),
++                windows_core::Interface::as_raw(&handler),
++                &mut result__,
++            )
++            .map(|| result__)?;
++            Ok(windows_core::EventRevoker::new(
++                self.clone(),
++                token__,
++                windows_core::Interface::vtable(self).RemoveShutdownCompleted,
++            ))
++        }
++    }
++}
++#[repr(C)]
++pub struct IDispatcherQueue_Vtbl {
++    pub base__: windows_core::IInspectable_Vtbl,
++    CreateTimer: usize,
++    pub TryEnqueue: unsafe extern "system" fn(
++        *mut core::ffi::c_void,
++        *mut core::ffi::c_void,
++        *mut bool,
++    ) -> windows_core::HRESULT,
++    TryEnqueueWithPriority: usize,
++    pub ShutdownStarting: unsafe extern "system" fn(
++        *mut core::ffi::c_void,
++        *mut core::ffi::c_void,
++        *mut i64,
++    ) -> windows_core::HRESULT,
++    pub RemoveShutdownStarting:
++        unsafe extern "system" fn(*mut core::ffi::c_void, i64) -> windows_core::HRESULT,
++    pub ShutdownCompleted: unsafe extern "system" fn(
++        *mut core::ffi::c_void,
++        *mut core::ffi::c_void,
++        *mut i64,
++    ) -> windows_core::HRESULT,
++    pub RemoveShutdownCompleted:
++        unsafe extern "system" fn(*mut core::ffi::c_void, i64) -> windows_core::HRESULT,
++}
++windows_core::imp::define_interface!(
++    IDispatcherQueueController,
++    IDispatcherQueueController_Vtbl,
++    0x22f34e66_50db_4e36_a98d_61c01b384d20
++);
++impl windows_core::RuntimeType for IDispatcherQueueController {
++    const SIGNATURE: windows_core::imp::ConstBuffer =
++        windows_core::imp::ConstBuffer::for_interface::<Self>();
++}
++impl IDispatcherQueueController {
++    pub(crate) fn DispatcherQueue(&self) -> windows_core::Result<DispatcherQueue> {
++        unsafe {
++            let mut result__ = core::mem::zeroed();
++            (windows_core::Interface::vtable(self).DispatcherQueue)(
++                windows_core::Interface::as_raw(self),
++                &mut result__,
++            )
++            .and_then(|| windows_core::imp::Type::from_abi(result__))
++        }
++    }
++    pub(crate) fn ShutdownQueueAsync(&self) -> windows_core::Result<windows_future::IAsyncAction> {
++        unsafe {
++            let mut result__ = core::mem::zeroed();
++            (windows_core::Interface::vtable(self).ShutdownQueueAsync)(
++                windows_core::Interface::as_raw(self),
++                &mut result__,
++            )
++            .and_then(|| windows_core::imp::Type::from_abi(result__))
++        }
++    }
++}
++#[repr(C)]
++pub struct IDispatcherQueueController_Vtbl {
++    pub base__: windows_core::IInspectable_Vtbl,
++    pub DispatcherQueue: unsafe extern "system" fn(
++        *mut core::ffi::c_void,
++        *mut *mut core::ffi::c_void,
++    ) -> windows_core::HRESULT,
++    pub ShutdownQueueAsync: unsafe extern "system" fn(
++        *mut core::ffi::c_void,
++        *mut *mut core::ffi::c_void,
++    ) -> windows_core::HRESULT,
++}
++windows_core::imp::define_interface!(
++    IDispatcherQueueShutdownStartingEventArgs,
++    IDispatcherQueueShutdownStartingEventArgs_Vtbl,
++    0xc4724c4c_ff97_40c0_a226_cc0aaa545e89
++);
++impl windows_core::RuntimeType for IDispatcherQueueShutdownStartingEventArgs {
++    const SIGNATURE: windows_core::imp::ConstBuffer =
++        windows_core::imp::ConstBuffer::for_interface::<Self>();
++}
++#[repr(C)]
++pub struct IDispatcherQueueShutdownStartingEventArgs_Vtbl {
++    pub base__: windows_core::IInspectable_Vtbl,
++}
++windows_core::imp::define_interface!(
++    IDispatcherQueueStatics,
++    IDispatcherQueueStatics_Vtbl,
++    0xa96d83d7_9371_4517_9245_d0824ac12c74
++);
++impl windows_core::RuntimeType for IDispatcherQueueStatics {
++    const SIGNATURE: windows_core::imp::ConstBuffer =
++        windows_core::imp::ConstBuffer::for_interface::<Self>();
++}
++#[repr(C)]
++pub struct IDispatcherQueueStatics_Vtbl {
++    pub base__: windows_core::IInspectable_Vtbl,
++    pub GetForCurrentThread: unsafe extern "system" fn(
++        *mut core::ffi::c_void,
++        *mut *mut core::ffi::c_void,
++    ) -> windows_core::HRESULT,
++}
++#[repr(transparent)]
++#[derive(Clone, Debug, Eq, PartialEq)]
++pub struct TypedEventHandler<TSender, TResult>(
++    windows_core::IUnknown,
++    core::marker::PhantomData<TSender>,
++    core::marker::PhantomData<TResult>,
++)
++where
++    TSender: windows_core::RuntimeType + 'static,
++    TResult: windows_core::RuntimeType + 'static;
++unsafe impl<
++    TSender: windows_core::RuntimeType + 'static,
++    TResult: windows_core::RuntimeType + 'static,
++> windows_core::Interface for TypedEventHandler<TSender, TResult>
++{
++    type Vtable = TypedEventHandler_Vtbl<TSender, TResult>;
++    const IID: windows_core::GUID =
++        windows_core::GUID::from_signature(<Self as windows_core::RuntimeType>::SIGNATURE);
++}
++impl<TSender: windows_core::RuntimeType + 'static, TResult: windows_core::RuntimeType + 'static>
++    windows_core::RuntimeType for TypedEventHandler<TSender, TResult>
++{
++    const SIGNATURE: windows_core::imp::ConstBuffer = windows_core::imp::ConstBuffer::new()
++        .push_slice(b"pinterface({9de1c534-6ae1-11e0-84e1-18a905bcc53f}")
++        .push_slice(b";")
++        .push_other(TSender::SIGNATURE)
++        .push_slice(b";")
++        .push_other(TResult::SIGNATURE)
++        .push_slice(b")");
++}
++#[repr(C)]
++pub struct TypedEventHandler_Vtbl<TSender, TResult>
++where
++    TSender: windows_core::RuntimeType + 'static,
++    TResult: windows_core::RuntimeType + 'static,
++{
++    base__: windows_core::IUnknown_Vtbl,
++    Invoke: unsafe extern "system" fn(
++        this: *mut core::ffi::c_void,
++        sender: windows_core::imp::AbiType<TSender>,
++        args: windows_core::imp::AbiType<TResult>,
++    ) -> windows_core::HRESULT,
++    TSender: core::marker::PhantomData<TSender>,
++    TResult: core::marker::PhantomData<TResult>,
++}
++struct TypedEventHandlerBox<
++    TSender,
++    TResult,
++    F: Fn(windows_core::Ref<TSender>, windows_core::Ref<TResult>) + 'static,
++>(core::marker::PhantomData<(TSender, TResult, fn() -> F)>)
++where
++    TSender: windows_core::RuntimeType + 'static,
++    TResult: windows_core::RuntimeType + 'static;
++impl<
++    TSender: windows_core::RuntimeType + 'static,
++    TResult: windows_core::RuntimeType + 'static,
++    F: Fn(windows_core::Ref<TSender>, windows_core::Ref<TResult>) + 'static,
++> TypedEventHandlerBox<TSender, TResult, F>
++{
++    const VTABLE : TypedEventHandler_Vtbl < TSender , TResult , > = TypedEventHandler_Vtbl::< TSender , TResult , > { base__ : windows_core::IUnknown_Vtbl { QueryInterface : windows_core::imp::DelegateBox::< TypedEventHandler < TSender , TResult > , F >::QueryInterface , AddRef : windows_core::imp::DelegateBox::< TypedEventHandler < TSender , TResult > , F >::AddRef , Release : windows_core::imp::DelegateBox::< TypedEventHandler < TSender , TResult > , F >::Release , } , Invoke : Self::Invoke , TSender : core::marker::PhantomData::< TSender > , TResult : core::marker::PhantomData::< TResult > } ;
++    unsafe extern "system" fn Invoke(
++        this: *mut core::ffi::c_void,
++        sender: windows_core::imp::AbiType<TSender>,
++        args: windows_core::imp::AbiType<TResult>,
++    ) -> windows_core::HRESULT {
++        unsafe {
++            let this = &mut *(this as *mut *mut core::ffi::c_void
++                as *mut windows_core::imp::DelegateBox<TypedEventHandler<TSender, TResult>, F>);
++            (this.invoke)(
++                core::mem::transmute_copy(&sender),
++                core::mem::transmute_copy(&args),
++            );
++            windows_core::HRESULT(0)
++        }
++    }
++}

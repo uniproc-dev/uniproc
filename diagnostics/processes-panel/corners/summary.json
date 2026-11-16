@@ -1,0 +1,49 @@
+{
+  "child-xaml-1": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "child-xaml-1.25": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "child-xaml-1.5": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "child-xaml-1.75": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "child-xaml-2": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "child-xaml-2.5": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "native96-dark": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "native96-light": {
+    "cases": 40,
+    "black": 0,
+    "changedRgb": 0
+  },
+  "motion": {
+    "frames": 251,
+    "cornerSamples": 900,
+    "black": 0,
+    "foreground": 0,
+    "workareaFailures": 0
+  }
+}

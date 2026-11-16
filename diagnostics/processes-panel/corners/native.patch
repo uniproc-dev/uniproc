@@ -1,0 +1,560 @@
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -13,8 +13,18 @@
+ 
+ mod shadow;
+ #[allow(dead_code, non_snake_case, non_camel_case_types, unused_unsafe, non_upper_case_globals)]
++#[path = "panel/transparency_bindings.rs"]
++mod transparency;
++#[allow(dead_code, non_snake_case, non_camel_case_types, unused_unsafe, non_upper_case_globals)]
+ #[path = "panel/aa_bindings.rs"]
+ mod aa;
++
++#[repr(C)]
++struct DispatcherQueueOptions { size: u32, thread_type: i32, apartment_type: i32 }
++#[link(name = "CoreMessaging")]
++unsafe extern "system" {
++    fn CreateDispatcherQueueController(options: DispatcherQueueOptions, controller: *mut *mut core::ffi::c_void) -> i32;
++}
+ 
+ const HIDE: u32 = WM_APP + 0x618;
+ const HOTKEY: i32 = 0x361;
+@@ -45,6 +55,7 @@
+     escape: RefCell<Option<windows_core::EventRevoker>>,
+     hwnd: HWND,
+     visual: api::Visual,
++    _queue: Option<windows_core::IUnknown>,
+     transition: Cell<super::panel_state::Transition>,
+     weak: RefCell<Option<Box<Weak<Panel>>>>,
+ }
+@@ -112,6 +123,17 @@
+         }
+         let element = state.surface.cast::<api::UIElement>()?;
+         let visual = api::ElementCompositionPreview::GetElementVisual(&element)?;
++        let queue = if transparency::Windows::System::DispatcherQueue::GetForCurrentThread().is_err() {
++            let mut controller = core::ptr::null_mut();
++            unsafe {
++                windows_core::HRESULT(CreateDispatcherQueueController(DispatcherQueueOptions { size: size_of::<DispatcherQueueOptions>() as u32, thread_type: 2, apartment_type: 0 }, &mut controller)).ok()?;
++                Some(windows_core::IUnknown::from_raw(controller))
++            }
++        } else { None };
++        let compositor = windows_core::imp::FactoryCache::<transparency::Windows::UI::Composition::Compositor, windows_core::imp::IGenericFactory>::new().call(|factory| factory.ActivateInstance::<transparency::Windows::UI::Composition::Compositor>())?;
++        let transparent = compositor.CreateColorBrush()?;
++        transparent.SetColor(transparency::Windows::UI::Color::default())?;
++        state.window.cast::<transparency::Microsoft::UI::Composition::ICompositionSupportsSystemBackdrop>()?.SetSystemBackdrop(&transparent)?;
+         if radius > 0. {
+             let element = rounded_content.cast::<aa::UIElement>()?;
+             let rendered = aa::ElementCompositionPreview::GetElementVisual(&element)?;
+@@ -140,7 +162,7 @@
+         let shadow = if host.is_some_and(|host| host.shadow) {
+             Some(shadow::Shadow::new(hwnd, size, radius, scale, screen, info.rcWork)?)
+         } else { None };
+-        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
++        let panel = Rc::new(Self { shadow, work_clip, vertical, origin_x, shown_offset, hidden_offset, window: window.cast()?, width: size.0 as f32, height: size.1 as f32, scale, radius: radius as f32, _noise: noise, started: Cell::new(None), duration: Cell::new(1.), from_x: Cell::new(hidden_offset), current_x: Cell::new(hidden_offset), generation: Cell::new(0), screen_origin: (screen.left, screen.top), native_delta: Cell::new((0,0)), hotkey: Cell::new(None), escape: RefCell::new(None), hwnd, visual, _queue: queue, transition: Cell::new(super::panel_state::Transition::default()), weak: RefCell::new(None) });
+         let weak = Box::new(Rc::downgrade(&panel));
+         let address = &*weak as *const Weak<Panel> as usize;
+         if unsafe { SetWindowSubclass(hwnd, Some(subclass), address, address) } == 0 { return Err(windows_core::Error::from_thread()); }
+@@ -183,6 +205,12 @@
+             SetWindowLongPtrW(self.hwnd, GWL_STYLE, (style & !(WS_OVERLAPPEDWINDOW as isize)) | WS_POPUP as isize);
+             let ex = GetWindowLongPtrW(self.hwnd, GWL_EXSTYLE);
+             SetWindowLongPtrW(self.hwnd, GWL_EXSTYLE, ex & !((WS_EX_WINDOWEDGE | WS_EX_CLIENTEDGE | WS_EX_STATICEDGE) as isize));
++            let region = CreateRectRgn(-1, -1, 0, 0);
++            if region.is_null() { return Err(windows_core::Error::from_thread()); }
++            let blur = DWM_BLURBEHIND { dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION, fEnable: 1, hRgnBlur: region, fTransitionOnMaximized: 0 };
++            let result = DwmEnableBlurBehindWindow(self.hwnd, &blur);
++            DeleteObject(region);
++            windows_core::HRESULT(result).ok()?;
+             let policy = DWMNCRP_DISABLED;
+             let disabled: i32 = 1;
+             let corners = DWMWCP_DONOTROUND;
+@@ -432,6 +460,28 @@
+ 
+ #[cfg(test)]
+ mod tests {
++    #[test]
++    fn motion_geometry_matrix_all_scales_radii_and_fractional_steps() {
++        use windows_sys::Win32::Graphics::Gdi::{GetRgnBox,PtInRegion};
++        for scale in [1.,1.25,1.5,1.75,2.,2.5] {
++            for radius in [0.,4.,8.,12.,16.] {
++                for direction in [false,true] {
++                    for step in 0..=200 {
++                        let progress=if direction {step as f32/200.}else{1.-step as f32/200.};
++                        let position=1081.-561.*progress;
++                        let delta=((position-520.)*scale).round() as i32;
++                        let region=motion_region(660.,520.,600.,500.,scale,radius,(0.,0.,1920.,1032.),(0,delta)).unwrap();
++                        unsafe {
++                            let mut bounds=windows_sys::Win32::Foundation::RECT::default();GetRgnBox(region,&mut bounds);
++                            assert!(bounds.bottom+delta <= (1032.*scale).round() as i32 || bounds.bottom==0);
++                            assert_eq!(PtInRegion(region,(960.*scale) as i32,(1032.*scale).round() as i32-delta),0);
++                            DeleteObject(region);
++                        }
++                    }
++                }
++            }
++        }
++    }
+     use super::*;
+     #[test]
+     fn native_origin_motion_keeps_the_workarea_edge_and_reaches_full_height() {
+--- /dev/null
++++ b/src/native/winui/window/panel/transparency_bindings.rs
+@@ -0,0 +1,459 @@
++pub mod Microsoft {
++    pub mod UI {
++        pub mod Composition {
++            windows_core::imp::define_interface!(
++                ICompositionSupportsSystemBackdrop,
++                ICompositionSupportsSystemBackdrop_Vtbl,
++                0x397dafe4_b6c2_5bb9_951d_f5707de8b7bc
++            );
++            impl windows_core::RuntimeType for ICompositionSupportsSystemBackdrop {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_interface::<Self>();
++            }
++            windows_core::imp::interface_hierarchy!(
++                ICompositionSupportsSystemBackdrop,
++                windows_core::IUnknown,
++                windows_core::IInspectable
++            );
++            impl ICompositionSupportsSystemBackdrop {
++                pub(crate) fn SystemBackdrop(
++                    &self,
++                ) -> windows_core::Result<
++                    super::super::super::Windows::UI::Composition::CompositionBrush,
++                > {
++                    unsafe {
++                        let mut result__ = core::mem::zeroed();
++                        (windows_core::Interface::vtable(self).SystemBackdrop)(
++                            windows_core::Interface::as_raw(self),
++                            &mut result__,
++                        )
++                        .and_then(|| windows_core::imp::Type::from_abi(result__))
++                    }
++                }
++                pub(crate) fn SetSystemBackdrop<P0>(&self, value: P0) -> windows_core::Result<()>
++                where
++                    P0: windows_core::Param<
++                            super::super::super::Windows::UI::Composition::CompositionBrush,
++                        >,
++                {
++                    unsafe {
++                        (windows_core::Interface::vtable(self).SetSystemBackdrop)(
++                            windows_core::Interface::as_raw(self),
++                            value.param().abi(),
++                        )
++                        .ok()
++                    }
++                }
++            }
++            impl windows_core::RuntimeName for ICompositionSupportsSystemBackdrop {
++                const NAME: &'static str =
++                    "Microsoft.UI.Composition.ICompositionSupportsSystemBackdrop";
++            }
++            pub trait ICompositionSupportsSystemBackdrop_Impl: windows_core::IUnknownImpl {
++                fn SystemBackdrop(
++                    &self,
++                ) -> windows_core::Result<
++                    super::super::super::Windows::UI::Composition::CompositionBrush,
++                >;
++                fn SetSystemBackdrop(
++                    &self,
++                    value: windows_core::Ref<
++                        super::super::super::Windows::UI::Composition::CompositionBrush,
++                    >,
++                ) -> windows_core::Result<()>;
++            }
++            impl ICompositionSupportsSystemBackdrop_Vtbl {
++                pub const fn new<
++                    Identity: ICompositionSupportsSystemBackdrop_Impl,
++                    const OFFSET: isize,
++                >() -> Self {
++                    unsafe extern "system" fn SystemBackdrop<
++                        Identity: ICompositionSupportsSystemBackdrop_Impl,
++                        const OFFSET: isize,
++                    >(
++                        this: *mut core::ffi::c_void,
++                        result__: *mut *mut core::ffi::c_void,
++                    ) -> windows_core::HRESULT {
++                        unsafe {
++                            let this: &Identity =
++                                &*((this as *const *const ()).offset(OFFSET) as *const Identity);
++                            match ICompositionSupportsSystemBackdrop_Impl::SystemBackdrop(this) {
++                                Ok(ok__) => {
++                                    result__.write(core::mem::transmute_copy(&ok__));
++                                    core::mem::forget(ok__);
++                                    windows_core::HRESULT(0)
++                                }
++                                Err(err) => err.into(),
++                            }
++                        }
++                    }
++                    unsafe extern "system" fn SetSystemBackdrop<
++                        Identity: ICompositionSupportsSystemBackdrop_Impl,
++                        const OFFSET: isize,
++                    >(
++                        this: *mut core::ffi::c_void,
++                        value: *mut core::ffi::c_void,
++                    ) -> windows_core::HRESULT {
++                        unsafe {
++                            let this: &Identity =
++                                &*((this as *const *const ()).offset(OFFSET) as *const Identity);
++                            ICompositionSupportsSystemBackdrop_Impl::SetSystemBackdrop(
++                                this,
++                                core::mem::transmute_copy(&value),
++                            )
++                            .into()
++                        }
++                    }
++                    Self {
++                        base__: windows_core::IInspectable_Vtbl::new::<
++                            Identity,
++                            ICompositionSupportsSystemBackdrop,
++                            OFFSET,
++                        >(),
++                        SystemBackdrop: SystemBackdrop::<Identity, OFFSET>,
++                        SetSystemBackdrop: SetSystemBackdrop::<Identity, OFFSET>,
++                    }
++                }
++                pub fn matches(iid: &windows_core::GUID) -> bool {
++                    iid == &<ICompositionSupportsSystemBackdrop as windows_core::Interface>::IID
++                }
++            }
++            #[repr(C)]
++            pub struct ICompositionSupportsSystemBackdrop_Vtbl {
++                pub base__: windows_core::IInspectable_Vtbl,
++                pub SystemBackdrop: unsafe extern "system" fn(
++                    *mut core::ffi::c_void,
++                    *mut *mut core::ffi::c_void,
++                )
++                    -> windows_core::HRESULT,
++                pub SetSystemBackdrop: unsafe extern "system" fn(
++                    *mut core::ffi::c_void,
++                    *mut core::ffi::c_void,
++                )
++                    -> windows_core::HRESULT,
++            }
++        }
++    }
++}
++pub mod Windows {
++    pub mod System {
++        #[repr(transparent)]
++        #[derive(Clone, Debug, Eq, PartialEq)]
++        pub struct DispatcherQueue(windows_core::IUnknown);
++        windows_core::imp::interface_hierarchy!(
++            DispatcherQueue,
++            windows_core::IUnknown,
++            windows_core::IInspectable
++        );
++        impl DispatcherQueue {
++            pub(crate) fn GetForCurrentThread() -> windows_core::Result<Self> {
++                Self::IDispatcherQueueStatics(|this| unsafe {
++                    let mut result__ = core::mem::zeroed();
++                    (windows_core::Interface::vtable(this).GetForCurrentThread)(
++                        windows_core::Interface::as_raw(this),
++                        &mut result__,
++                    )
++                    .and_then(|| windows_core::imp::Type::from_abi(result__))
++                })
++            }
++            fn IDispatcherQueueStatics<
++                R,
++                F: FnOnce(&IDispatcherQueueStatics) -> windows_core::Result<R>,
++            >(
++                callback: F,
++            ) -> windows_core::Result<R> {
++                static SHARED: windows_core::imp::FactoryCache<
++                    DispatcherQueue,
++                    IDispatcherQueueStatics,
++                > = windows_core::imp::FactoryCache::new();
++                SHARED.call(callback)
++            }
++        }
++        impl windows_core::RuntimeType for DispatcherQueue {
++            const SIGNATURE: windows_core::imp::ConstBuffer =
++                windows_core::imp::ConstBuffer::for_class::<Self, IDispatcherQueue>();
++        }
++        unsafe impl windows_core::Interface for DispatcherQueue {
++            type Vtable = <IDispatcherQueue as windows_core::Interface>::Vtable;
++            const IID: windows_core::GUID = <IDispatcherQueue as windows_core::Interface>::IID;
++        }
++        impl core::ops::Deref for DispatcherQueue {
++            type Target = IDispatcherQueue;
++            fn deref(&self) -> &Self::Target {
++                unsafe { core::mem::transmute(self) }
++            }
++        }
++        impl windows_core::RuntimeName for DispatcherQueue {
++            const NAME: &'static str = "Windows.System.DispatcherQueue";
++        }
++        unsafe impl Send for DispatcherQueue {}
++        unsafe impl Sync for DispatcherQueue {}
++        windows_core::imp::define_interface!(
++            IDispatcherQueue,
++            IDispatcherQueue_Vtbl,
++            0x603e88e4_a338_4ffe_a457_a5cfb9ceb899
++        );
++        impl windows_core::RuntimeType for IDispatcherQueue {
++            const SIGNATURE: windows_core::imp::ConstBuffer =
++                windows_core::imp::ConstBuffer::for_interface::<Self>();
++        }
++        #[repr(C)]
++        pub struct IDispatcherQueue_Vtbl {
++            pub base__: windows_core::IInspectable_Vtbl,
++        }
++        windows_core::imp::define_interface!(
++            IDispatcherQueueStatics,
++            IDispatcherQueueStatics_Vtbl,
++            0xa96d83d7_9371_4517_9245_d0824ac12c74
++        );
++        impl windows_core::RuntimeType for IDispatcherQueueStatics {
++            const SIGNATURE: windows_core::imp::ConstBuffer =
++                windows_core::imp::ConstBuffer::for_interface::<Self>();
++        }
++        #[repr(C)]
++        pub struct IDispatcherQueueStatics_Vtbl {
++            pub base__: windows_core::IInspectable_Vtbl,
++            pub GetForCurrentThread: unsafe extern "system" fn(
++                *mut core::ffi::c_void,
++                *mut *mut core::ffi::c_void,
++            )
++                -> windows_core::HRESULT,
++        }
++    }
++    pub mod UI {
++        #[repr(C)]
++        #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
++        pub struct Color {
++            pub a: u8,
++            pub r: u8,
++            pub g: u8,
++            pub b: u8,
++        }
++        impl windows_core::imp::TypeKind for Color {
++            type TypeKind = windows_core::imp::CopyType;
++        }
++        impl windows_core::RuntimeType for Color {
++            const SIGNATURE: windows_core::imp::ConstBuffer =
++                windows_core::imp::ConstBuffer::from_slice(b"struct(Windows.UI.Color;u1;u1;u1;u1)");
++        }
++        pub mod Composition {
++            #[repr(transparent)]
++            #[derive(Clone, Debug, Eq, PartialEq)]
++            pub struct CompositionBrush(windows_core::IUnknown);
++            windows_core::imp::interface_hierarchy!(
++                CompositionBrush,
++                windows_core::IUnknown,
++                windows_core::IInspectable
++            );
++            windows_core::imp::required_hierarchy!(CompositionBrush, CompositionObject);
++            impl windows_core::RuntimeType for CompositionBrush {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_class::<Self, ICompositionBrush>();
++            }
++            unsafe impl windows_core::Interface for CompositionBrush {
++                type Vtable = <ICompositionBrush as windows_core::Interface>::Vtable;
++                const IID: windows_core::GUID = <ICompositionBrush as windows_core::Interface>::IID;
++            }
++            impl core::ops::Deref for CompositionBrush {
++                type Target = ICompositionBrush;
++                fn deref(&self) -> &Self::Target {
++                    unsafe { core::mem::transmute(self) }
++                }
++            }
++            impl windows_core::RuntimeName for CompositionBrush {
++                const NAME: &'static str = "Windows.UI.Composition.CompositionBrush";
++            }
++            unsafe impl Send for CompositionBrush {}
++            unsafe impl Sync for CompositionBrush {}
++            #[repr(transparent)]
++            #[derive(Clone, Debug, Eq, PartialEq)]
++            pub struct CompositionColorBrush(windows_core::IUnknown);
++            windows_core::imp::interface_hierarchy!(
++                CompositionColorBrush,
++                windows_core::IUnknown,
++                windows_core::IInspectable
++            );
++            windows_core::imp::required_hierarchy!(
++                CompositionColorBrush,
++                CompositionBrush,
++                CompositionObject
++            );
++            impl windows_core::RuntimeType for CompositionColorBrush {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_class::<Self, ICompositionColorBrush>();
++            }
++            unsafe impl windows_core::Interface for CompositionColorBrush {
++                type Vtable = <ICompositionColorBrush as windows_core::Interface>::Vtable;
++                const IID: windows_core::GUID =
++                    <ICompositionColorBrush as windows_core::Interface>::IID;
++            }
++            impl core::ops::Deref for CompositionColorBrush {
++                type Target = ICompositionColorBrush;
++                fn deref(&self) -> &Self::Target {
++                    unsafe { core::mem::transmute(self) }
++                }
++            }
++            impl windows_core::RuntimeName for CompositionColorBrush {
++                const NAME: &'static str = "Windows.UI.Composition.CompositionColorBrush";
++            }
++            unsafe impl Send for CompositionColorBrush {}
++            unsafe impl Sync for CompositionColorBrush {}
++            #[repr(transparent)]
++            #[derive(Clone, Debug, Eq, PartialEq)]
++            pub struct CompositionObject(windows_core::IUnknown);
++            windows_core::imp::interface_hierarchy!(
++                CompositionObject,
++                windows_core::IUnknown,
++                windows_core::IInspectable
++            );
++            impl windows_core::RuntimeType for CompositionObject {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_class::<Self, ICompositionObject>();
++            }
++            unsafe impl windows_core::Interface for CompositionObject {
++                type Vtable = <ICompositionObject as windows_core::Interface>::Vtable;
++                const IID: windows_core::GUID =
++                    <ICompositionObject as windows_core::Interface>::IID;
++            }
++            impl core::ops::Deref for CompositionObject {
++                type Target = ICompositionObject;
++                fn deref(&self) -> &Self::Target {
++                    unsafe { core::mem::transmute(self) }
++                }
++            }
++            impl windows_core::RuntimeName for CompositionObject {
++                const NAME: &'static str = "Windows.UI.Composition.CompositionObject";
++            }
++            unsafe impl Send for CompositionObject {}
++            unsafe impl Sync for CompositionObject {}
++            #[repr(transparent)]
++            #[derive(Clone, Debug, Eq, PartialEq)]
++            pub struct Compositor(windows_core::IUnknown);
++            windows_core::imp::interface_hierarchy!(
++                Compositor,
++                windows_core::IUnknown,
++                windows_core::IInspectable
++            );
++            impl windows_core::RuntimeType for Compositor {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_class::<Self, ICompositor>();
++            }
++            unsafe impl windows_core::Interface for Compositor {
++                type Vtable = <ICompositor as windows_core::Interface>::Vtable;
++                const IID: windows_core::GUID = <ICompositor as windows_core::Interface>::IID;
++            }
++            impl core::ops::Deref for Compositor {
++                type Target = ICompositor;
++                fn deref(&self) -> &Self::Target {
++                    unsafe { core::mem::transmute(self) }
++                }
++            }
++            impl windows_core::RuntimeName for Compositor {
++                const NAME: &'static str = "Windows.UI.Composition.Compositor";
++            }
++            unsafe impl Send for Compositor {}
++            unsafe impl Sync for Compositor {}
++            windows_core::imp::define_interface!(
++                ICompositionBrush,
++                ICompositionBrush_Vtbl,
++                0xab0d7608_30c0_40e9_b568_b60a6bd1fb46
++            );
++            impl windows_core::RuntimeType for ICompositionBrush {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_interface::<Self>();
++            }
++            #[repr(C)]
++            pub struct ICompositionBrush_Vtbl {
++                pub base__: windows_core::IInspectable_Vtbl,
++            }
++            windows_core::imp::define_interface!(
++                ICompositionColorBrush,
++                ICompositionColorBrush_Vtbl,
++                0x2b264c5e_bf35_4831_8642_cf70c20fff2f
++            );
++            impl windows_core::RuntimeType for ICompositionColorBrush {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_interface::<Self>();
++            }
++            impl ICompositionColorBrush {
++                pub(crate) fn Color(&self) -> windows_core::Result<super::Color> {
++                    unsafe {
++                        let mut result__ = core::mem::zeroed();
++                        (windows_core::Interface::vtable(self).Color)(
++                            windows_core::Interface::as_raw(self),
++                            &mut result__,
++                        )
++                        .map(|| result__)
++                    }
++                }
++                pub(crate) fn SetColor(&self, value: super::Color) -> windows_core::Result<()> {
++                    unsafe {
++                        (windows_core::Interface::vtable(self).SetColor)(
++                            windows_core::Interface::as_raw(self),
++                            value,
++                        )
++                        .ok()
++                    }
++                }
++            }
++            #[repr(C)]
++            pub struct ICompositionColorBrush_Vtbl {
++                pub base__: windows_core::IInspectable_Vtbl,
++                pub Color: unsafe extern "system" fn(
++                    *mut core::ffi::c_void,
++                    *mut super::Color,
++                ) -> windows_core::HRESULT,
++                pub SetColor: unsafe extern "system" fn(
++                    *mut core::ffi::c_void,
++                    super::Color,
++                ) -> windows_core::HRESULT,
++            }
++            windows_core::imp::define_interface!(
++                ICompositionObject,
++                ICompositionObject_Vtbl,
++                0xbcb4ad45_7609_4550_934f_16002a68fded
++            );
++            impl windows_core::RuntimeType for ICompositionObject {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_interface::<Self>();
++            }
++            #[repr(C)]
++            pub struct ICompositionObject_Vtbl {
++                pub base__: windows_core::IInspectable_Vtbl,
++            }
++            windows_core::imp::define_interface!(
++                ICompositor,
++                ICompositor_Vtbl,
++                0xb403ca50_7f8c_4e83_985f_cc45060036d8
++            );
++            impl windows_core::RuntimeType for ICompositor {
++                const SIGNATURE: windows_core::imp::ConstBuffer =
++                    windows_core::imp::ConstBuffer::for_interface::<Self>();
++            }
++            impl ICompositor {
++                pub(crate) fn CreateColorBrush(
++                    &self,
++                ) -> windows_core::Result<CompositionColorBrush> {
++                    unsafe {
++                        let mut result__ = core::mem::zeroed();
++                        (windows_core::Interface::vtable(self).CreateColorBrush)(
++                            windows_core::Interface::as_raw(self),
++                            &mut result__,
++                        )
++                        .and_then(|| windows_core::imp::Type::from_abi(result__))
++                    }
++                }
++            }
++            #[repr(C)]
++            pub struct ICompositor_Vtbl {
++                pub base__: windows_core::IInspectable_Vtbl,
++                CreateColorKeyFrameAnimation: usize,
++                pub CreateColorBrush: unsafe extern "system" fn(
++                    *mut core::ffi::c_void,
++                    *mut *mut core::ffi::c_void,
++                )
++                    -> windows_core::HRESULT,
++            }
++        }
++    }
++}

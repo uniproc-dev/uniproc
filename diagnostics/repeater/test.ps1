@@ -2,7 +2,13 @@ param([string]$Filter = '', [switch]$ConstructionProbe)
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 & (Join-Path $PSScriptRoot 'prepare-tests.ps1')
-$reactor = (Join-Path $workspace 'target/motion-panel-reactor').Replace('\', '/')
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-motion.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the native motion baseline failed.' }
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-compact.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing native compact preferences failed.' }
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-corners.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing native transparent panel corners failed.' }
+$reactor = (Join-Path $workspace 'target/corner-panel-reactor').Replace('\', '/')
 $adapter = (Join-Path $workspace 'target/repeater-guinea-winui').Replace('\', '/')
 $lock = Join-Path $workspace 'Cargo.lock'
 $savedLock = [IO.File]::ReadAllBytes($lock)

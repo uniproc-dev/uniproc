@@ -1,5 +1,6 @@
 use amethystate::{Field, ReactiveMap};
-use app_contracts::features::processes::ProcessColumn;
+use app_contracts::features::compact::ProcessTableProfile;
+use app_contracts::features::processes::{ProcessColumn, ProcessView};
 use guicons::icon;
 use guinea::Mark;
 use guinea::winui::MarkExt;
@@ -47,6 +48,8 @@ pub enum ProcessesSettingsMsg {
     ResetColumns,
     ResetSections,
     MemoryAsPercent(bool),
+    ViewMode(ProcessView),
+    GroupByType(bool),
     Expand(Group, bool),
     BackHovered(bool),
 }
@@ -59,6 +62,10 @@ pub struct ProcessesSettingsPage {
     section_ranks: Option<ReactiveMap<String, u32>>,
     memory_as_percent: bool,
     memory_setting: Option<Field<bool>>,
+    view_mode: ProcessView,
+    mode_setting: Option<Field<ProcessView>>,
+    group_by_type: bool,
+    grouping_setting: Option<Field<bool>>,
 }
 
 impl Default for ProcessesSettingsPage {
@@ -69,6 +76,11 @@ impl Default for ProcessesSettingsPage {
 
 impl ProcessesSettingsPage {
     pub fn new(settings: Option<ProcessesSettingsMaps>) -> Self {
+        let profile = settings
+            .as_ref()
+            .map_or(ProcessTableProfile::Full, |maps| maps.profile);
+        let mode_setting = settings.as_ref().map(|maps| maps.view_mode.clone());
+        let grouping_setting = settings.as_ref().map(|maps| maps.group_by_type.clone());
         let (columns, column_order, section_ranks, memory_setting) = match settings {
             Some(maps) => (
                 Some(maps.columns),
@@ -81,16 +93,32 @@ impl ProcessesSettingsPage {
         Self {
             back_hovered: false,
             open: Vec::new(),
-            layout: ColumnLayout::new(columns, column_order),
+            layout: ColumnLayout::for_profile(columns, column_order, profile),
             sections: SectionOrder::kept(section_ranks.as_ref()),
             section_ranks,
             memory_as_percent: memory_setting.as_ref().is_some_and(Field::get),
             memory_setting,
+            view_mode: mode_setting.as_ref().map_or(ProcessView::Apps, Field::get),
+            mode_setting,
+            group_by_type: grouping_setting.as_ref().is_none_or(Field::get),
+            grouping_setting,
         }
     }
 
     pub fn update(&mut self, message: ProcessesSettingsMsg) {
         match message {
+            ProcessesSettingsMsg::ViewMode(mode) => {
+                self.view_mode = mode;
+                if let Some(setting) = &self.mode_setting {
+                    setting.set(mode);
+                }
+            }
+            ProcessesSettingsMsg::GroupByType(grouped) => {
+                self.group_by_type = grouped;
+                if let Some(setting) = &self.grouping_setting {
+                    setting.set(grouped);
+                }
+            }
             ProcessesSettingsMsg::ShowColumn(column, visible) => self.layout.show(column, visible),
             ProcessesSettingsMsg::MoveColumn(column, step) => self.layout.shift(column, step),
             ProcessesSettingsMsg::MoveSection(section, step) => {
@@ -175,6 +203,18 @@ impl ProcessesSettingsPage {
         forward: Callback<ProcessesSettingsMsg>,
         back: Callback<()>,
     ) -> View {
+        settings_column((
+            crumbs(l10n, palette, self.back_hovered, &forward, back),
+            self.controls(l10n, palette, forward),
+        ))
+    }
+
+    pub fn controls(
+        &self,
+        l10n: &L10n,
+        palette: Palette,
+        forward: Callback<ProcessesSettingsMsg>,
+    ) -> View {
         let columns = self.layout.placed().into_iter().map(|column| {
             let moves = move_buttons(
                 |step| self.layout.can_shift(column, step),
@@ -235,13 +275,76 @@ impl ProcessesSettingsPage {
             &forward,
         );
 
-        settings_column((
-            crumbs(l10n, palette, self.back_hovered, &forward, back),
-            StackPanel::new()
-                .margin(Thickness::new(0.0, space::Section, 0.0, 0.0))
-                .spacing(setting::CardSpacing)
-                .children((columns, sections, self.memory_card(l10n, palette, &forward))),
-        ))
+        StackPanel::new()
+            .margin(Thickness::new(0.0, space::Section, 0.0, 0.0))
+            .spacing(setting::CardSpacing)
+            .children((
+                self.mode_card(l10n, palette, &forward),
+                self.grouping_card(l10n, palette, &forward),
+                columns,
+                sections,
+                self.memory_card(l10n, palette, &forward),
+            ))
+            .into()
+    }
+
+    fn mode_card(
+        &self,
+        l10n: &L10n,
+        palette: Palette,
+        forward: &Callback<ProcessesSettingsMsg>,
+    ) -> View {
+        let forward = forward.clone();
+
+        setting_card(
+            SettingCard {
+                icon: None,
+                title: l10n.processes_settings_view_mode(),
+                description: l10n.processes_settings_view_mode_description(),
+                control: choice(
+                    ProcessesSettingsMark::ViewMode,
+                    &[ProcessView::Apps, ProcessView::Tree, ProcessView::List],
+                    self.view_mode,
+                    |mode| match mode {
+                        ProcessView::Apps => l10n.processes_apps_view(),
+                        ProcessView::Tree => l10n.processes_tree_view(),
+                        ProcessView::List => l10n.processes_flat_view(),
+                    },
+                    move |mode| forward.call(ProcessesSettingsMsg::ViewMode(mode)),
+                ),
+            },
+            palette,
+        )
+    }
+
+    fn grouping_card(
+        &self,
+        l10n: &L10n,
+        palette: Palette,
+        forward: &Callback<ProcessesSettingsMsg>,
+    ) -> View {
+        let forward = forward.clone();
+
+        setting_card(
+            SettingCard {
+                icon: None,
+                title: l10n.processes_settings_grouping(),
+                description: l10n.processes_settings_grouping_description(),
+                control: setting_switch(
+                    ProcessesSettingsMark::GroupByType,
+                    self.group_by_type,
+                    true,
+                    if self.group_by_type {
+                        l10n.processes_settings_grouping_on()
+                    } else {
+                        l10n.processes_settings_grouping_off()
+                    },
+                    palette,
+                    move |grouped| forward.call(ProcessesSettingsMsg::GroupByType(grouped)),
+                ),
+            },
+            palette,
+        )
     }
 }
 

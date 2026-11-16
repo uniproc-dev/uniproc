@@ -93,3 +93,9 @@ processes-end-selected-tasks = End tasks
 
 processes-apps-view = Group by app
 processes-tree-view = Process tree
+processes-settings-view-mode = Process view
+processes-settings-view-mode-description = Show applications, individual processes or their parent tree.
+processes-settings-grouping = Group by type
+processes-settings-grouping-description = Separate applications, background processes and services.
+processes-settings-grouping-on = On
+processes-settings-grouping-off = Off
