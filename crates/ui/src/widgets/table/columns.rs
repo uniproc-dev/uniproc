@@ -58,6 +58,7 @@ pub struct Reordered {
 pub struct Look {
     pub row_height: f64,
     pub header_fill: Color,
+    pub header_height: Option<f64>,
     pub hovered: Color,
     pub selected: Color,
     pub inset: (f64, f64),
@@ -78,6 +79,7 @@ impl Default for Look {
         Self {
             row_height: 32.0,
             header_fill: Color::transparent(),
+            header_height: None,
             hovered: grey(24),
             selected: grey(40),
             inset: (4.0, 1.0),
@@ -98,6 +100,7 @@ impl Look {
         Self {
             row_height: size::ProcessRow,
             header_fill: Color::transparent(),
+            header_height: None,
             hovered: palette.row_hovered,
             selected: palette.row_selected,
             inset: (space::Compact, space::Hairline),

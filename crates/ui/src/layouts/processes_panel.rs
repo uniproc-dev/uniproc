@@ -2,7 +2,7 @@ use guinea::winui::MarkExt;
 use windows_reactor::{Border, Callback, Grid, GridLength, HorizontalAlignment, Rectangle, Thickness, VerticalAlignment, View};
 
 use crate::l10n::L10n;
-use crate::theme::{Palette, space};
+use crate::theme::{Palette, size, space};
 use crate::widgets::button::command_button;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, guinea::Mark)]
@@ -39,6 +39,7 @@ pub fn processes_panel(
             Border::new()
                 .mark(ProcessesPanelMark::Footer)
                 .grid_row(1)
+                .height(size::ProcessPanelBar)
                 .background(palette.panel_footer_fill)
                 .content(
                     Grid::new().children((

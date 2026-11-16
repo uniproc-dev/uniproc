@@ -244,7 +244,15 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             .grid_row(0)
             .keyed_children(header_cells.into_iter().map(|(key, cell)| keyed(key, cell)));
 
-        let separator = Rectangle::new().fill(look.rule).height(1.0).grid_row(1);
+        let header = match look.header_height {
+            Some(height) => header.height(height),
+            None => header,
+        };
+
+        let separator = Border::new()
+            .background(look.header_fill)
+            .grid_row(1)
+            .content(Rectangle::new().fill(look.rule).height(1.0));
 
         let on_deselect = selection.as_ref().map(|(_, on_select)| on_select.clone());
 
