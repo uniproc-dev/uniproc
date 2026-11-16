@@ -21,12 +21,7 @@ pub fn processes_panel(
         .rows([GridLength::Star(1.0), GridLength::Auto])
         .children((
             Border::new()
-                .padding(Thickness::new(
-                    space::Card * 2.0,
-                    space::Section,
-                    space::Card * 2.0,
-                    space::Card,
-                ))
+                .padding(Thickness::new(0.0, 0.0, 0.0, space::Card))
                 .content(content),
             Border::new()
                 .mark(ProcessesPanelMark::Footer)

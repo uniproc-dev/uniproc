@@ -44,7 +44,7 @@ fn window(store: &Store) -> anyhow::Result<Window> {
             .title("Processes").at(crate::routes::ProcessesRoute::Overview);
         #[cfg(feature = "panel-preview")]
         let panel = panel.named("process-panel").host(
-            guinea::winui::PanelHost::new(600.0, 400.0)
+            guinea::winui::PanelHost::new(600.0, 500.0)
                 .bottom_centered(12.0)
                 .material(guinea::winui::PanelMaterial::Acrylic),
         );

@@ -150,7 +150,7 @@ impl Layout for ProcessesPreview {
         };
         let visuals = WindowVisuals::new().theme(theme);
         #[cfg(not(feature = "panel-preview"))]
-        let visuals = visuals.client_size(600.0, 400.0)
+        let visuals = visuals.client_size(600.0, 500.0)
             .constraints(WindowConstraints {
                 min_width: Some(400.0),
                 min_height: Some(320.0),
@@ -178,7 +178,7 @@ impl Layout for ProcessesPreview {
         #[cfg(feature = "panel-preview")]
         let content = windows_reactor::Border::new()
             .width(600.0)
-            .height(400.0)
+            .height(500.0)
             .horizontal_alignment(windows_reactor::HorizontalAlignment::Left)
             .vertical_alignment(windows_reactor::VerticalAlignment::Top)
             .content(content);
