@@ -344,8 +344,11 @@ order until a challenger exceeds the weakest participant by both 15% and a
 starts a fresh ranking. Other consumers
 share one layer; unattributed load is the positive difference from the original
 machine total. Counter excess is reported, never normalized away. The native table
-lists participants with CPU time, average load and matching swatches. Missing process
-data produces explicit incomplete feedback and lower-bound CPU-time and average
+lists participants with CPU time, average load, Peak and matching swatches. Peak is
+the maximum measured aggregate executable load in the displayed period, using raw
+counter intervals rather than interpolated curve values. Idle intervals do not
+dilute it; values outside the brush are excluded. Missing process
+data produces explicit incomplete feedback and lower-bound CPU-time, average and Peak
 values, displayed with >=. Average uses only the sampled intervals in which an executable is alive; known
 idle readings remain in that denominator. Time before start, after exit and
 between restarts is excluded. Hovering a

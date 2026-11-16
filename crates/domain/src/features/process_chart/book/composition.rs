@@ -14,6 +14,7 @@ pub(super) struct Total {
 #[derive(Default)]
 struct Contribution {
     area: f64,
+    peak: Option<f32>,
     cpu_ms: f64,
     active_ms: u64,
     missing: bool,
@@ -272,6 +273,7 @@ impl Book {
                 };
                 contribution.active_ms += to - from;
                 if let Some(value) = value {
+                    contribution.peak = Some(contribution.peak.map_or(*value, |peak| peak.max(*value)));
                     contribution.area += *value as f64 * dt;
                     if let Some(capacity) = capacity {
                         contribution.cpu_ms += *value as f64 * capacity / 100.0;
@@ -329,6 +331,7 @@ impl Book {
         layer_ids.extend([CPU_OTHER_LAYER, CPU_UNATTRIBUTED_LAYER]);
         let mut bands: Vec<Vec<(u64, f32, f32)>> = vec![Vec::new(); layer_ids.len()];
         let mut residual_area = 0.0;
+        let mut residual_peak: f32 = 0.0;
         let mut residual_cpu = Some(0.0);
         for (from, to, total, values) in intervals {
             let Some(total) = total else {
@@ -340,6 +343,7 @@ impl Book {
             let known: f64 = values.iter().flatten().map(|v| *v as f64).sum();
             result.exceeds_total |= known > total as f64 + 0.05;
             let residual = (total as f64 - known).max(0.0) as f32;
+            residual_peak = residual_peak.max(residual);
             residual_area += residual as f64 * (to - from) as f64;
             let capacity = totals
                 .iter()
@@ -390,6 +394,7 @@ impl Book {
                     CPU_OTHER_LAYER
                 },
                 average: Some((contributions[i].area / contributions[i].active_ms as f64) as f32),
+                peak: contributions[i].peak,
                 cpu_ms: (!contributions[i].missing_capacity).then_some(contributions[i].cpu_ms),
                 complete: !contributions[i].missing,
             })
@@ -401,6 +406,7 @@ impl Book {
                 name: Arc::from(""),
                 image: Arc::from(""),
                 average: Some((residual_area / duration) as f32),
+                peak: Some(residual_peak),
                 cpu_ms: residual_cpu,
                 complete: covered == period.to - period.from,
             });
@@ -421,6 +427,24 @@ mod tests {
             processes: 1,
             percent: Some(value),
         }
+    }
+
+    #[test]
+    fn a_short_burst_keeps_its_peak_but_only_inside_the_selected_period() {
+        let mut book = Book::default();
+        book.take(0, 100, vec![reading("a", 30.0)]);
+        book.take(100, 1000, vec![reading("a", 0.0)]);
+        book.take(1000, 2000, vec![reading("a", 5.0)]);
+        book.take_total(0, 2000, Some(40.0), Some(24000.0));
+        let burst = book.compose(Some(CpuPeriod { from: 0, to: 1000 }));
+        let row = burst.rows.iter().find(|row| &*row.name == "a").unwrap();
+        assert_eq!(row.average, Some(3.0));
+        assert_eq!(row.peak, Some(30.0));
+        let later = book.compose(Some(CpuPeriod { from: 100, to: 2000 }));
+        let row = later.rows.iter().find(|row| &*row.name == "a").unwrap();
+        assert_eq!(row.peak, Some(5.0));
+        let unknown = burst.rows.iter().find(|row| row.id == CPU_UNATTRIBUTED_LAYER).unwrap();
+        assert_eq!(unknown.peak, Some(40.0));
     }
 
     #[test]
@@ -476,6 +500,7 @@ mod tests {
         book.take_total(0, 4000, Some(30.0), Some(16000.0));
         let result = book.compose(Some(CpuPeriod { from: 0, to: 4000 }));
         assert_eq!(result.rows[0].average, Some(10.0));
+        assert_eq!(result.rows[0].peak, Some(20.0));
         assert_eq!(result.rows[0].cpu_ms, Some(1600.0));
         assert!(result.rows[0].complete);
     }
@@ -490,6 +515,7 @@ mod tests {
         book.take_total(0, 2000, Some(30.0), Some(8000.0));
         let result = book.compose(Some(CpuPeriod { from: 0, to: 2000 }));
         assert_eq!(result.rows[0].average, Some(10.0));
+        assert_eq!(result.rows[0].peak, Some(20.0));
         assert_eq!(result.rows[0].cpu_ms, Some(800.0));
         assert!(!result.rows[0].complete);
         assert!(result.incomplete);

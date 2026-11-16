@@ -70,5 +70,7 @@ performance-process-mismatch = Process counters exceed the recorded total. Value
 performance-process-incomplete = Some readings are unavailable. Unattributed includes load without process data.
 performance-process-chart-average = Average
 performance-process-chart-average-tip = Average CPU utilization while the executable was running in the selected period.
+performance-process-chart-peak = Peak
+performance-process-chart-peak-tip = Highest measured CPU utilization in the displayed period.
 performance-process-chart-executable = Name
 performance-cpu-persistent-composition = Always show processes

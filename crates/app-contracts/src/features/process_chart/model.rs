@@ -30,6 +30,7 @@ pub struct CpuParticipant {
     pub image: Arc<str>,
     pub layer: u64,
     pub average: Option<f32>,
+    pub peak: Option<f32>,
     pub cpu_ms: Option<f64>,
     pub complete: bool,
 }

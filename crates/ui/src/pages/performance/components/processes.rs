@@ -244,6 +244,7 @@ enum Column {
     Process,
     CpuTime,
     Average,
+    Peak,
 }
 
 fn heading(label: String, palette: Palette, alignment: HorizontalAlignment) -> View {
@@ -255,7 +256,7 @@ fn heading(label: String, palette: Palette, alignment: HorizontalAlignment) -> V
         .into()
 }
 
-fn average_cell(content: View, label: &str, maximum: &str) -> View {
+fn percentage_cell(content: View, label: &str, maximum: &str) -> View {
     Grid::new()
         .children((
             caption(label).opacity(0.0),
@@ -263,6 +264,32 @@ fn average_cell(content: View, label: &str, maximum: &str) -> View {
             content,
         ))
         .into()
+}
+
+fn percentage_column(
+    id: Column, label: String, tooltip: String, l10n: &L10n, palette: Palette,
+    reading: fn(&CpuParticipant) -> Option<f32>,
+) -> ColumnSpec<CpuParticipant, Column> {
+    let cell_label = label.clone();
+    let maximum = l10n.performance_process_at_least(format::percent(100.0));
+    let cell_maximum = maximum.clone();
+    let missing = l10n.performance_unavailable();
+    let l10n = l10n.clone();
+    ColumnSpec::new_with_header(
+        id,
+        move || percentage_cell(
+            heading(label.clone(), palette, HorizontalAlignment::Right).tooltip(tooltip.clone()),
+            &label, &maximum,
+        ),
+        0.0,
+        move |row: &CpuParticipant| {
+            let value = reading(row).map(format::percent).map(|value| {
+                if row.complete { value } else { l10n.performance_process_at_least(value) }
+            }).unwrap_or_else(|| missing.clone());
+            percentage_cell(cell_text(value).foreground(palette.primary_text)
+                .horizontal_alignment(HorizontalAlignment::Right).into(), &cell_label, &cell_maximum)
+        },
+    ).auto()
 }
 
 fn participants(props: &ProcessChartProps<'_>) -> View {
@@ -343,50 +370,14 @@ fn participants(props: &ProcessChartProps<'_>) -> View {
                 .into()
         },
     );
-    let label = props.l10n.performance_process_chart_average();
-    let average_tip = props.l10n.performance_process_chart_average_tip();
-    let cell_label = label.clone();
-    let maximum = props
-        .l10n
-        .performance_process_at_least(format::percent(100.0));
-    let cell_maximum = maximum.clone();
-    let missing = props.l10n.performance_unavailable();
-    let average_l10n = props.l10n.clone();
-    let average = ColumnSpec::new_with_header(
-        Column::Average,
-        move || {
-            average_cell(
-                heading(label.clone(), palette, HorizontalAlignment::Right)
-                    .tooltip(average_tip.clone()),
-                &label,
-                &maximum,
-            )
-        },
-        0.0,
-        move |row: &CpuParticipant| {
-            let value = cell_text(
-                row.average
-                    .map(format::percent)
-                    .map(|value| {
-                        if row.complete {
-                            value
-                        } else {
-                            average_l10n.performance_process_at_least(value)
-                        }
-                    })
-                    .unwrap_or_else(|| missing.clone()),
-            )
-            .foreground(palette.primary_text)
-            .horizontal_alignment(HorizontalAlignment::Right)
-            .into();
-            average_cell(value, &cell_label, &cell_maximum)
-        },
-    )
-    .auto();
+    let average = percentage_column(Column::Average, props.l10n.performance_process_chart_average(),
+        props.l10n.performance_process_chart_average_tip(), props.l10n, palette, |row| row.average);
+    let peak = percentage_column(Column::Peak, props.l10n.performance_process_chart_peak(),
+        props.l10n.performance_process_chart_peak_tip(), props.l10n, palette, |row| row.peak);
     let layers: Vec<_> = rows.iter().map(|row| row.layer).collect();
     let targets: Vec<_> = rows.iter().map(|row| row.id).collect();
     let context = props.context.clone();
-    table(rows, vec![process, cpu, average])
+    table(rows, vec![process, cpu, average, peak])
         .look(Look {
             selected: palette.row_hovered,
             ..Look::standard(palette)
