@@ -853,6 +853,7 @@ impl ProcessesPage {
 
         let header_forward = forward.clone();
         let columns = build_columns(ColumnInputs {
+            panel: content_only,
             layout: &self.layout,
             machine: state.machine_summary().cloned(),
             rows,

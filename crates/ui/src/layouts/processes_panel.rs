@@ -1,6 +1,6 @@
 use guinea::winui::MarkExt;
 use guicons::icon;
-use windows_reactor::{Border, Button, ButtonStyle, Callback, Grid, GridLength, HorizontalAlignment, Rectangle, Thickness, TooltipExt, VerticalAlignment, View};
+use windows_reactor::{Border, Button, ButtonStyle, Callback, Grid, GridLength, HorizontalAlignment, Rectangle, ResourceOverrides, Thickness, TooltipExt, VerticalAlignment, View};
 
 use crate::l10n::L10n;
 use crate::theme::{Palette, size, space};
@@ -57,12 +57,13 @@ pub fn processes_panel(
                             .style(ButtonStyle::Subtle)
                             .width(40.0)
                             .height(40.0)
+                            .resource_overrides(ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Control)))
                             .margin(Thickness::xy(space::Cell, 0.0))
                             .horizontal_alignment(HorizontalAlignment::Left)
                             .vertical_alignment(VerticalAlignment::Center)
                             .automation_name(l10n.processes_panel_settings())
                             .on_click(|| {})
-                            .content(icon!(settings_regular).size(size::Icon).build_element())
+                            .content(icon!(settings_regular).size(24.0).build_element())
                             .tooltip(l10n.processes_panel_settings()),
                         Rectangle::new()
                             .height(space::Hairline)

@@ -22,7 +22,7 @@ use crate::theme::{accent_color, size, space, Palette};
 use crate::widgets::distro_icon::distro_icon;
 use crate::widgets::separator;
 use crate::widgets::table_cell::{self, metric_cell, Heat, Metric};
-use crate::widgets::text::{body_strong, caption, text};
+use crate::widgets::text::{body_medium, body_strong, caption, text};
 
 use guinea::winui::MarkExt;
 
@@ -495,7 +495,12 @@ fn mode_button(mode: ProcessView, mark: ProcessesMark, label: String, artwork: V
 
 fn name_header(label: String, l10n: &L10n, place: &Place, group_by_type: Option<&GroupByType>) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
-    let label: View = heading_label(label, palette)
+    let label = if place.panel {
+        body_strong(label).foreground(palette.primary_text)
+    } else {
+        heading_label(label, palette)
+    };
+    let label: View = label
         .vertical_alignment(VerticalAlignment::Bottom)
         .margin(Thickness::new(
             space::Cell + Chevron::Slot + NameLine::Spacing,
@@ -528,17 +533,27 @@ fn name_header(label: String, l10n: &L10n, place: &Place, group_by_type: Option<
 
 fn metric_header(label: String, value: String, place: &Place) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
+    let value = if place.panel {
+        body_medium(value).foreground(palette.primary_text)
+    } else {
+        text(value)
+    };
+    let label = if place.panel {
+        heading_label(label, palette).foreground(palette.primary_text)
+    } else {
+        heading_label(label, palette)
+    };
     with_column_menu(&place.menu, header(sorted, [
         StackPanel::new()
             .horizontal_alignment(HorizontalAlignment::Right)
             .vertical_alignment(VerticalAlignment::Bottom)
             .margin(Thickness::xy(space::Cell, 0.0))
             .children((
-                text(value)
+                value
                     .text_wrapping(TextWrapping::NoWrap)
                     .text_trimming(TextTrimming::CharacterEllipsis)
                     .horizontal_alignment(HorizontalAlignment::Right),
-                heading_label(label, palette)
+                label
                     .text_wrapping(TextWrapping::NoWrap)
                     .text_trimming(TextTrimming::CharacterEllipsis)
                     .horizontal_alignment(HorizontalAlignment::Right),
@@ -561,6 +576,7 @@ fn text_header(label: String, place: &Place, align: HorizontalAlignment) -> View
 
 #[derive(Clone)]
 struct Place {
+    panel: bool,
     width: f64,
     min_width: f64,
     sorted: Option<bool>,
@@ -766,6 +782,7 @@ where
 }
 
 pub(crate) struct ColumnInputs<'a> {
+    pub(crate) panel: bool,
     pub(crate) layout: &'a ColumnLayout,
     pub(crate) machine: Option<MachineSummary>,
     pub(crate) rows: &'a [ProcessRow],
@@ -783,6 +800,7 @@ pub(crate) struct ColumnInputs<'a> {
 #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.columns")]
 pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
     let ColumnInputs {
+        panel,
         layout,
         machine,
         rows,
@@ -835,6 +853,7 @@ pub(crate) fn build_columns(inputs: ColumnInputs<'_>) -> Vec<Column> {
         .into_iter()
         .map(|column| {
             let place = Place {
+                panel,
                 width: column.width,
                 min_width: column.min_width,
                 sorted: (sort_column == column.column).then_some(descending),
