@@ -1,5 +1,5 @@
 use guinea::winui::MarkExt;
-use windows_reactor::{Border, Callback, Grid, GridLength, HorizontalAlignment, Thickness, View};
+use windows_reactor::{Border, Callback, Grid, GridLength, HorizontalAlignment, Rectangle, Thickness, VerticalAlignment, View};
 
 use crate::l10n::L10n;
 use crate::theme::{Palette, space};
@@ -17,6 +17,19 @@ pub fn processes_panel(
     palette: Palette,
     open: Option<Callback<()>>,
 ) -> View {
+    let open_window = Border::new()
+        .horizontal_alignment(HorizontalAlignment::Right)
+        .content(command_button(
+            ProcessesPanelMark::OpenMainWindow,
+            l10n.processes_panel_open_window(),
+            None,
+            open.is_some(),
+            move || {
+                if let Some(open) = &open {
+                    open.call(());
+                }
+            },
+        ));
     Grid::new()
         .rows([GridLength::Star(1.0), GridLength::Auto])
         .children((
@@ -27,23 +40,21 @@ pub fn processes_panel(
                 .mark(ProcessesPanelMark::Footer)
                 .grid_row(1)
                 .background(palette.panel_footer_fill)
-                .border_brush(palette.card_stroke)
-                .border_thickness(Thickness::new(0.0, space::Hairline, 0.0, 0.0))
-                .padding(Thickness::xy(space::Card * 2.0, space::Card))
                 .content(
-                    Border::new()
-                        .horizontal_alignment(HorizontalAlignment::Right)
-                        .content(command_button(
-                            ProcessesPanelMark::OpenMainWindow,
-                            l10n.processes_panel_open_window(),
-                            None,
-                            open.is_some(),
-                            move || {
-                                if let Some(open) = &open {
-                                    open.call(());
-                                }
-                            },
-                        )),
+                    Grid::new().children((
+                        Border::new()
+                            .padding(Thickness::new(
+                                space::Card * 2.0,
+                                space::Card + space::Hairline,
+                                space::Card * 2.0,
+                                space::Card,
+                            ))
+                            .content(open_window),
+                        Rectangle::new()
+                            .height(space::Hairline)
+                            .vertical_alignment(VerticalAlignment::Top)
+                            .fill(palette.card_stroke),
+                    )),
                 ),
         ))
         .into()
