@@ -362,7 +362,7 @@ mod tests {
     }
 
     #[test]
-    fn a_vm_host_without_an_estimate_keeps_its_raw_working_set() {
+    fn a_vm_host_uses_raw_working_set_while_other_processes_use_private() {
         let sized = |pid: u32, vm_host: Option<bool>| WindowsProcessStats {
             working_set_bytes: 2_000,
             private_working_set_bytes: 300,
@@ -394,34 +394,23 @@ mod tests {
     }
 
     #[test]
-    fn only_vm_hosts_use_the_reported_vm_working_set_including_zero() {
-        let cases = [
-            (Some(true), Some(1_200), 1_200),
-            (Some(true), Some(0), 0),
-            (Some(true), None, 2_000),
-            (Some(false), Some(1_200), 300),
-            (None, Some(1_200), 300),
-        ];
+    fn a_zero_raw_working_set_is_not_replaced_by_private_memory_for_a_vm_host() {
         let report = WindowsReport {
-            processes: cases
-                .iter()
-                .enumerate()
-                .map(|(index, &(vm_host, vm_working_set_bytes, _))| WindowsProcessStats {
-                    working_set_bytes: 2_000,
-                    vm_working_set_bytes,
-                    private_working_set_bytes: 300,
-                    state: ProcessRunState { vm_host, ..Default::default() },
-                    ..stats(index as u32 + 1, 1, "vmware-vmx.exe", "")
-                })
-                .collect(),
+            processes: vec![WindowsProcessStats {
+                working_set_bytes: 0,
+                private_working_set_bytes: 300,
+                state: ProcessRunState {
+                    vm_host: Some(true),
+                    ..Default::default()
+                },
+                ..stats(1, 1, "vmware-vmx.exe", "")
+            }],
             ..WindowsReport::default()
         };
+
         let rows = rows_from_report(&report, &AppWindows::default());
-        for (index, &(_, _, expected)) in cases.iter().enumerate() {
-            let pid = index as u32 + 1;
-            assert_eq!(rows.iter().find(|row| row.pid == pid).unwrap().memory_bytes, expected);
-            assert_eq!(report.processes[index].working_set_bytes, 2_000);
-        }
+
+        assert_eq!(rows[0].memory_bytes, 0);
     }
 
     fn owned_by(rows: &[ProcessRow], pid: u32) -> Option<(&str, usize)> {

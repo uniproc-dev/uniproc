@@ -95,7 +95,6 @@ impl Reports {
                     }),
                     cpu_cycles: at(&columns.cpu_cycles, row),
                     working_set_bytes: at(&columns.working_set, row),
-                    vm_working_set_bytes: read(&columns.vm_working_set, row),
                     commit_bytes: at(&columns.commit, row),
                     peak_working_set_bytes: at(&columns.peak_working_set, row),
                     private_working_set_bytes: at(&columns.private_working_set, row),
@@ -985,8 +984,8 @@ mod tests {
     }
 
     #[test]
-    fn vm_working_set_preserves_availability_zero_and_the_raw_counter() {
-        for value in [None, Some(api::NO_DATA_U64), Some(0), Some(1_200)] {
+    fn vm_host_classification_keeps_the_raw_working_set() {
+        for value in [0, 2_000] {
             let mut list = snapshot(1, vec![info(7, "vmware-vmx.exe", &[])]);
             list.states.value.states = Arc::from([api::ProcessState {
                 pid: 7,
@@ -995,15 +994,14 @@ mod tests {
                 ..Default::default()
             }]);
             let mut sampled = sample(&[row(7, 0)], 10_000, 0);
-            sampled.columns.working_set = Some(Arc::from([2_000]));
+            sampled.columns.working_set = Some(Arc::from([value]));
             sampled.columns.private_working_set = Some(Arc::from([300]));
-            sampled.columns.vm_working_set = value.map(|value| Arc::from([value]));
             let report = Reports::default().report(&full(list, sampled));
             let row = &report.processes[0];
-            let expected = value.filter(|&value| value != api::NO_DATA_U64);
-            assert_eq!(row.vm_working_set_bytes, expected);
-            assert_eq!(row.working_set_bytes, 2_000);
-            assert_eq!(row.memory_bytes(), expected.unwrap_or(2_000));
+
+            assert_eq!(row.state.vm_host, Some(true));
+            assert_eq!(row.working_set_bytes, value);
+            assert_eq!(row.memory_bytes(), value);
         }
     }
 

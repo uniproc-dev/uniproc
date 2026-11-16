@@ -246,7 +246,6 @@ pub struct WindowsProcessStats {
     pub cpu_percent: f32,
     pub cpu_cycles: u64,
     pub working_set_bytes: u64,
-    pub vm_working_set_bytes: Option<u64>,
     pub commit_bytes: u64,
     pub peak_working_set_bytes: u64,
     pub private_working_set_bytes: u64,
@@ -329,7 +328,7 @@ impl WindowsMachineStats {
 impl WindowsProcessStats {
     pub fn memory_bytes(&self) -> u64 {
         if self.state.vm_host == Some(true) {
-            self.vm_working_set_bytes.unwrap_or(self.working_set_bytes)
+            self.working_set_bytes
         } else if self.private_working_set_bytes > 0 {
             self.private_working_set_bytes
         } else {
