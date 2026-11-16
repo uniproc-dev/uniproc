@@ -1,0 +1,41 @@
+UI Automation client attribution, 2026-11-16
+
+Target: release GUI widget, uniproc.exe PID 34488, UI thread 12752.
+Client: codex-computer-use.exe PID 14656, the Codex computer-use helper.
+Both executable path and original process creation time were checked before
+terminating the client at Ignat's explicit request. Uniproc was not restarted.
+
+Evidence
+- Private originals: target/profiles/uia-client-20261116/.
+- Captured Microsoft-Windows-UIAutomationCore and Microsoft-Windows-RPC for
+  30 seconds. This did not enumerate the accessibility tree or inject input.
+- The 128 MiB circular recording retained roughly the final ten seconds of
+  event payloads; the earlier interval was overwritten. Session query reported
+  zero buffers lost. Do not treat the retained events as the entire 30 seconds.
+- 953316 retained records: 743433 UIA, 209882 RPC, one trace header.
+- UIA event 509 in PID 14656 names destination ProcessId 34488.
+- UIA event 545 in PID 34488 names PeerProcessId 14656 and RequestId 281390.
+- The subsequent event 523 in PID 34488, thread 37180, names
+  MethodName=UiaNode_BulkFetch and the same RequestId 281390.
+- Event 547 in PID 14656 records the response from PeerProcessId 34488
+  for RequestId 281390. The request/peer fields directly establish the link;
+  merely having UIAutomationCore loaded was not used as attribution.
+- Retained call-start counts include 18190 GetCachedPropertyValue calls and
+  10143 ClientConnection_CallWithReturn calls in PID 14656, and 207464 provider
+  callouts in Uniproc. Counts are events, not CPU percentages or elapsed time.
+
+Before and after terminating PID 14656
+- Before recording: ten-second OS thread CPU-counter measurement gave thread
+  12752 6265.62 ms CPU, or 62.62 percent of one logical CPU.
+- After termination: 10.0224582 seconds elapsed; the same thread used 15.625 ms,
+  or about 0.16 percent of one logical CPU. All Uniproc threads together used
+  187.5 ms, or about 1.87 percent of one logical CPU.
+- No codex-computer-use process remained at the post-measurement check.
+- Post-measurement counters: target/profiles/uia-client-20261116/after-stop-cpu.json.
+- These are separate short live intervals, not a controlled benchmark or a
+  permanent CPU limit. The exact request/peer evidence plus the drop after
+  termination identify this client as the source of the observed traversal.
+
+No GUI source, accessibility provider, service, or window contents were changed
+for this diagnosis. Raw traces and complete process inventories remain private
+under target and are not included here.
