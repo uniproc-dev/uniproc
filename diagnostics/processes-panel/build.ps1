@@ -67,9 +67,17 @@ if ($LASTEXITCODE -ne 0) { throw 'Preparing native panel motion failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Preparing compact native preferences failed.' }
 & (Join-Path $PSScriptRoot 'prepare-corners.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing transparent panel corners failed.' }
-$reactor = (Join-Path $workspace 'target/corner-panel-reactor').Replace('\', '/')
+& (Join-Path $PSScriptRoot 'prepare-shortcuts.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing panel toggling failed.' }
+& (Join-Path $PSScriptRoot 'prepare-monitor.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing panel monitor selection failed.' }
+& (Join-Path $PSScriptRoot 'prepare-adapter.ps1') -GuineaRoot $GuineaRoot
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the matching Guinea adapter failed.' }
+& (Join-Path $PSScriptRoot 'prepare-monitor-adapter.ps1') -GuineaRoot $GuineaRoot
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the monitor adapter failed.' }
+$reactor = (Join-Path $workspace 'target/monitor-panel-reactor').Replace('\', '/')
 $patch = 'patch.crates-io.windows-reactor-pre.path="' + $reactor + '"'
-$adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui').Replace('\', '/')
+$adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui-0362-monitor').Replace('\', '/')
 $adapterPatch = 'patch.crates-io.guinea-winui.path="' + $adapter + '"'
 $lock = Join-Path $workspace 'Cargo.lock'
 $originalLock = [IO.File]::ReadAllBytes($lock)

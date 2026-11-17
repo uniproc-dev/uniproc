@@ -42,6 +42,12 @@ pub struct Acted {
     action: WindowsAction,
     target: Arc<str>,
     outcome: ActionOutcome,
+    selection_epoch: u64,
+}
+
+pub struct ReleaseTerminated {
+    pid: u32,
+    selection_epoch: u64,
 }
 
 #[derive(Debug)]
@@ -56,6 +62,7 @@ pub struct ProcessesActor {
     selected_pids: Vec<u32>,
     selected_linux: Option<u32>,
     selected_linux_pids: Vec<u32>,
+    selection_epoch: u64,
     agent_state: AgentConnectionState,
     io_rates: IoRates,
     building: bool,
@@ -91,6 +98,7 @@ impl ProcessesActor {
             selected_pids: Vec::new(),
             selected_linux: None,
             selected_linux_pids: Vec::new(),
+            selection_epoch: 0,
         }
     }
 
@@ -101,14 +109,23 @@ impl ProcessesActor {
         linux_pids: Vec<u32>,
         primary_linux: Option<u32>,
     ) {
-        self.selected = primary
-            .filter(|pid| pids.contains(pid))
-            .or_else(|| pids.last().copied());
-        self.selected_linux = primary_linux
-            .filter(|pid| linux_pids.contains(pid))
-            .or_else(|| linux_pids.last().copied());
+        self.selection_epoch = self.selection_epoch.wrapping_add(1);
+        self.selected = primary;
+        self.selected_linux = primary_linux;
         self.selected_pids = pids;
         self.selected_linux_pids = linux_pids;
+        self.publish_selection();
+    }
+
+    fn publish_selection(&mut self) {
+        self.selected = self
+            .selected
+            .filter(|pid| self.selected_pids.contains(pid))
+            .or_else(|| self.selected_pids.last().copied());
+        self.selected_linux = self
+            .selected_linux
+            .filter(|pid| self.selected_linux_pids.contains(pid))
+            .or_else(|| self.selected_linux_pids.last().copied());
         self.push.send(ProcessesMsg::SetSelection {
             pids: self.selected_pids.clone(),
             primary: self.selected,
@@ -161,7 +178,8 @@ actor! {
             RunWindowCommand,
             Built => { task Built loop }
             Woke,
-            Acted,
+            Acted => { task ReleaseTerminated }
+            ReleaseTerminated,
             DismissFailure,
         }
         subscribes {

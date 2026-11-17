@@ -780,6 +780,10 @@ mod tests {
         page.settle();
         assert!(labels(&mut page).contains(&"notepad.exe Exited".to_string()));
 
+        h.advance(Duration::from_secs(2));
+        page.settle();
+        assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
+
         select(&mut page, "idle.exe");
         assert_eq!(h.state::<ProcessesState>().selected, Some(IDLE));
         assert!(
@@ -1071,7 +1075,7 @@ mod tests {
     }
 
     #[guinea::test(iterations = 8)]
-    fn end_task_keeps_the_selection(h: &mut Harness) {
+    fn end_task_keeps_the_selection_for_one_second(h: &mut Harness) {
         start(h);
         let h = &*h;
         let mut page = mount(h);
@@ -1079,7 +1083,7 @@ mod tests {
 
         select(&mut page, "notepad.exe");
         let end_task = page.click(ProcessesMark::EndTask);
-        end_task.settle();
+        page.settle();
         assert!(end_task.chain().published::<RpcRequest<WindowsActionRequest>>(), "{:#?}", end_task.chain());
         page.settle();
         assert_eq!(*asked.borrow(), [WindowsAction::Kill { pid: NOTEPAD }]);
@@ -1091,6 +1095,60 @@ mod tests {
         assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
         assert_eq!(marked_selected(&mut page), ["notepad.exe Exited"]);
         assert!(!end_task_enabled(&page));
+
+        h.advance(Duration::from_millis(999));
+        page.settle();
+        assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
+        h.advance(Duration::from_millis(1));
+        page.settle();
+        assert_eq!(h.state::<ProcessesState>().selected, None);
+        assert!(marked_selected(&mut page).is_empty());
+        assert!(!labels(&mut page).iter().any(|label| label.starts_with("notepad.exe")));
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn end_task_does_not_clear_a_later_selection_even_of_the_same_process(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let (_service, _) = fake_service(h);
+
+        select(&mut page, "notepad.exe");
+        page.click(ProcessesMark::EndTask);
+        page.settle();
+        h.advance(Duration::from_millis(500));
+        select(&mut page, "idle.exe");
+        select(&mut page, "notepad.exe");
+        h.advance(Duration::from_secs(2));
+        page.settle();
+        assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
+        assert_eq!(marked_selected(&mut page), ["notepad.exe"]);
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn end_task_releases_only_successfully_terminated_members(h: &mut Harness) {
+        start(h);
+        let h = &*h;
+        let mut page = mount(h);
+        let _service = h.bus().answer_fn(|WindowsActionRequest(action)| match action {
+            WindowsAction::Kill { pid } if pid == CHROME[0] => ActionOutcome::Denied,
+            _ => ActionOutcome::Done,
+        });
+
+        select(&mut page, "chrome.exe (3)");
+        page.click(ProcessesMark::EndTask);
+        page.settle();
+        report(h, without(&CHROME[1..]));
+        page.settle();
+        h.advance(Duration::from_millis(999));
+        page.settle();
+        assert_eq!(selected_pids(h), CHROME);
+        h.advance(Duration::from_millis(1));
+        page.settle();
+        assert_eq!(selected_pids(h), [CHROME[0]]);
+        assert_eq!(h.state::<ProcessesState>().selected, Some(CHROME[0]));
+        assert!(labels(&mut page).contains(&"chrome.exe".to_string()));
+        assert!(!labels(&mut page).iter().any(|label| label.contains("Exited")));
     }
 
     fn tip(page: &Mounted<'_, Processes>, property: PropertyId) -> Option<PropertyValue> {
@@ -1118,6 +1176,10 @@ mod tests {
             tip(&page, PropertyId::Subtitle),
             Some(PropertyValue::String("Access is denied.".into()))
         );
+
+        h.advance(Duration::from_secs(2));
+        page.settle();
+        assert_eq!(h.state::<ProcessesState>().selected, Some(NOTEPAD));
 
         h.dispatch::<ProcessesState>().emit(DismissFailure);
         page.settle();
@@ -1871,7 +1933,8 @@ mod tests {
 
     impl guinea::Mark for NameHandle {
         fn name(&self) -> &'static str {
-            "Name/resize"
+            static NAME: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+            NAME.get_or_init(|| format!("{}/resize", guinea::Mark::name(&ProcessColumn::Name)))
         }
     }
 

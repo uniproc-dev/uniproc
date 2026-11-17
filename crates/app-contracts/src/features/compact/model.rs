@@ -1,5 +1,10 @@
 use crate::features::processes::{ColumnConfig, ProcessColumn};
 use crate::ids::ids;
+use guinea::hotkeys::{Code, HotKey, Modifiers};
+
+pub fn default_compact_shortcut() -> HotKey {
+    HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyP)
+}
 
 ids! {
     #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
@@ -9,6 +14,15 @@ ids! {
         #[default]
         Bottom => "bottom",
         Left => "left",
+    }
+}
+
+ids! {
+    #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+    pub enum CompactMonitor {
+        #[default]
+        Current => "current",
+        ActiveWindow => "active_window",
     }
 }
 

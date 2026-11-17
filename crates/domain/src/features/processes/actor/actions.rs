@@ -53,8 +53,12 @@ fn run_processes_command(
     for row in this.rows.iter().filter(|row| pids.contains(&row.pid)) {
         if let Some(action) = process_action(command, row.pid) {
             if row.takes_actions() {
-                cx.task()
-                    .spawn(act(action, row.display_name.clone(), cx.async_ctx()));
+                cx.task().spawn(act(
+                    action,
+                    row.display_name.clone(),
+                    this.selection_epoch,
+                    cx.async_ctx(),
+                ));
             }
         } else if let Some(request) = image_request(command, &row.exe_path, &row.name) {
             (this.shell)(request);
@@ -93,6 +97,7 @@ fn terminate(In(this, _msg, cx): In<ProcessesActor, Terminate>) {
         cx.task().spawn(act(
             WindowsAction::Kill { pid: row.pid },
             row.display_name.clone(),
+            this.selection_epoch,
             cx.async_ctx(),
         ));
     }
@@ -122,8 +127,12 @@ fn run_group_command(
             GroupCommand::Resume => WindowsAction::Resume { pid },
         };
 
-        cx.task()
-            .spawn(act(action, row.display_name.clone(), cx.async_ctx()));
+        cx.task().spawn(act(
+            action,
+            row.display_name.clone(),
+            this.selection_epoch,
+            cx.async_ctx(),
+        ));
     }
 }
 
@@ -141,8 +150,12 @@ fn run_process_command(
     for row in this.rows.iter().filter(|row| selected.contains(&row.pid)) {
         if let Some(action) = process_action(command, row.pid) {
             if row.takes_actions() {
-                cx.task()
-                    .spawn(act(action, row.display_name.clone(), cx.async_ctx()));
+                cx.task().spawn(act(
+                    action,
+                    row.display_name.clone(),
+                    this.selection_epoch,
+                    cx.async_ctx(),
+                ));
             }
         } else if let Some(request) = image_request(command, &row.exe_path, &row.name) {
             (this.shell)(request);

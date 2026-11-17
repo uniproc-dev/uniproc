@@ -1,0 +1,2 @@
+Windows::Win32::{SetWindowsHookExW, UnhookWindowsHookEx, CallNextHookEx, GetForegroundWindow, GetAsyncKeyState, GetModuleHandleW}
+Windows::Win32::{KBDLLHOOKSTRUCT, WH_KEYBOARD_LL, WM_KEYDOWN, WM_SYSKEYDOWN, WM_KEYUP, WM_SYSKEYUP}

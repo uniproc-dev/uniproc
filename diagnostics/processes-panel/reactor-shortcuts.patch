@@ -1,0 +1,257 @@
+diff --git a/src/application.rs b/src/application.rs
+index 11ad5e0..e7a1b3d 100644
+--- a/src/application.rs
++++ b/src/application.rs
+@@ -21,6 +21,7 @@ pub struct ApplicationContext<A: Application> {
+ 
+ pub(crate) enum ApplicationCommand {
+     Show(Key),
++    TogglePanel(Key),
+     Exit,
+ }
+ 
+@@ -51,14 +52,19 @@ impl<A: Application> ApplicationContext<A> {
+     pub fn show_window(&self, key: impl Into<Key>) {
+         let key = key.into();
+         let mut commands = self.commands.borrow_mut();
+-        if !commands
+-            .iter()
+-            .any(|command| matches!(command, ApplicationCommand::Show(current) if *current == key))
+-        {
++        let previous = commands.iter().rev().find(|command| match command {
++            ApplicationCommand::Show(current) | ApplicationCommand::TogglePanel(current) => *current == key,
++            ApplicationCommand::Exit => false,
++        });
++        if !matches!(previous, Some(ApplicationCommand::Show(_))) {
+             commands.push(ApplicationCommand::Show(key));
+         }
+     }
+ 
++    pub fn toggle_panel(&self, key: impl Into<Key>) {
++        self.commands.borrow_mut().push(ApplicationCommand::TogglePanel(key.into()));
++    }
++
+     /// Exits the application, closing its windows, menus, and notification icons.
+     pub fn exit(&self) {
+         let mut commands = self.commands.borrow_mut();
+@@ -247,6 +253,19 @@ mod tests {
+         assert!(matches!(&commands[2], ApplicationCommand::Exit));
+     }
+ 
++    #[test]
++    fn a_show_after_toggle_is_not_dropped_as_a_duplicate() {
++        let messages = ApplicationMessages::new(|| {});
++        let context = ApplicationContext::<TestApp> {
++            sender: messages.sender(),
++            commands: RefCell::new(Vec::new()),
++        };
++        context.show_window("panel");
++        context.toggle_panel("panel");
++        context.show_window("panel");
++        assert_eq!(context.commands.borrow().len(), 3);
++    }
++
+     #[test]
+     fn application_callbacks_preserve_identity_and_retire_with_the_root() {
+         let messages = ApplicationMessages::new(|| {});
+diff --git a/src/native/app/application.rs b/src/native/app/application.rs
+index 2e01e0f..257609b 100644
+--- a/src/native/app/application.rs
++++ b/src/native/app/application.rs
+@@ -16,7 +16,7 @@ struct ApplicationState<A: Application> {
+     application: LiveApplication,
+     windows: HashMap<Key, WindowSlot>,
+     icons: HashMap<Key, IconSlot>,
+-    pending_show: Vec<Key>,
++    pending_windows: Vec<(Key, WindowIntent)>,
+     events: Rc<RefCell<VecDeque<IconEvent>>>,
+     next_generation: u64,
+     menu_host: Option<TransientMenuHost>,
+@@ -30,6 +30,22 @@ struct WindowSlot {
+     instance: Option<u64>,
+ }
+ 
++#[derive(Clone, Copy, Debug, PartialEq)]
++enum WindowIntent { Show, Hide, Toggle }
++
++fn queue_window(pending: &mut Vec<(Key, WindowIntent)>, key: Key, toggle: bool) {
++    if let Some(index) = pending.iter().position(|(current, _)| *current == key) {
++        pending[index].1 = match (toggle, pending[index].1) {
++            (false, _) => WindowIntent::Show,
++            (true, WindowIntent::Show) => WindowIntent::Hide,
++            (true, WindowIntent::Hide) => WindowIntent::Show,
++            (true, WindowIntent::Toggle) => { pending.remove(index); return; }
++        };
++    } else {
++        pending.push((key, if toggle { WindowIntent::Toggle } else { WindowIntent::Show }));
++    }
++}
++
+ struct IconSlot {
+     native: NativeIcon,
+     declaration: NotifyIcon,
+@@ -81,7 +97,7 @@ impl<A: Application> ApplicationHost<A> {
+             application,
+             windows: HashMap::new(),
+             icons: HashMap::new(),
+-            pending_show: Vec::new(),
++            pending_windows: Vec::new(),
+             events: Rc::new(RefCell::new(VecDeque::new())),
+             next_generation: 1,
+             menu_host: None,
+@@ -143,7 +159,7 @@ impl<A: Application> ApplicationState<A> {
+             .collect();
+         for key in removed {
+             let slot = self.windows.remove(&key).unwrap();
+-            self.pending_show.retain(|pending| pending != &key);
++            self.pending_windows.retain(|(pending, _)| pending != &key);
+             if let Some(id) = slot.instance {
+                 self.application
+                     .services
+@@ -338,18 +354,17 @@ impl<A: Application> ApplicationState<A> {
+             return;
+         }
+         for command in commands {
+-            if let ApplicationCommand::Show(key) = command {
+-                assert!(
+-                    self.windows.contains_key(&key),
+-                    "application window key {key:?} is not declared"
+-                );
+-                if !self.pending_show.contains(&key) {
+-                    self.pending_show.push(key);
+-                }
+-            }
++            let (key, toggle) = match command {
++                ApplicationCommand::Show(key) => (key, false),
++                ApplicationCommand::TogglePanel(key) => (key, true),
++                ApplicationCommand::Exit => unreachable!(),
++            };
++            let slot = self.windows.get(&key).unwrap_or_else(|| panic!("application window key {key:?} is not declared"));
++            assert!(!toggle || slot.policy.panel_host.is_some(), "application window key {key:?} is not a panel");
++            queue_window(&mut self.pending_windows, key, toggle);
+         }
+-        let pending = self.pending_show.clone();
+-        for key in pending {
++        let pending = self.pending_windows.clone();
++        for (key, intent) in pending {
+             let slot = self.windows.get_mut(&key).unwrap();
+             if slot.instance.is_some_and(|id| {
+                 self.application
+@@ -383,11 +398,19 @@ impl<A: Application> ApplicationState<A> {
+             });
+             match instance {
+                 Some((ComponentWindowLifecycle::Open, window, false)) => {
+-                    window.restore_and_activate().unwrap();
+-                    self.pending_show.retain(|pending| pending != &key);
++                    match intent {
++                        WindowIntent::Show => window.restore_and_activate().unwrap(),
++                        WindowIntent::Hide => assert!(window.hide_panel().unwrap(), "requested window is not a panel"),
++                        WindowIntent::Toggle => assert!(window.toggle_panel().unwrap(), "requested window is not a panel"),
++                    }
++                    self.pending_windows.retain(|(pending, _)| pending != &key);
+                 }
+                 Some(_) => {}
+                 None => {
++                    if matches!(intent, WindowIntent::Hide) {
++                        self.pending_windows.retain(|(pending, _)| pending != &key);
++                        continue;
++                    }
+                     slot.instance = Some(
+                         open_component_window(
+                             &self.application.state,
+@@ -397,7 +420,7 @@ impl<A: Application> ApplicationState<A> {
+                         )
+                         .unwrap(),
+                     );
+-                    self.pending_show.retain(|pending| pending != &key);
++                    self.pending_windows.retain(|(pending, _)| pending != &key);
+                 }
+             }
+         }
+@@ -411,7 +434,7 @@ impl<A: Application> ApplicationState<A> {
+                 .unwrap()
+                 .wake();
+         } else if self.icons.is_empty()
+-            && self.pending_show.is_empty()
++            && self.pending_windows.is_empty()
+             && !self.application.services.has_pending()
+             && self.application.state.borrow().windows.is_empty()
+         {
+@@ -420,3 +443,31 @@ impl<A: Application> ApplicationState<A> {
+         }
+     }
+ }
++
++#[cfg(test)]
++mod panel_request_tests {
++    use super::*;
++
++    #[test]
++    fn toggles_cancel_in_pairs_before_realization() {
++        let mut pending = Vec::new();
++        queue_window(&mut pending, Key::from("panel"), true);
++        queue_window(&mut pending, Key::from("panel"), true);
++        assert!(pending.is_empty());
++    }
++
++    #[test]
++    fn a_show_followed_by_toggle_is_hidden_and_show_overrides_toggle() {
++        let key = Key::from("panel");
++        let mut pending = Vec::new();
++        queue_window(&mut pending, key.clone(), false);
++        queue_window(&mut pending, key.clone(), true);
++        assert_eq!(pending, vec![(key.clone(), WindowIntent::Hide)]);
++        queue_window(&mut pending, key.clone(), true);
++        assert_eq!(pending, vec![(key.clone(), WindowIntent::Show)]);
++        pending.clear();
++        queue_window(&mut pending, key.clone(), true);
++        queue_window(&mut pending, key.clone(), false);
++        assert_eq!(pending, vec![(key, WindowIntent::Show)]);
++    }
++}
+diff --git a/src/native/winui/window/mod.rs b/src/native/winui/window/mod.rs
+index a77fb4b..a303c4e 100644
+--- a/src/native/winui/window/mod.rs
++++ b/src/native/winui/window/mod.rs
+@@ -427,6 +427,20 @@ impl NativeWindow {
+         Ok(())
+     }
+ 
++    pub(crate) fn toggle_panel(&self) -> Result<bool, WinUiError> {
++        let panels = self.state.panel.borrow();
++        let Some(panel) = panels.as_ref() else { return Ok(false); };
++        panel.toggle()?;
++        Ok(true)
++    }
++
++    pub(crate) fn hide_panel(&self) -> Result<bool, WinUiError> {
++        let panels = self.state.panel.borrow();
++        let Some(panel) = panels.as_ref() else { return Ok(false); };
++        panel.animate(false)?;
++        Ok(true)
++    }
++
+     pub(crate) fn restore_and_activate(&self) -> Result<(), WinUiError> {
+         let hwnd = self.raw_handle()?.cast();
+         unsafe {
+diff --git a/src/native/winui/window/panel.rs b/src/native/winui/window/panel.rs
+index b3b6a52..9c78a42 100644
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -272,6 +272,16 @@ impl Panel {
+         self.animate(true)
+     }
+ 
++    pub fn toggle(&self) -> windows_core::Result<()> {
++        if self.transition.get().desired {
++            self.animate(false)
++        } else {
++            self.show()?;
++            unsafe { SetForegroundWindow(self.hwnd); }
++            Ok(())
++        }
++    }
++
+     pub fn animate(&self, show: bool) -> windows_core::Result<()> {
+         self.sync_region()?;
+         let mut transition = self.transition.get();

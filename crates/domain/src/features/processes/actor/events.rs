@@ -84,11 +84,18 @@ fn on_acted(
             action,
             target,
             outcome,
+            selection_epoch,
         },
-        _,
+        cx,
     ): In<ProcessesActor, Acted>,
 ) {
     if outcome == ActionOutcome::Done {
+        if let WindowsAction::Kill { pid } = action {
+            if selection_epoch == this.selection_epoch && this.selected_pids.contains(&pid) {
+                cx.task()
+                    .spawn(tasks::release_terminated(pid, selection_epoch));
+            }
+        }
         return;
     }
     tracing::warn!(?action, ?outcome, "the action did not go through");
@@ -97,4 +104,23 @@ fn on_acted(
         target,
         outcome,
     })));
+}
+
+#[handler]
+fn release_terminated(
+    In(
+        this,
+        ReleaseTerminated {
+            pid,
+            selection_epoch,
+        },
+        _,
+    ): In<ProcessesActor, ReleaseTerminated>,
+) {
+    if selection_epoch != this.selection_epoch || !this.selected_pids.contains(&pid) {
+        return;
+    }
+
+    this.selected_pids.retain(|selected| *selected != pid);
+    this.publish_selection();
 }

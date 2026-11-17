@@ -1,5 +1,6 @@
 use app_contracts::features::compact::{
-    CompactBehavior, CompactPosition, CompactState, SetCompactBehavior, SetCompactPosition,
+    CompactBehavior, CompactMonitor, CompactPosition, CompactState, SetCompactBehavior,
+    SetCompactMonitor, SetCompactPosition,
 };
 use guinea::prelude::Dispatch;
 use guinea::winui::MarkExt;
@@ -8,6 +9,7 @@ use windows_reactor::{
     ResourceOverrides, ThemeBrush, Thickness, TooltipExt, VerticalAlignment, View,
 };
 
+use super::components::shortcut::{ShortcutEditor, ShortcutEditorMsg, shortcut_label};
 use crate::l10n::L10n;
 use crate::theme::{Palette, radius, space};
 use crate::widgets::breadcrumb::{Breadcrumb, breadcrumb};
@@ -20,11 +22,17 @@ pub enum CompactSettingsMark {
     Back,
     Show,
     Position,
+    Monitor,
     Top,
     Right,
     Bottom,
     Left,
     Behavior,
+    ShortcutEdit,
+    ShortcutCapture,
+    ShortcutReset,
+    ShortcutClear,
+    ShortcutError,
 }
 
 impl CompactSettingsMark {
@@ -48,6 +56,8 @@ pub struct CompactSettingsProps<'a> {
     pub back: Callback<()>,
     pub table_controls: View,
     pub show: Option<Callback<()>>,
+    pub shortcut: &'a ShortcutEditor,
+    pub on_shortcut: Callback<ShortcutEditorMsg>,
 }
 
 fn position_label(l10n: &L10n, position: CompactPosition) -> String {
@@ -160,6 +170,25 @@ pub fn compact_settings_view(props: CompactSettingsProps<'_>) -> View {
         palette,
     );
     let dispatch = props.dispatch.clone();
+    let monitor = setting_card(
+        SettingCard {
+            icon: None,
+            title: l10n.settings_compact_monitor(),
+            description: l10n.settings_compact_monitor_description(),
+            control: choice(
+                CompactSettingsMark::Monitor,
+                &CompactMonitor::ALL,
+                props.state.monitor,
+                |monitor| match monitor {
+                    CompactMonitor::Current => l10n.settings_compact_monitor_current(),
+                    CompactMonitor::ActiveWindow => l10n.settings_compact_monitor_active_window(),
+                },
+                move |monitor| dispatch.emit(SetCompactMonitor(monitor)),
+            ),
+        },
+        palette,
+    );
+    let dispatch = props.dispatch.clone();
     let behavior = setting_card(
         SettingCard {
             icon: None,
@@ -194,12 +223,28 @@ pub fn compact_settings_view(props: CompactSettingsProps<'_>) -> View {
                     }
                 })
                 .content(text(l10n.settings_compact_show()))
-                .tooltip(l10n.settings_compact_shortcut()),
+                .tooltip(shortcut_label(
+                    l10n,
+                    props
+                        .state
+                        .effective_shortcut
+                        .unwrap_or(props.state.shortcut),
+                )),
         ));
 
     settings_column((
         header,
-        settings_section(l10n.settings_compact_window(), (position, behavior)),
+        settings_section(
+            l10n.settings_compact_window(),
+            (
+                position,
+                monitor,
+                behavior,
+                props
+                    .shortcut
+                    .view(props.state, l10n, palette, props.on_shortcut),
+            ),
+        ),
         settings_section(
             l10n.settings_compact_table(),
             (

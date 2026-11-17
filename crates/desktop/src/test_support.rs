@@ -1,6 +1,7 @@
 use crate::platform::{Platform, PlatformDeps};
 use amethystate::Store;
 use app_contracts::l10n::L10n;
+use domain::features::compact::CompactDeps;
 use guinea::app::Harness;
 use guinea::winui::Window;
 use guinea::winui::harness::Mounted;
@@ -11,7 +12,9 @@ pub fn install(h: &mut Harness) -> Store {
     install_with(h, PlatformDeps::default())
 }
 
-pub fn install_with(h: &mut Harness, deps: PlatformDeps) -> Store {
+pub fn install_with(h: &mut Harness, mut deps: PlatformDeps) -> Store {
+    deps.compact = CompactDeps::without_shortcuts();
+
     let store = h
         .app(|app| {
             app.plugin::<Platform>(deps)?;

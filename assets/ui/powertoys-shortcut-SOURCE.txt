@@ -1,0 +1,9 @@
+ShortcutControl and KeyVisual adapted for Uniproc's native WinUI views.
+Source: https://github.com/microsoft/PowerToys/tree/82bd57f5d23ee19a98b0c46f42c304742a7db426
+Reference files:
+src/settings-ui/Settings.UI/SettingsXAML/Controls/ShortcutControl/ShortcutControl.xaml
+src/settings-ui/Settings.UI/SettingsXAML/Controls/ShortcutControl/ShortcutControl.xaml.cs
+src/settings-ui/Settings.UI/SettingsXAML/Controls/ShortcutControl/ShortcutDialogContentControl.xaml
+src/settings-ui/Settings.UI.Library/HotkeySettings.cs
+src/common/Common.UI.Controls/Controls/KeyVisual/KeyVisual.xaml
+Copyright (c) Microsoft Corporation. MIT license: powertoys-shortcut-LICENSE.txt.

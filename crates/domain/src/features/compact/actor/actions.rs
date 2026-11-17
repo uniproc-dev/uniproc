@@ -1,5 +1,6 @@
 use app_contracts::features::compact::{
-    CompactMsg, RefreshCompactTable, SetCompactBehavior, SetCompactPosition,
+    CompactMsg, RefreshCompactTable, SetCompactBehavior, SetCompactMonitor, SetCompactPosition,
+    SetCompactShortcut,
 };
 use guinea::prelude::*;
 
@@ -12,6 +13,12 @@ fn position(In(this, SetCompactPosition(position), _): In<CompactActor, SetCompa
 }
 
 #[handler]
+fn monitor(In(this, SetCompactMonitor(monitor), _): In<CompactActor, SetCompactMonitor>) {
+    this.settings.monitor().set(monitor.id().to_owned());
+    this.push.send(CompactMsg::Monitor(monitor));
+}
+
+#[handler]
 fn behavior(In(this, SetCompactBehavior(behavior), _): In<CompactActor, SetCompactBehavior>) {
     this.settings.behavior().set(behavior.id().to_owned());
     this.push.send(CompactMsg::Behavior(behavior));
@@ -20,4 +27,10 @@ fn behavior(In(this, SetCompactBehavior(behavior), _): In<CompactActor, SetCompa
 #[handler]
 fn refresh_table(In(this, RefreshCompactTable, _): In<CompactActor, RefreshCompactTable>) {
     this.push.send(CompactMsg::TableChanged);
+}
+
+#[handler]
+fn shortcut(In(this, SetCompactShortcut(shortcut), _): In<CompactActor, SetCompactShortcut>) {
+    this.settings.shortcut().set(Some(shortcut));
+    this.push.send(CompactMsg::Shortcut(shortcut));
 }

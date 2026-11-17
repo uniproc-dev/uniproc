@@ -19,8 +19,8 @@ members = [
 palette = { version = "0.7.6", default-features = false, features = ["std"] }
 regex = "1"
 # --- guinea ---
-guinea = "0.36.0"
-guinea-meta-build = "0.36.0"
+guinea = { version = "0.36.2", features = ["global-hotkeys"] }
+guinea-meta-build = "0.36.2"
 
 guinea-plugin-store = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }
 guinea-plugin-l10n = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }

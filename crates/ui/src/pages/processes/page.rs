@@ -784,6 +784,11 @@ impl ProcessesPage {
             );
         }
 
+        if !exited_rows.is_empty() {
+            let selected_pids: HashSet<_> = state.selected_pids.iter().copied().collect();
+            exited_rows.retain(|row| selected_pids.contains(&row.pid));
+        }
+
         let kept = self.held.borrow().section(selection);
         let exited: HashSet<u32> = exited_rows.iter().map(|row| row.pid).collect();
         let (display_rows, members, choices, active) = {

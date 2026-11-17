@@ -1,15 +1,22 @@
 param([string]$Filter = '', [switch]$ConstructionProbe)
 $ErrorActionPreference = 'Stop'
 $workspace = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
-& (Join-Path $PSScriptRoot 'prepare-tests.ps1')
 & (Join-Path $workspace 'diagnostics/processes-panel/prepare-motion.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the native motion baseline failed.' }
 & (Join-Path $workspace 'diagnostics/processes-panel/prepare-compact.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing native compact preferences failed.' }
 & (Join-Path $workspace 'diagnostics/processes-panel/prepare-corners.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing native transparent panel corners failed.' }
-$reactor = (Join-Path $workspace 'target/corner-panel-reactor').Replace('\', '/')
-$adapter = (Join-Path $workspace 'target/repeater-guinea-winui').Replace('\', '/')
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-shortcuts.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing panel toggling failed.' }
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-monitor.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing panel monitor selection failed.' }
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-adapter.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the matching Guinea adapter failed.' }
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-monitor-adapter.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing the monitor adapter failed.' }
+$reactor = (Join-Path $workspace 'target/monitor-panel-reactor').Replace('\', '/')
+$adapter = (Join-Path $workspace '../guinea/target/early-guinea-winui-0362-monitor').Replace('\', '/')
 $lock = Join-Path $workspace 'Cargo.lock'
 $savedLock = [IO.File]::ReadAllBytes($lock)
 $previousIncremental = $env:CARGO_INCREMENTAL

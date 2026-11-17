@@ -59,6 +59,10 @@ already selected row keeps the set. Selected PIDs (Windows and WSL separately) a
 published atomically by ProcessesActor. Groups resolve to their current members;
 Windows bulk actions deduplicate PIDs, skip protected or exited processes and apply
 file actions to every eligible process, including repeated executable paths.
+Successful End actions retain each selected target for one second, then remove it
+from the selection. User selection changes invalidate pending release timers and
+in-flight action replies; other selected targets survive partial failures. Natural
+exits retain the existing selected-row behaviour.
 Bulk pinning pins all images unless all are already pinned, in which case it unpins
 all. WSL retains its existing lack of process actions.
 Processes persists its view mode separately from category grouping: Apps aggregates
@@ -133,6 +137,20 @@ refresh the visible compact table without replacing its row/selection state. The
 gear opens Settings > Compact view in the existing full window through an application
 navigation event, without creating a window bus. Theme and units continue using the
 general settings namespace.
+Compact monitor policy defaults to keeping the panel's current monitor. The optional
+active-window policy captures the foreground monitor when Show/Toggle is invoked,
+before queuing window work, and retargets only when showing a hidden panel. The native
+host refreshes work-area geometry, DPI-dependent noise and shadow without remounting
+the process table; changing the saved policy alone does not move a visible panel.
+The compact shortcut is persisted as Guinea's `HotKey` and registered once by
+`CompactFeature` through a recovering, reactive Guinea global-hotkey binding.
+Its application subscription toggles the named panel, including before first creation.
+Registration conflicts retain the previous effective combination and appear in settings.
+The native shortcut editor adapts PowerToys' ShortcutControl and KeyVisual; attribution
+and its MIT license live in `assets/ui/powertoys-shortcut-*`. A scoped keyboard hook
+captures only while its dialog recorder has focus in this application's foreground
+window, and is released on focus loss or teardown. Its Win32 bindings are generated
+by `xtask bindings` from `desktop/src/shortcut_capture/bindings.txt`.
 Shell persists route changes through its existing navigation subscription; remembering
 the last route does not subscribe or redraw MainWindow.
 The shell mounts parts (`desktop/src/parts/`) for its footer and overlay. They redraw

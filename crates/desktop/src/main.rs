@@ -10,6 +10,7 @@ mod parts;
 mod platform;
 mod route_memory;
 mod routes;
+mod shortcut_capture;
 
 mod menu;
 #[cfg(test)]

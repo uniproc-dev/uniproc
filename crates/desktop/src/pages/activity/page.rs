@@ -72,6 +72,7 @@ mod tests {
     };
     use domain::features::activity::{ActivityDeps, ActivityFeature};
     use guinea::app::Harness;
+    use guinea::Mark;
     use guinea::prelude::Load;
     use guinea::winui::harness::{Mounted, Node};
     use guinea_plugin_store::StoreAccess;
@@ -191,7 +192,7 @@ mod tests {
     }
 
     fn rows(node: &Node) -> usize {
-        usize::from(node.id.as_deref() == Some("Row")) + node.children.iter().map(rows).sum::<usize>()
+        usize::from(node.id.as_deref() == Some(ActivityMark::Row.name())) + node.children.iter().map(rows).sum::<usize>()
     }
 
     fn listed_now(h: &Harness) -> usize {
@@ -354,7 +355,7 @@ mod tests {
     }
 
     fn first_row<'a>(node: &'a Node) -> Option<&'a Node> {
-        if node.id.as_deref() == Some("Row") {
+        if node.id.as_deref() == Some(ActivityMark::Row.name()) {
             return Some(node);
         }
         node.children.iter().find_map(first_row)
@@ -824,8 +825,8 @@ mod tests {
         assert_eq!(remembered_groups(&stored(&store)), groups);
     }
 
-    fn marked(node: &Node, mark: &str) -> usize {
-        usize::from(node.id.as_deref() == Some(mark)) + node.children.iter().map(|child| marked(child, mark)).sum::<usize>()
+    fn marked(node: &Node, mark: ActivityMark) -> usize {
+        usize::from(node.id.as_deref() == Some(mark.name())) + node.children.iter().map(|child| marked(child, mark)).sum::<usize>()
     }
 
     #[guinea::test(iterations = 4)]
@@ -858,7 +859,7 @@ mod tests {
 
         let tree = tree_with_items(&mut page);
         assert_eq!(rows(&tree), 2, "{tree:#?}");
-        assert_eq!(marked(&tree, "Stripe"), 1, "{tree:#?}");
+        assert_eq!(marked(&tree, ActivityMark::Stripe), 1, "{tree:#?}");
     }
 
     #[guinea::test(iterations = 4)]
@@ -879,7 +880,7 @@ mod tests {
         assert!(!menu_open(&page), "a command closes the menu");
 
         right_click(&mut page);
-        assert!(marked(&tree_with_items(&mut page), "PutIn") > 0);
+        assert!(marked(&tree_with_items(&mut page), ActivityMark::PutIn) > 0);
         page.within(ActivityMark::RowMenu).click_text(&ui::l10n::L10n::default().activity_group_windows_background()).settle();
         page.settle();
         let groups = h.state::<ActivityState>().groups.clone();

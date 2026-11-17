@@ -1,5 +1,6 @@
 use domain::features::activity::ActivityDeps;
 use domain::features::agent_link::AgentLinkDeps;
+use domain::features::compact::CompactDeps;
 use domain::features::processes::ProcessesDeps;
 use domain::features::services::ServicesDeps;
 use domain::features::system::SystemDeps;
@@ -14,11 +15,12 @@ pub struct PlatformDeps {
     pub wsl: WslDeps,
     pub agent_link: AgentLinkDeps,
     pub activity: ActivityDeps,
+    pub compact: CompactDeps,
 }
 
 plugin! {
     pub Platform {
-        provides { ProcessesDeps, ServicesDeps, SystemDeps, WslDeps, AgentLinkDeps, ActivityDeps }
+        provides { ProcessesDeps, ServicesDeps, SystemDeps, WslDeps, AgentLinkDeps, ActivityDeps, CompactDeps }
     }
 }
 
@@ -31,5 +33,6 @@ fn platform(_app: &mut PluginBuilder, deps: PlatformDeps) -> anyhow::Result<Plat
         deps.wsl,
         deps.agent_link,
         deps.activity,
+        deps.compact,
     ))
 }

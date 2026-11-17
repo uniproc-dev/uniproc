@@ -4,6 +4,7 @@ use crate::menu::apply_menu_acrylic;
 use crate::window_press;
 #[cfg(feature = "panel-preview")]
 use crate::{
+    compact_window,
     layouts::MainWindow,
     meta::WINDOW_TITLE,
     routes::{OpenCompactSettings, ProcessesRoute, Route, SettingsRoute},
@@ -106,8 +107,8 @@ impl Layout for ProcessesPreview {
 
         #[cfg(feature = "panel-preview")]
         let visuals = visuals
-            .panel_hotkey(3, 0x50)
-            .panel_position(crate::compact_window::edge(compact.position))
+            .panel_position(compact_window::edge(compact.position))
+            .panel_monitor(compact_window::monitor(compact.monitor))
             .panel_auto_hide(compact.behavior == CompactBehavior::Transient);
         cx.window_visuals(visuals);
 
@@ -195,14 +196,16 @@ mod tests {
     use ui::widgets::table::TableMark;
 
     #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn compact_and_full_windows_keep_independent_tables_and_open_global_compact_settings(h: &mut Harness) {
+    fn compact_and_full_windows_keep_independent_tables_and_open_global_compact_settings(
+        h: &mut Harness,
+    ) {
+        use crate::routes::{OpenCompactSettings, Route, SettingsRoute};
         use app_contracts::features::compact::{CompactState, RefreshCompactTable};
         use app_contracts::features::processes::{ProcessColumn, Sort};
         use domain::features::compact::settings::CompactSettings;
         use domain::features::processes::{ProcessesDeps, windows_scan::AppWindows};
         use guinea_plugin_store::StoreAccess;
         use ui::pages::settings::{CompactSettingsMark, SettingsMark};
-        use crate::routes::{OpenCompactSettings, Route, SettingsRoute};
 
         crate::test_agent::reset(true);
         crate::test_agent::serve(app_contracts::features::agents::WindowsReport {
@@ -213,35 +216,89 @@ mod tests {
             }],
             ..Default::default()
         });
-        let store = h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps {
-            processes: ProcessesDeps { windows: AppWindows::default, ..Default::default() },
-            ..Default::default()
-        })).unwrap();
-        let mut full: Mounted<'_, Route> = Mounted::from_window(h, Window::of::<crate::layouts::MainWindow>().at(Route::Processes(crate::routes::ProcessesRoute::Overview))).unwrap();
-        let mut compact: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(h, Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview)).unwrap();
+        let store = h
+            .app(|app| {
+                crate::app::with_fakes(
+                    app,
+                    crate::platform::PlatformDeps {
+                        processes: ProcessesDeps {
+                            windows: AppWindows::default,
+                            ..Default::default()
+                        },
+                        ..Default::default()
+                    },
+                )
+            })
+            .unwrap();
+        let mut full: Mounted<'_, Route> = Mounted::from_window(
+            h,
+            Window::of::<crate::layouts::MainWindow>()
+                .at(Route::Processes(crate::routes::ProcessesRoute::Overview)),
+        )
+        .unwrap();
+        let mut compact: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
+            h,
+            Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
+        )
+        .unwrap();
         h.advance(std::time::Duration::from_secs(1));
         full.settle();
         compact.settle();
 
-        assert!(full.within(TableMark::ColumnsHeader).find(ProcessColumn::Disk).is_some());
-        assert!(compact.within(TableMark::ColumnsHeader).find(ProcessColumn::Disk).is_none());
-        assert!(full.within(TableMark::ColumnsHeader).find(ProcessColumn::Gpu).is_some());
-        assert!(compact.within(TableMark::ColumnsHeader).find(ProcessColumn::Gpu).is_none());
-        full.dispatch::<ProcessesState>().emit(Sort(ProcessColumn::Memory));
+        assert!(
+            full.within(TableMark::ColumnsHeader)
+                .find(ProcessColumn::Disk)
+                .is_some()
+        );
+        assert!(
+            compact
+                .within(TableMark::ColumnsHeader)
+                .find(ProcessColumn::Disk)
+                .is_none()
+        );
+        assert!(
+            full.within(TableMark::ColumnsHeader)
+                .find(ProcessColumn::Gpu)
+                .is_some()
+        );
+        assert!(
+            compact
+                .within(TableMark::ColumnsHeader)
+                .find(ProcessColumn::Gpu)
+                .is_none()
+        );
+        full.dispatch::<ProcessesState>()
+            .emit(Sort(ProcessColumn::Memory));
         full.settle();
         compact.settle();
-        assert_eq!(full.state::<ProcessesState>().sort_column, ProcessColumn::Memory);
-        assert_eq!(compact.state::<ProcessesState>().sort_column, ProcessColumn::Cpu);
+        assert_eq!(
+            full.state::<ProcessesState>().sort_column,
+            ProcessColumn::Memory
+        );
+        assert_eq!(
+            compact.state::<ProcessesState>().sort_column,
+            ProcessColumn::Cpu
+        );
 
         let settings = store.try_settings::<CompactSettings>().unwrap();
         let mut disk = settings.columns().configs().get("disk").unwrap();
         disk.visible = true;
-        settings.columns().configs().insert("disk".to_string(), &disk).unwrap();
+        settings
+            .columns()
+            .configs()
+            .insert("disk".to_string(), &disk)
+            .unwrap();
         h.dispatch::<CompactState>().emit(RefreshCompactTable);
         compact.settle();
-        assert!(compact.within(TableMark::ColumnsHeader).find(ProcessColumn::Disk).is_some());
+        assert!(
+            compact
+                .within(TableMark::ColumnsHeader)
+                .find(ProcessColumn::Disk)
+                .is_some()
+        );
 
-        full.navigate(Route::Settings(SettingsRoute::Overview)).settle();
+        full.navigate(Route::Settings(SettingsRoute::Overview))
+            .settle();
         full.click(SettingsMark::Compact).settle();
         assert_eq!(full.route(), Route::Settings(SettingsRoute::Compact));
         full.click(CompactSettingsMark::Back).settle();
@@ -262,7 +319,9 @@ mod tests {
         crate::test_agent::reset(true);
         crate::test_agent::serve(app_contracts::features::agents::WindowsReport {
             processes: vec![app_contracts::features::agents::WindowsProcessStats {
-                pid: 42, name: "preview-fixture.exe".into(), ..Default::default()
+                pid: 42,
+                name: "preview-fixture.exe".into(),
+                ..Default::default()
             }],
             ..Default::default()
         });
@@ -271,7 +330,8 @@ mod tests {
         let mut window: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
             h,
             Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
-        ).unwrap();
+        )
+        .unwrap();
         h.advance(std::time::Duration::from_secs(1));
         window.settle();
         assert!(window.is_mounted::<crate::pages::Processes>());
@@ -280,7 +340,11 @@ mod tests {
         assert!(window.find(ui::widgets::page::PageMark::Header).is_none());
         assert!(window.find(ui::widgets::page::PageMark::Status).is_none());
         assert!(window.find(ui::ProcessesPanelMark::Footer).is_some());
-        assert!(window.find(ui::ProcessesPanelMark::OpenMainWindow).is_some());
+        assert!(
+            window
+                .find(ui::ProcessesPanelMark::OpenMainWindow)
+                .is_some()
+        );
         assert!(!window.is_mounted::<crate::pages::Performance>());
         assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
         window.item_where(fixture).click_here();
@@ -288,38 +352,58 @@ mod tests {
         assert_eq!(window.state::<ProcessesState>().selected, Some(42));
         window.click(TableMark::EmptyArea).settle();
         assert_eq!(window.state::<ProcessesState>().selected, None);
-        window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        window
+            .dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
         window.settle();
         assert!(window.find(TableMark::Scroll).is_none());
         assert_eq!(window.state::<ProcessesState>().rows()[0].pid, 42);
-        window.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
+        window
+            .dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
         window.settle();
         assert!(window.items().iter().any(fixture));
     }
 
     #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn a_hidden_panel_does_not_pause_the_main_window_and_closing_the_last_visible_root_does(h: &mut Harness) {
+    fn a_hidden_panel_does_not_pause_the_main_window_and_closing_the_last_visible_root_does(
+        h: &mut Harness,
+    ) {
         use app_contracts::features::window::WindowPresentationChanged;
         use std::{cell::RefCell, rc::Rc};
         crate::test_agent::reset(true);
-        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default())).unwrap();
+        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps::default()))
+            .unwrap();
         let mut panel: Mounted<'_, crate::routes::ProcessesRoute> = Mounted::from_window(
-            h, Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
-        ).unwrap();
-        let mut main = crate::test_support::mount_application(h, crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview)).unwrap();
+            h,
+            Window::of::<super::ProcessesPreview>().at(crate::routes::ProcessesRoute::Overview),
+        )
+        .unwrap();
+        let mut main = crate::test_support::mount_application(
+            h,
+            crate::routes::Route::Processes(crate::routes::ProcessesRoute::Overview),
+        )
+        .unwrap();
         h.settled();
         let seen = Rc::new(RefCell::new(Vec::new()));
         let events = seen.clone();
-        let _subscription = h.bus().subscribe_fn(move |WindowPresentationChanged(value)| {
-            events.borrow_mut().push(value);
-        });
-        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        let _subscription = h
+            .bus()
+            .subscribe_fn(move |WindowPresentationChanged(value)| {
+                events.borrow_mut().push(value);
+            });
+        panel
+            .dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
         panel.settle();
         assert!(seen.borrow().is_empty());
-        main.dispatch::<WindowPresentationState>().emit(SetWindowPresented(false));
+        main.dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(false));
         main.settle();
         assert_eq!(&*seen.borrow(), &[false]);
-        panel.dispatch::<WindowPresentationState>().emit(SetWindowPresented(true));
+        panel
+            .dispatch::<WindowPresentationState>()
+            .emit(SetWindowPresented(true));
         panel.settle();
         assert_eq!(&*seen.borrow(), &[false, true]);
         drop(panel);

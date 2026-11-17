@@ -55,6 +55,7 @@ pub fn setting_switch(
 
     StackPanel::new()
         .orientation(Orientation::Horizontal)
+        .horizontal_alignment(HorizontalAlignment::Right)
         .spacing(space::Header)
         .children((state, switch))
         .into()

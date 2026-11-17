@@ -1,10 +1,15 @@
+#[cfg(not(feature = "panel-preview"))]
 use crate::layouts::ProcessesPreview;
 use crate::routes::ProcessesRoute;
 use crate::routes::Route;
 use amethystate::Store;
+#[cfg(feature = "panel-preview")]
+use app_contracts::features::compact::ToggleCompactView;
 use app_contracts::l10n::L10n;
 use domain::features::activity::ActivityFeature;
 use domain::features::agents::AgentsFeature;
+#[cfg(any(not(feature = "panel-preview"), test))]
+use domain::features::compact::CompactDeps;
 use domain::features::compact::CompactFeature;
 #[cfg(feature = "panel-preview")]
 use domain::features::compact::settings::CompactSettings;
@@ -24,7 +29,14 @@ use crate::meta;
 use crate::platform::{Platform, PlatformDeps};
 
 pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
-    app.plugin::<Platform>(PlatformDeps::default())?;
+    let deps = PlatformDeps::default();
+    #[cfg(not(feature = "panel-preview"))]
+    let deps = PlatformDeps {
+        compact: CompactDeps::without_shortcuts(),
+        ..deps
+    };
+
+    app.plugin::<Platform>(deps)?;
     app.plugin::<SingleInstancePlugin>(SingleInstanceConfig::new(&guinea::app_meta!()))?;
     let StorePlugin(store, _) = install_store(
         app,
@@ -43,6 +55,13 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
 
     app.plugin::<ApplicationPresentationPlugin>(())?;
     app.install::<CompactFeature>()?;
+
+    #[cfg(feature = "panel-preview")]
+    {
+        let preferences = store.try_settings::<CompactSettings>()?;
+        let toggle = guinea::winui::toggle_panel(crate::compact_window::window(&preferences));
+        app.subscribe(move |_: ToggleCompactView| toggle.call(()));
+    }
     app.install::<ProcessChartFeature>()?;
     app.install::<AgentsFeature>()?;
     app.install::<ActivityFeature>()?;
@@ -59,16 +78,13 @@ fn window(store: &Store) -> anyhow::Result<Window> {
     if std::env::var_os("UNIPROC_PROCESSES_PREVIEW").is_some()
         || std::env::args_os().any(|arg| arg == "--processes-panel")
     {
+        #[cfg(not(feature = "panel-preview"))]
         let panel = Window::of::<ProcessesPreview>()
             .title("Processes")
             .at(crate::routes::ProcessesRoute::Overview);
 
         #[cfg(feature = "panel-preview")]
-        let panel = panel
-            .named("process-panel")
-            .host(crate::compact_window::host(
-                &store.try_settings::<CompactSettings>()?,
-            ));
+        let panel = crate::compact_window::window(&store.try_settings::<CompactSettings>()?);
 
         return Ok(panel);
     }
@@ -101,7 +117,9 @@ fn window(store: &Store) -> anyhow::Result<Window> {
 }
 
 #[cfg(test)]
-pub fn with_fakes(app: &mut FeatureBuilder, deps: PlatformDeps) -> anyhow::Result<Store> {
+pub fn with_fakes(app: &mut FeatureBuilder, mut deps: PlatformDeps) -> anyhow::Result<Store> {
+    deps.compact = CompactDeps::without_shortcuts();
+
     app.plugin::<Platform>(deps)?;
     let StorePlugin(store, _) = install_store(app, StoreConfig::in_memory())?;
     app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;

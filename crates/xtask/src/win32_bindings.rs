@@ -6,7 +6,12 @@ enum Shape {
     Minimal,
 }
 
-const BINDINGS: [(&str, &str, Shape); 4] = [
+const BINDINGS: [(&str, &str, Shape); 5] = [
+    (
+        "crates/desktop/src/shortcut_capture/bindings.txt",
+        "crates/desktop/src/shortcut_capture/bindings.rs",
+        Shape::Minimal,
+    ),
     (
         "crates/context/src/bindings.txt",
         "crates/context/src/bindings.rs",

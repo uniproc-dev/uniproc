@@ -1,8 +1,11 @@
 use super::*;
+use std::time::Duration;
+use tokio::time::sleep;
 
 pub(super) async fn act(
     action: WindowsAction,
     target: Arc<str>,
+    selection_epoch: u64,
     cx: AsyncContext<ProcessesActor>,
 ) -> Acted {
     let outcome = windows_actions::request(cx, action.clone()).await;
@@ -10,6 +13,16 @@ pub(super) async fn act(
         action,
         target,
         outcome,
+        selection_epoch,
+    }
+}
+
+pub(super) async fn release_terminated(pid: u32, selection_epoch: u64) -> ReleaseTerminated {
+    sleep(Duration::from_secs(1)).await;
+
+    ReleaseTerminated {
+        pid,
+        selection_epoch,
     }
 }
 
