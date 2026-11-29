@@ -1,0 +1,84 @@
+diff --git a/src/native/winui/window/panel.rs b/src/native/winui/window/panel.rs
+index b81e42f..ea19cd4 100644
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -59,6 +59,17 @@ const REGION_TIMER: usize = 0x362;
+ const FINISHED: u32 = WM_APP + 0x619;
+ const CAN_HIDE: u32 = WM_APP + 0x61A;
+ 
++fn timing(stage: &str, hwnd: HWND, generation: usize, detail: impl std::fmt::Display) {
++    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    if *ENABLED.get_or_init(|| std::env::var_os("UNIPROC_WINDOW_TIMING").is_some()) {
++        let epoch_us = std::time::SystemTime::now()
++            .duration_since(std::time::UNIX_EPOCH)
++            .unwrap_or_default()
++            .as_micros();
++        eprintln!("UNIPROC_PANEL_TIMING stage={stage} epoch_us={epoch_us} hwnd={} generation={generation} {detail}", hwnd as usize);
++    }
++}
++
+ pub(super) struct Panel {
+     window: api::AppWindow,
+     width: f32,
+@@ -103,6 +114,7 @@ impl Panel {
+         backdrop: WindowBackdrop,
+         host: Option<&PanelHost>,
+     ) -> windows_core::Result<Rc<Self>> {
++        timing("panel_install_enter", std::ptr::null_mut(), 0, "");
+         let window = state.window.cast::<native::IWindow2>()?.AppWindow()?;
+         window
+             .Presenter()?
+@@ -563,10 +575,12 @@ impl Panel {
+     }
+ 
+     pub fn show_with_invocation(&self, invocation: PanelInvocation) -> windows_core::Result<()> {
++        timing("show_enter", self.hwnd, self.generation.get(), "");
+         self.prepare_invocation(invocation)?;
+         self.prepare_frame()?;
+         self.region(self.current_x.get())?;
+         self.window.ShowWithActivation(false)?;
++        timing("native_shown", self.hwnd, self.generation.get(), "");
+         if let Some(shadow) = &*self.shadow.borrow() {
+             shadow.show();
+         }
+@@ -579,13 +593,15 @@ impl Panel {
+         } else {
+             self.show_with_invocation(invocation)?;
+             unsafe {
+-                SetForegroundWindow(self.hwnd);
++                let activated = SetForegroundWindow(self.hwnd);
++                timing("foreground_result", self.hwnd, self.generation.get(), activated);
+             }
+             Ok(())
+         }
+     }
+ 
+     pub fn animate(&self, show: bool) -> windows_core::Result<()> {
++        timing("animate_enter", self.hwnd, self.generation.get(), show);
+         self.sync_region()?;
+         let mut transition = self.transition.get();
+         let Some(generation) = transition.request(show) else {
+@@ -602,6 +618,7 @@ impl Panel {
+         };
+         self.duration.set(duration as f32 / 1000.);
+         self.started.set(Some(std::time::Instant::now()));
++        timing("animation_started", self.hwnd, generation, show);
+         if unsafe { SetTimer(self.hwnd, REGION_TIMER, 8, None) } == 0 {
+             return Err(windows_core::Error::from_thread());
+         }
+@@ -815,6 +832,7 @@ unsafe extern "system" fn subclass(
+                 return Some(0);
+             }
+             WM_ACTIVATE if w & 0xffff == WA_INACTIVE as usize && panel.auto_hide.get() => {
++                timing("auto_hide_deactivated", hwnd, panel.generation.get(), l);
+                 let _ = panel.animate(false);
+             }
+             WM_CLOSE if !panel.transition.get().closed => {
+@@ -824,6 +842,7 @@ unsafe extern "system" fn subclass(
+                 return Some(0);
+             }
+             FINISHED => {
++                timing("animation_finished_message", hwnd, w, panel.transition.get().is_current(w));
+                 eprintln!("panel completed generation={w}");
+                 if panel.transition.get().is_current(w) {
+                     unsafe {

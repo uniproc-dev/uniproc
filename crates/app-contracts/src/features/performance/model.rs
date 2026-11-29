@@ -1,6 +1,6 @@
 use crate::features::agents::{
     TemperatureCategory, TemperatureSample, TemperatureStatus, WindowsCpuInventory,
-    WindowsSystemStats,
+    WindowsMemoryDetails, WindowsSystemStats,
 };
 use std::sync::Arc;
 
@@ -17,6 +17,7 @@ pub enum Resource {
     #[default]
     Cpu,
     Memory,
+    Disk(Option<u32>),
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -35,6 +36,7 @@ pub struct PerformanceSample {
     pub available_bytes: u64,
     pub committed_bytes: u64,
     pub commit_limit_bytes: u64,
+    pub memory_details: WindowsMemoryDetails,
     pub temperatures: TemperatureSample,
     pub cores: Arc<[CoreTemperature]>,
 }
@@ -48,6 +50,7 @@ impl PerformanceSample {
         let category = match resource {
             Resource::Cpu => TemperatureCategory::Cpu,
             Resource::Memory => TemperatureCategory::Memory,
+            Resource::Disk(_) => return None,
         };
 
         self.temperatures
@@ -73,3 +76,5 @@ impl PerformanceSample {
         (self.total_bytes > 0).then(|| self.used_bytes() as f32 / self.total_bytes as f32 * 100.0)
     }
 }
+pub const OTHER_PROCESSES_LAYER: u64 = u64::MAX - 1;
+pub const UNATTRIBUTED_LAYER: u64 = u64::MAX;

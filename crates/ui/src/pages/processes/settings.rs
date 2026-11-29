@@ -1,6 +1,6 @@
 use amethystate::{Field, ReactiveMap};
 use app_contracts::features::compact::ProcessTableProfile;
-use app_contracts::features::processes::{ProcessColumn, ProcessView};
+use app_contracts::features::processes::{ProcessColumn, ProcessView, StatusIcon, StatusIcons};
 use guicons::icon;
 use guinea::Mark;
 use guinea::winui::MarkExt;
@@ -13,6 +13,7 @@ use super::components::Step;
 use super::components::column_layout::ColumnLayout;
 use super::components::columns::{column_label, section_label};
 use super::components::grouping::{SectionId, SectionOrder};
+use super::components::status_badges;
 use super::marks::ProcessesSettingsMark;
 use super::page::ProcessesSettingsMaps;
 use crate::l10n::L10n;
@@ -29,6 +30,7 @@ use crate::widgets::text::text;
 pub enum Group {
     Columns,
     Sections,
+    StatusIcons,
 }
 
 impl Group {
@@ -36,6 +38,7 @@ impl Group {
         match self {
             Self::Columns => ProcessesSettingsMark::ColumnsGroup,
             Self::Sections => ProcessesSettingsMark::SectionsGroup,
+            Self::StatusIcons => ProcessesSettingsMark::StatusIconsGroup,
         }
     }
 }
@@ -50,6 +53,7 @@ pub enum ProcessesSettingsMsg {
     MemoryAsPercent(bool),
     ViewMode(ProcessView),
     GroupByType(bool),
+    ShowStatusIcon(StatusIcon, bool),
     Expand(Group, bool),
     BackHovered(bool),
 }
@@ -66,6 +70,8 @@ pub struct ProcessesSettingsPage {
     mode_setting: Option<Field<ProcessView>>,
     group_by_type: bool,
     grouping_setting: Option<Field<bool>>,
+    status_icons: StatusIcons,
+    status_icons_setting: Option<Field<StatusIcons>>,
 }
 
 impl Default for ProcessesSettingsPage {
@@ -81,6 +87,7 @@ impl ProcessesSettingsPage {
             .map_or(ProcessTableProfile::Full, |maps| maps.profile);
         let mode_setting = settings.as_ref().map(|maps| maps.view_mode.clone());
         let grouping_setting = settings.as_ref().map(|maps| maps.group_by_type.clone());
+        let status_icons_setting = settings.as_ref().map(|maps| maps.status_icons.clone());
         let (columns, column_order, section_ranks, memory_setting) = match settings {
             Some(maps) => (
                 Some(maps.columns),
@@ -102,6 +109,10 @@ impl ProcessesSettingsPage {
             mode_setting,
             group_by_type: grouping_setting.as_ref().is_none_or(Field::get),
             grouping_setting,
+            status_icons: status_icons_setting
+                .as_ref()
+                .map_or_else(StatusIcons::default, Field::get),
+            status_icons_setting,
         }
     }
 
@@ -117,6 +128,12 @@ impl ProcessesSettingsPage {
                 self.group_by_type = grouped;
                 if let Some(setting) = &self.grouping_setting {
                     setting.set(grouped);
+                }
+            }
+            ProcessesSettingsMsg::ShowStatusIcon(icon, visible) => {
+                self.status_icons.set(icon, visible);
+                if let Some(setting) = &self.status_icons_setting {
+                    setting.set(self.status_icons);
                 }
             }
             ProcessesSettingsMsg::ShowColumn(column, visible) => self.layout.show(column, visible),
@@ -244,14 +261,14 @@ impl ProcessesSettingsPage {
                 l10n.processes_settings_columns_description(),
             ),
             columns.collect(),
-            reset_row(
+            Some(reset_row(
                 l10n.processes_settings_columns_reset(),
                 ProcessesSettingsMark::ResetColumns,
                 !self.layout.is_default(),
                 l10n,
                 &forward,
                 ProcessesSettingsMsg::ResetColumns,
-            ),
+            )),
             palette,
             &forward,
         );
@@ -263,14 +280,14 @@ impl ProcessesSettingsPage {
                 l10n.processes_settings_sections_description(),
             ),
             sections.collect(),
-            reset_row(
+            Some(reset_row(
                 l10n.processes_settings_sections_reset(),
                 ProcessesSettingsMark::ResetSections,
                 self.sections != SectionOrder::default(),
                 l10n,
                 &forward,
                 ProcessesSettingsMsg::ResetSections,
-            ),
+            )),
             palette,
             &forward,
         );
@@ -283,9 +300,53 @@ impl ProcessesSettingsPage {
                 self.grouping_card(l10n, palette, &forward),
                 columns,
                 sections,
+                self.status_icons_card(l10n, palette, &forward),
                 self.memory_card(l10n, palette, &forward),
             ))
             .into()
+    }
+
+    fn status_icons_card(
+        &self,
+        l10n: &L10n,
+        palette: Palette,
+        forward: &Callback<ProcessesSettingsMsg>,
+    ) -> View {
+        let rows = StatusIcon::ALL.into_iter().map(|icon| {
+            let shown = self.status_icons.shows(icon);
+            let state = if shown {
+                l10n.processes_settings_shown_on()
+            } else {
+                l10n.processes_settings_shown_off()
+            };
+            let forward = forward.clone();
+            let control = setting_switch(icon, shown, true, state, palette, move |shown| {
+                forward.call(ProcessesSettingsMsg::ShowStatusIcon(icon, shown));
+            });
+
+            let row = Grid::new()
+                .columns([GridLength::Star(1.0), GridLength::Auto])
+                .column_spacing(space::Card)
+                .children((
+                    text(status_badges::label(icon, l10n))
+                        .vertical_alignment(VerticalAlignment::Center),
+                    Border::new().grid_column(1).content(control),
+                ));
+
+            (icon.name().to_owned(), row.into())
+        });
+
+        expander(
+            self.heading(
+                Group::StatusIcons,
+                l10n.processes_settings_status_icons(),
+                l10n.processes_settings_status_icons_description(),
+            ),
+            rows.collect(),
+            None,
+            palette,
+            forward,
+        )
     }
 
     fn mode_card(
@@ -381,8 +442,8 @@ struct Heading {
 
 fn expander(
     heading: Heading,
-    rows: Vec<(String, View)>,
-    reset: View,
+    mut rows: Vec<(String, View)>,
+    reset: Option<View>,
     palette: Palette,
     forward: &Callback<ProcessesSettingsMsg>,
 ) -> View {
@@ -397,6 +458,9 @@ fn expander(
         .margin(Thickness::xy(0.0, setting::ExpanderHeaderInset))
         .content(card_words(title, Some(description), palette));
     let expanded = forward.clone();
+    if let Some(reset) = reset {
+        rows.push(("reset".to_owned(), reset));
+    }
 
     setting_expander()
         .mark(group.mark())
@@ -405,11 +469,7 @@ fn expander(
             expanded.call(ProcessesSettingsMsg::Expand(group, open))
         })
         .header(header)
-        .content(expander_rows(
-            rows.into_iter()
-                .chain([("reset".to_string(), reset)])
-                .collect(),
-        ))
+        .content(expander_rows(rows))
         .into()
 }
 
@@ -541,4 +601,23 @@ fn row(mark: impl Mark, label: String, (moves, control): (View, Option<View>)) -
             .children(cells),
     );
     (key, line.into())
+}
+#[cfg(test)]
+mod declaration_tests {
+    use super::*;
+
+    #[test]
+    fn reset_sections_uses_the_native_fluent_button_style() {
+        let row = reset_row(
+            "Sections".into(),
+            ProcessesSettingsMark::ResetSections,
+            true,
+            &L10n::default(),
+            &Callback::new(|_| {}),
+            ProcessesSettingsMsg::ResetSections,
+        );
+        let declaration = format!("{row:#?}");
+        assert!(declaration.contains("ResetSections"));
+        assert!(!declaration.contains("ButtonStyle"), "{declaration}");
+    }
 }

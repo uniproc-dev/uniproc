@@ -5,9 +5,7 @@ fn on_events(In(this, batch, cx): In<ActivityActor, WindowsProcessEvents>) {
     this.heard.push(Heard::Events(batch));
     this.stale = true;
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -16,18 +14,14 @@ fn on_report(In(this, msg, cx): In<ActivityActor, WindowsReportMessage>) {
         this.heard.push(Heard::Running(report));
     }
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn refresh(In(this, _msg, cx): In<ActivityActor, Refresh>) {
     this.publish();
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -36,9 +30,7 @@ fn flush(In(this, _msg, cx): In<ActivityActor, Flush>) {
         this.publish();
     }
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -60,9 +52,7 @@ fn on_worked(In(this, Worked { log, view, hovered }, cx): In<ActivityActor, Work
         }
     }
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -84,7 +74,5 @@ fn window_presentation(
         this.stale = true;
     }
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }

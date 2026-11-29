@@ -140,7 +140,7 @@ general settings namespace.
 Compact monitor policy defaults to keeping the panel's current monitor. The optional
 active-window policy captures the foreground monitor when Show/Toggle is invoked,
 before queuing window work, and retargets only when showing a hidden panel. The native
-host refreshes work-area geometry, DPI-dependent noise and shadow without remounting
+host refreshes work-area geometry and DPI-dependent placement without remounting
 the process table; changing the saved policy alone does not move a visible panel.
 The compact shortcut is persisted as Guinea's `HotKey` and registered once by
 `CompactFeature` through a recovering, reactive Guinea global-hotkey binding.
@@ -177,14 +177,32 @@ Ordinary tasks can finish and deliver replies while asleep; sleep is not cancell
 
 Window presentation is separate from route sleep. MainWindow installs
 `WindowPresentationFeature` and observes `on_window_presented` once in its installer.
-Visible and not minimized means presented; focus and occlusion do not change it.
-Heavy leaf views read `WindowPresentationState` before report state and return an
-empty native subtree while hidden. This removes chart Mount timers and table Views,
-while keeping their Guinea page state and data features alive. Layout mount/outlet
+Native visibility and minimization drive presentation; focus and occlusion do not
+change it. The ordinary window resumes its UI projection after the first restored
+XAML Rendered callback and a low-priority dispatcher message, keeping cached native
+content and paused charts until then. Initial show remains immediate. A scoped
+250-ms watchdog resumes projection with a warning if no frame arrives; hiding or
+closing cancels the pending frame, dispatcher callback and timer. This is ordering
+against XAML rendering, not a physical DWM-present fence. The compact host keeps
+its own existing presentation and show-animation fence.
+Heavy leaf views retain their last native declaration without reading report state
+while hidden, so restoration does not expose an empty XAML client. `RetainedView`
+skips only its builder and reads; it does not freeze nested native components.
+Charts are paused explicitly with `set_active`, preserving their front surfaces.
+An ordinary view initially mounted hidden waits for presentation before building.
+Processes keeps its explicit guard and retained declaration for both profiles;
+the compact profile additionally builds its first hidden pass to prewarm the panel.
+Showing refreshes the retained declaration from current state. The native panel waits for a one-shot
+XAML Rendered callback before animating from fully hidden, with generation checks
+rejecting callbacks from cancelled shows. The monitor-sized native host moves
+the panel along its selected edge and clips its rounded region to the monitor's
+work area. Native objects and
+their Guinea page state remain alive without subscribing hidden views to reports. Layout mount/outlet
 passes continue, including ProcessesFeedback. On restore, views read the latest
 shared data and rebuild. Activity continues recording all events while its view
-projection is paused, then publishes a fresh view on restore. Harness-only standalone
-pages install the same presentation feature with a manual source.
+projection is paused, then publishes a fresh view on restore. State tests install
+the presentation feature with a manual source. Native presentation tests observe
+the fixture's window and trace during minimize and restore.
 
 
 ## Agents
@@ -263,7 +281,7 @@ Desktop pages live in per-feature directories: `mod.rs` declares and exports,
 `page.rs` wires the main page, and settings/feedback/operations stay beside it.
 Performance's layout only selects the resource and section and mounts its children.
 Resources owns the mini charts; kept Cpu and Memory children own their chart handles
-and read shared metrics independently. Cpu owns brushing, hover, composition demand,
+and read shared metrics independently. Cpu owns hover, composition demand,
 process actions, pins, menus and feedback. It can also be mounted directly without
 Performance. The section is a native view context, not a remount key or window bus.
 Its resource list has its own Performance header on the left; the right header
@@ -307,21 +325,13 @@ service. Optional groups and individual inventory fields remain unavailable when
 maximum frequency is never substituted for base frequency. A present hypervisor is
 shown as Enabled; otherwise firmware virtualization status is used.
 
-CPU Overview is also the process-range inspector. It always uses the shared MetricsState
-CPU history and the same monotone chart publisher, native frame, fill, live movement
-and spacing. A committed brush replaces the overview information beneath it with a
-native process table; the graph and table share the available height. CPU Overview
-uses the same star-sized plot and information rows with and without a selection,
-so replacing statistics cannot move or resize the graph. The participant table
-uses standard row surfaces and text, a compact header, non-resizable numeric columns,
-and whole-row linked highlighting. Average is measured natively from its localized heading and the maximum formatted
-percentage, so CPU time stays beside it without a fixed Average width. The selected period sits beside the graph's history-start
-label. No inspection footer consumes table space; incomplete row metrics carry
-a lower-bound marker. PressedAway
-clears the range and restores general information unless persistent composition is enabled. The graph and participant table
-are selection keepers. There is no separate Processes section, sampling control,
-selection instruction or Clear button. Charts fill available space with a 320-DIP
-minimum width and 180-DIP minimum height; the right pane has no outer vertical scroller.
+CPU Overview shows the shared utilization history above general CPU statistics.
+CPU Processes shows the composition of that history and a process table for the
+rolling 60-second window. Both use the same chart publisher and frame. Processes
+shares the available height between its graph and table. Charts have a 320-DIP
+minimum width and a 180-DIP minimum height. The table uses standard row surfaces,
+a compact header, non-resizable numeric columns and linked highlighting. Average
+is sized from its localized heading and the maximum formatted percentage.
 
 ProcessChartFeature is application-lived and installed before connections. It
 records executable CPU by case-insensitive image path, falling back to the name.
@@ -337,24 +347,9 @@ CPU capacity, not the requested cadence or an assumed fixed processor count. Fir
 samples and regressing counters are unavailable. Unknown data and disconnects are
 gaps. Detailed process runs and machine intervals are bounded to 4096 entries.
 
-CPU brush starts may also use 20-DIP horizontal gutters beside the plot, with the
-same height as the plot. The widget owns coordinate conversion, capture and
-clamping. Its host is a selection keeper and extends beside a decorative frame;
-the actual plot rectangle stays unchanged. Table and information areas are not
-selection hosts. Every layer, including Other and Unattributed, has a curve along
-its cumulative upper boundary on the shared reference grid. All points are retained for Monotone
-tangents, while per-series clipping limits those lines to the selected period.
-The total curve remains unclipped.
-
-The CPU graph context menu offers Always show processes, persisted in ProcessChartSettings.
-With no explicit brush, this mode composes the live visible 60-second window and keeps
-the participant table visible. A brush freezes inspection as usual; PressedAway removes
-only that brush and resumes live composition. Selected period and effective composition
-period are separate: a live full-window composition must never freeze the chart or
-be echoed into native X selection. Live layers use the full retained reference
-points with no additional temporal clip, sharing the total curve's moving viewport;
-only an explicit brush clips layers and their outlines. Heavy live composition runs only while CPU Overview
-is active and the window is presented.
+Every layer, including Other and Unattributed, has a curve along its cumulative
+upper boundary on the shared reference grid. The layers use the full retained
+reference points for monotone interpolation and share the moving viewport.
 
 CPU participant rows use the same `widgets::process_menu` as Processes. Performance
 installs ProcessesFeature in its own kept scope for current process actions, with
@@ -363,11 +358,9 @@ views read its rows only while a menu is open; action failure feedback is a sepa
 mounted part. Executable matching ignores path case and keeps different paths
 separate. Exited executables retain file actions and the shared Processes pins.
 
-X brushing comes from guinea-widgets. Only Ended/Cleared commits the selected range;
-ordinary view updates never echo an old controlled selection into an active drag.
-The displayed range freezes while recording continues; clearing returns to live data.
 Composition runs in background work with one running and one latest pending request.
-Immutable imbl histories share chunks, and epochs reject obsolete period results.
+Immutable imbl histories share chunks. The UI continuously displays the rolling window
+and does not register native range selection.
 
 The four individual consumers are ranked for the entire period. During live
 composition, existing individual layers retain their
@@ -385,7 +378,7 @@ values, displayed with >=. Average uses only the sampled intervals in which an e
 idle readings remain in that denominator. Time before start, after exit and
 between restarts is excluded. Hovering a
 row or band links the two by stable ID. Table rendering uses the existing native table
-helper; all area-between drawing, temporal clipping, hit testing and highlighting
+helper. Area-between drawing, hit testing and highlighting
 belong to guinea-widgets. MetricsActor publishes the timestamp and source report used
 by the shared CPU history; composition bands use those same points and monotone
 interpolation. Fast CPU counters determine period statistics, not a second total curve.
@@ -410,6 +403,16 @@ ui/src/pages/<name>/
 - Views get `&L10n` and a `Palette` from the desktop page, which calls `use_tr(cx)` and
   `Palette::of(..)`; ui views have no `cx`.
 - Marks (`#[derive(guinea::Mark)]`) are how tests find things. Add one when a test needs it.
+
+### Review before showing UI
+
+Before showing the user any new or changed UI, check it against the relevant Windows design
+guidelines and native WinUI Gallery examples. Inspect the rendered view over its actual
+background. Check the affected layout, spacing, typography, contrast, borders, and interaction
+states, then fix any issues found before showing the result.
+
+[Windows design guidelines](https://learn.microsoft.com/windows/apps/design/)
+· [WinUI Gallery](https://github.com/microsoft/WinUI-Gallery)
 
 ### Theme
 
@@ -456,30 +459,26 @@ migrations or compatibility shims for old local data.
 - `<crate>/src/bindings.rs` in `context`, `domain`, `ui`, `xtask` — `cargo run -p xtask --
   bindings`, from `bindings.txt` next to it; an xtask test fails when one is out of date.
 - `desktop/src/window_press/bindings.rs` and `desktop/src/frame_ready/bindings.rs` — `cargo run -p xtask --
-  winui-bindings <winmd dir>`, from `bindings.txt` next to it. The WinUI metadata is
-  `crates/tools/reactor-metadata/winmd` of a windows-rs checkout at the commit
-  `windows-reactor-pre` was published from; without the argument the command names that
-  commit. That commit is not always on GitHub; the last upstream commit to change the
-  directory before it has the same files.
+  winui-bindings`, from `bindings.txt` next to them. The command uses the WinUI metadata
+  from the pinned `windows-reactor` Git checkout. Pass a WinMD directory explicitly to
+  generate against a different metadata directory.
 - Anything under `target/`.
 
 ## Tests
 
-`cargo test --workspace`. Behaviour is proved by tests, not by clicking through the app.
+`cargo test --locked --workspace` runs the Rust test suite.
 
-- UI behaviour: guinea harness tests in `desktop` (`#[guinea::test(iterations = ..)]`). They run in
-  parallel; a test that touches a fake's statics takes its key: `exclusive = "agent"` for
-  `test_agent`, `exclusive = "system"` for `test_system`.
-  A page: `h.install::<F>(..)` + `Mounted::mount_at(h.child(), ..)`. The real tree:
-  `h.app(|app| crate::app::with_fakes(app, deps))` (in-memory store, fake agent) and
-  `Mounted::from_window(h, window)`; read and drive it with `state`, `dispatch`, `route`,
-  `is_mounted`. No probe pages.
+- State and actor behaviour use `guinea::app::Harness` and real feature installers.
+  Tests run in parallel. Use `exclusive = "agent"` for tests sharing `test_agent` statics.
+- Native UI tests use the application with in-memory settings and fake providers.
+  Run `crates/desktop/tests/native/run.ps1 -Scenario search` from PowerShell. The runner
+  launches a fixture on a separate Windows desktop and interacts through UI Automation.
+  For a compact-window scenario, pass `-PanelPreview`. Tests that depend on pointer
+  capture, keyboard focus, or drag run explicitly using the checks in `tests/native/manual`.
 - Fakes: `PlatformDeps` parameters of the same `Platform` plugin as production;
   `test_support::install_with` installs it with an in-memory store and localisation.
   Keep the returned `Store` for assertions, rather than looking it up from the harness.
-  `test_agent.rs` is a fake Windows agent
-  (`FakeAgentFeature`, switches for up, outdated, dropping); `test_system.rs` for the
-  System page.
+  `test_agent.rs` supplies a fake Windows agent with controls for connectivity and reports.
 - Time is virtual: `h.advance(..)`, then `settle()`.
 - Don't test guinea, the harness or the reactor; don't keep snapshot lists that change with
   every feature.
@@ -516,13 +515,17 @@ migrations or compatibility shims for old local data.
   SCM state/PID and returned report metadata are checked. Real IPC uses a separate
   wall-clock runtime; the harness receives completed real results. Each run creates a
   unique temporary service and removes it with an owning guard, including on panic.
+- Start debugging Uniproc with Guinea DevTools. Connect to the running Debug build
+  and use the live Trace view or the local API (`guinea-devtools --headless`) to
+  follow messages, actor handlers, and state updates. Use file logs and collector
+  counters to corroborate the trace where needed.
 - Logs: plain text on stderr, and one JSON object per line in `run_desktop.log` (`ts`,
   `level`, `target`, `cause`, fields), recreated on every start. Debug builds write it in
   the working directory; release builds in `%LOCALAPPDATA%\<app name>\logs\`.
   `trace-scopes.toml` configures scopes.
 - Environment (debug builds):
   - `UNIPROC_AGENT_PIPE=<name>` — another Windows service pipe name.
-  - `UNIPROC_NO_DEVTOOLS` — don't launch guinea devtools.
+  - `UNIPROC_NO_DEVTOOLS` — disable the Guinea DevTools plugin.
   - `UNIPROC_PROCESSES_PREVIEW` — open the existing Processes table in a 600×400 window without the shell, page header, status bar or CPU graph.
   - `UNIPROC_PROFILE_PROCESSES` — start at Processes for unattended profiling, without changing the configured start page.
   - `UNIPROC_PROFILE_ROUTE=<saved route id>` — start a debug run at an existing route, such as CompactSettings, without changing the configured start page.

@@ -1,2 +1,3 @@
 Microsoft::UI::Xaml::Media::CompositionTarget::{add_Rendered, remove_Rendered}
-Microsoft::UI::Dispatching::DispatcherQueue::{GetForCurrentThread, TryEnqueueWithPriority}
+Microsoft::UI::Dispatching::DispatcherQueue::{GetForCurrentThread, TryEnqueueWithPriority, CreateTimer}
+Microsoft::UI::Dispatching::DispatcherQueueTimer::{put_Interval, put_IsRepeating, Start, Stop, add_Tick, remove_Tick}

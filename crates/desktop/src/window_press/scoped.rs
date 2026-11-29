@@ -1,12 +1,10 @@
 use super::ROOTS;
-use super::bindings::HWND;
-use super::bindings::PostMessageW;
-use super::bindings::WM_CLOSE;
+#[cfg(feature = "panel-preview")]
+use super::bindings::GetActiveWindow;
 use std::{
     cell::{Cell, RefCell},
     rc::Rc,
 };
-use windows_reactor::Callback;
 
 use app_contracts::features::window::{Deactivated, PressedAway};
 use guinea::{actor::event_bus::EventBus, feature::Install, winui::WindowContextExt};
@@ -30,7 +28,7 @@ impl WindowInput {
                 if let Some(bus) = press.borrow().as_ref() { bus.publish(PressedAway); }
             });
 
-            let deactivated = super::activation::install_deactivation_for(window, move || {
+            let deactivated = super::activation::ActivationHook::attach(window, move || {
                 if let Some(bus) = inactive.borrow().as_ref() { bus.publish(Deactivated); }
             })?;
             Ok::<_, windows_core::Error>((window, pressed, deactivated))
@@ -54,17 +52,10 @@ impl WindowInput {
         *self.bus.borrow_mut() = Some(bus);
     }
 
-    pub fn hide(&self) -> Callback<()> {
+    #[cfg(feature = "panel-preview")]
+    pub fn is_active(&self) -> impl Fn() -> bool + 'static {
         let window = self.window.clone();
 
-        Callback::new(move |()| {
-            if window.get() != 0 {
-                if let Err(error) =
-                    unsafe { PostMessageW(window.get() as HWND, WM_CLOSE as u32, 0, 0).ok() }
-                {
-                    tracing::warn!(%error, "could not hide the Processes panel");
-                }
-            }
-        })
+        move || window.get() != 0 && unsafe { GetActiveWindow() } as usize == window.get()
     }
 }

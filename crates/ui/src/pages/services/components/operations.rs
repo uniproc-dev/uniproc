@@ -36,11 +36,11 @@ pub fn operations_height(count: usize) -> f64 {
     }
 }
 
-pub fn operations(props: &OperationsProps, visible: bool, height: f64) -> View {
+pub fn operations(props: &OperationsProps, visible: bool, height: f64, active: bool) -> View {
     let rows: Vec<KeyedView> = props
         .operations
         .iter()
-        .map(|op| keyed(op.name.to_string(), operation_row(op)))
+        .map(|op| keyed(op.name.to_string(), operation_row(op, active)))
         .collect();
 
     let content = ScrollViewer::new()
@@ -84,7 +84,7 @@ pub fn operations(props: &OperationsProps, visible: bool, height: f64) -> View {
         .into()
 }
 
-fn operation_row(op: &ServiceOperation) -> View {
+fn operation_row(op: &ServiceOperation, active: bool) -> View {
     let cells: Vec<View> = vec![
         Border::new()
             .vertical_alignment(VerticalAlignment::Center)
@@ -97,6 +97,7 @@ fn operation_row(op: &ServiceOperation) -> View {
             .vertical_alignment(VerticalAlignment::Center)
             .into(),
         ProgressRing::new()
+            .is_active(active)
             .mark(ServicesMark::OperationIndicator)
             .grid_column(2)
             .vertical_alignment(VerticalAlignment::Center)

@@ -1,4 +1,4 @@
-use crate::meta::APP_NAME;
+use crate::meta::APP;
 use std::fs::File;
 use std::io;
 use std::path::PathBuf;
@@ -27,7 +27,7 @@ fn log_path() -> Option<PathBuf> {
     }
 
     let dir = PathBuf::from(std::env::var_os("LOCALAPPDATA")?)
-        .join(APP_NAME)
+        .join(APP.name)
         .join("logs");
 
     std::fs::create_dir_all(&dir).ok()?;

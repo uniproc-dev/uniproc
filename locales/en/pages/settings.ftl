@@ -1,6 +1,6 @@
 settings-title = Settings
 settings-compact-title = Compact view
-settings-compact-show = Show compact view
+settings-compact-show = Show / hide compact view
 settings-compact-shortcut-title = Keyboard shortcut
 settings-compact-shortcut-description = Show or hide the compact view from any application.
 settings-compact-shortcut-reset = Reset

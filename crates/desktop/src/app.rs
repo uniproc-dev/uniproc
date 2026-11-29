@@ -8,12 +8,14 @@ use app_contracts::features::compact::ToggleCompactView;
 use app_contracts::l10n::L10n;
 use domain::features::activity::ActivityFeature;
 use domain::features::agents::AgentsFeature;
-#[cfg(any(not(feature = "panel-preview"), test))]
+#[cfg(not(feature = "panel-preview"))]
 use domain::features::compact::CompactDeps;
 use domain::features::compact::CompactFeature;
+use domain::features::disk_io::DiskIoFeature;
 #[cfg(feature = "panel-preview")]
 use domain::features::compact::settings::CompactSettings;
 use domain::features::process_chart::ProcessChartFeature;
+use domain::features::processes::ParticipantProcessesFeature;
 use domain::features::window_presentation::ApplicationPresentationPlugin;
 use guinea::prelude::*;
 use guinea::winui::Window;
@@ -37,10 +39,11 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
     };
 
     app.plugin::<Platform>(deps)?;
-    app.plugin::<SingleInstancePlugin>(SingleInstanceConfig::new(&guinea::app_meta!()))?;
+    app.plugin::<SingleInstancePlugin>(SingleInstanceConfig::new(&meta::APP))?;
+
     let StorePlugin(store, _) = install_store(
         app,
-        settings_store(StoreConfig::for_app(meta::APP_NAME, "settings")),
+        settings_store(StoreConfig::for_app(meta::RELEASE.name, meta::SETTINGS)),
     )?;
     app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;
 
@@ -48,7 +51,7 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
     if std::env::var_os("UNIPROC_NO_DEVTOOLS").is_none() {
         app.plugin::<guinea_plugin_devtools::DevToolsPlugin>(
             guinea_plugin_devtools::DevToolsConfig::new()
-                .for_app(guinea::app_meta!())
+                .for_app(meta::APP)
                 .launch(true),
         )?;
     }
@@ -59,10 +62,24 @@ pub fn app(app: &mut FeatureBuilder) -> anyhow::Result<Window> {
     #[cfg(feature = "panel-preview")]
     {
         let preferences = store.try_settings::<CompactSettings>()?;
-        let toggle = guinea::winui::toggle_panel(crate::compact_window::window(&preferences));
+        let toggle = crate::compact_window::toggle(&preferences, "compact_shortcut_dispatched");
         app.subscribe(move |_: ToggleCompactView| toggle.call(()));
+
+        #[cfg(debug_assertions)]
+        if std::env::var_os("UNIPROC_WINDOW_TIMING_CYCLES").is_some() {
+            let toggle = crate::compact_window::toggle(&preferences, "compact_probe_dispatched");
+            let mut remaining = 10;
+            app.repeat(std::time::Duration::from_secs(3), move || {
+                if remaining > 0 {
+                    remaining -= 1;
+                    toggle.call(());
+                }
+            });
+        }
     }
     app.install::<ProcessChartFeature>()?;
+    app.install::<ParticipantProcessesFeature>()?;
+    app.install::<DiskIoFeature>()?;
     app.install::<AgentsFeature>()?;
     app.install::<ActivityFeature>()?;
 
@@ -84,7 +101,7 @@ fn window(store: &Store) -> anyhow::Result<Window> {
             .at(crate::routes::ProcessesRoute::Overview);
 
         #[cfg(feature = "panel-preview")]
-        let panel = crate::compact_window::window(&store.try_settings::<CompactSettings>()?);
+        let panel = crate::compact_window::window(&store.try_settings::<CompactSettings>()?)?;
 
         return Ok(panel);
     }
@@ -107,7 +124,7 @@ fn window(store: &Store) -> anyhow::Result<Window> {
     };
 
     let window = Window::of::<MainWindow>()
-        .title(meta::WINDOW_TITLE)
+        .title(meta::APP.window_title)
         .at(route);
 
     #[cfg(feature = "panel-preview")]
@@ -116,16 +133,16 @@ fn window(store: &Store) -> anyhow::Result<Window> {
     Ok(window)
 }
 
-#[cfg(test)]
-pub fn with_fakes(app: &mut FeatureBuilder, mut deps: PlatformDeps) -> anyhow::Result<Store> {
-    deps.compact = CompactDeps::without_shortcuts();
-
+#[cfg(feature = "native-ui-test")]
+pub fn with_fake_dependencies(app: &mut FeatureBuilder, deps: PlatformDeps) -> anyhow::Result<Store> {
     app.plugin::<Platform>(deps)?;
     let StorePlugin(store, _) = install_store(app, StoreConfig::in_memory())?;
     app.plugin::<L10nPlugin<L10n>>(L10nConfig::new("en").remembered_in(store.clone()))?;
     app.plugin::<domain::features::window_presentation::ApplicationPresentationPlugin>(())?;
     app.install::<CompactFeature>()?;
     app.install::<domain::features::process_chart::ProcessChartFeature>()?;
+    app.install::<ParticipantProcessesFeature>()?;
+    app.install::<DiskIoFeature>()?;
     app.install::<crate::test_agent::FakeAgentFeature>()?;
     app.install::<ActivityFeature>()?;
 

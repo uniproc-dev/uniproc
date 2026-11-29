@@ -11,7 +11,8 @@ mod taskbar {
     use crate::bindings::{
         DWMWA_CLOAKED, DwmGetWindowAttribute, EnumChildWindows, EnumWindows, GW_OWNER, GWL_EXSTYLE,
         GetClassNameW, GetWindow, GetWindowLongW, GetWindowThreadProcessId, HWND,
-        InternalGetWindowText, IsWindowVisible, LPARAM, WS_EX_APPWINDOW, WS_EX_TOOLWINDOW,
+        InternalGetWindowText, IsHungAppWindow, IsWindowVisible, LPARAM, WS_EX_APPWINDOW,
+        WS_EX_TOOLWINDOW,
     };
 
     const UWP_FRAME: &str = "ApplicationFrameWindow";
@@ -143,7 +144,11 @@ mod taskbar {
             };
 
             if let Some(pid) = pid.filter(|pid| *pid != 0) {
-                windows.add(pid, hwnd.0 as isize, title_of(hwnd));
+                windows.add_window(pid, ProcessWindow {
+                    handle: hwnd.0 as isize,
+                    title: title_of(hwnd).into(),
+                    hung: unsafe { IsHungAppWindow(hwnd) }.as_bool(),
+                });
             }
         }
 
@@ -161,7 +166,7 @@ mod taskbar {
         windows
     }
 
-    use super::AppWindows;
+    use super::{AppWindows, ProcessWindow};
 }
 
 #[derive(Debug, Default)]
@@ -171,10 +176,15 @@ pub struct AppWindows {
 
 impl AppWindows {
     pub fn add(&mut self, pid: u32, handle: isize, title: String) {
-        self.by_pid.entry(pid).or_default().push(ProcessWindow {
+        self.add_window(pid, ProcessWindow {
             handle,
             title: Arc::from(title),
+            hung: false,
         });
+    }
+
+    pub fn add_window(&mut self, pid: u32, window: ProcessWindow) {
+        self.by_pid.entry(pid).or_default().push(window);
     }
 
     pub fn contains(&self, pid: u32) -> bool {

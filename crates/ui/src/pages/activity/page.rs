@@ -108,6 +108,10 @@ fn span_label(span: Span, l10n: &L10n) -> String {
 }
 
 impl ActivityPage {
+    pub fn set_active(&self, active: bool) {
+        self.chart.set_active(active);
+    }
+
     pub fn update(&mut self, message: ActivityPageMsg, dispatch: &Dispatch) {
         match message {
             ActivityPageMsg::Deselect => {
@@ -604,5 +608,39 @@ mod tests {
 
         assert_ne!(first, second);
         assert_eq!(*heard.borrow(), vec![instance(7)]);
+    }
+
+    #[test]
+    fn a_left_press_expands_and_deselect_leaves_the_row_open() {
+        let mut page = ActivityPage::default();
+        let row = instance(7);
+        let dispatch = Dispatch::nowhere();
+
+        page.update(ActivityPageMsg::Press(row), &dispatch);
+        assert_eq!(page.selected.get(), Some(row));
+        assert!(page.expanded.contains(&row));
+        assert!(page.menu.is_none());
+
+        page.update(ActivityPageMsg::Deselect, &dispatch);
+        assert_eq!(page.selected.get(), None);
+        assert!(page.expanded.contains(&row));
+    }
+
+    #[test]
+    fn an_anchored_press_selects_the_row_and_opens_only_its_menu() {
+        let mut page = ActivityPage::default();
+        let row = instance(7);
+        let dispatch = Dispatch::nowhere();
+
+        page.update(ActivityPageMsg::MenuAnchor { x: 40.0, y: 60.0 }, &dispatch);
+        page.update(ActivityPageMsg::Press(row), &dispatch);
+        assert_eq!(page.selected.get(), Some(row));
+        assert!(!page.expanded.contains(&row));
+        let menu = page.menu.as_ref().expect("the row menu");
+        assert_eq!((menu.x, menu.y, menu.row), (40.0, 60.0, row));
+
+        page.update(ActivityPageMsg::MenuDismiss, &dispatch);
+        assert!(page.menu.is_none());
+        assert!(page.anchor.is_none());
     }
 }

@@ -1,0 +1,59 @@
+Process table column cache, 17 November 2026
+
+The previous CellsContext combined the scales of all visible metrics and
+the icon revision. A change in one metric replaced the shared renderer array,
+invalidating the entire Cells component of every realized row.
+
+CellsCache now retains renderers by stable column ID and each column's own
+dependencies. Network units and scale belong to Network; disk scale belongs
+to Disk; physical memory and its display mode belong to Memory; GPU-memory
+scale belongs to GPU memory; completed icon extraction invalidates Name.
+Palette, language, accent and dispatch target still invalidate their context.
+Header totals, sort state, widths and header actions are rebuilt independently.
+Cached body-renderer closures are reused before allocating replacements.
+
+The existing keyed row component now mounts typed cell components. Each cell
+compares its renderer identity and row data independently; layout remains on
+the surrounding grid and border. This retains stable cell content when only
+another column's context changes. A changed row can still rebuild its cells;
+there is no claim of field-level dependency tracking inside ProcessRow.
+
+Validation with diagnostics/repeater/test.ps1:
+603 workspace tests passed, 7 ignored. The separate ignored construction probe
+passed in isolation. Generated bindings checks and application declarations
+were included in the workspace run.
+
+Observed construction counts, synthetic real-page harness with 9 displayed rows:
+  Repeated equal report:           0 cell-grid constructions.
+  Header-only CPU total change:    0.
+  Sorting equal rows:              0.
+  One process CPU change:          2 affected row grids.
+  Network scale/report change:     9 Network cells; 2 cells in each other
+                                  visible column, belonging to changed rows.
+  Network display-units change:    9 Network cells; zero in other columns.
+
+Raw evidence:
+  target/repeater-column-fix-probe-3.log
+  target/repeater-column-fix-workspace.log
+  target/repeater-column-fix-build.log
+
+Debug GUI rebuilt through diagnostics/processes-panel/build.ps1 with the
+existing edge-motion reactor and matching Guinea adapter. Executable SHA256:
+BDDDAC22259C1658C2D7765546BA4FEDA5C132C51960E65AEE0A6FA6CB5FFB79.
+This patch changes consumer table code, not the upstream reactor or adapter.
+Construction counts do not establish an end-to-end CPU reduction.
+
+Sequential live controls without Perfetto recording, 15-second warmup followed
+by approximately 30 seconds of full Processes CPU counters on 12 processors:
+  Before: 2.55446% machine CPU, 9,156.250 CPU-ms / 29,870.093 wall-ms.
+  After:  1.11101% machine CPU, 3,984.375 CPU-ms / 29,885.499 wall-ms.
+These are not a controlled speedup measurement: the baseline stderr records
+menu openings during its measured segment, and live reports/system load differ.
+Do not claim a 56.5% optimization from this pair. The independent construction
+regression establishes the narrower cache-invalidation fix.
+  target/cpu-costs/cache-before-admin/{summary.json,cpu.csv,stderr.log}
+  target/cpu-costs/cache-after-admin/{summary.json,cpu.csv,stderr.log}
+Both controls finished; a fresh standalone --processes-panel Debug was then
+launched. Its native log confirms the first-frame fence and completed opening:
+  target/cpu-costs/current-panel.stderr.log
+  target/cpu-costs/current-panel.pid

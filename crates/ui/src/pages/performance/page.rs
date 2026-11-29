@@ -3,21 +3,21 @@ use guicons::icon;
 use guinea::winui::MarkExt;
 use std::rc::Rc;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Grid, GridLength, ScrollBarVisibility, ScrollViewer,
-    SelectorBar, SelectorBarItem, Thickness, TooltipExt, VerticalAlignment, View,
+    Border, Button, ButtonStyle, Callback, Grid, GridLength, HorizontalAlignment,
+    ScrollBarVisibility, ScrollViewer, SelectorBar, SelectorBarItem, Thickness, TooltipExt,
+    VerticalAlignment, View,
 };
 
 use super::PerformanceMark;
 use crate::l10n::L10n;
-use crate::theme::{Palette, size, space};
-use crate::widgets::card::card;
+use crate::theme::{size, space};
 use crate::widgets::page::{PageMark, page_title};
 
 struct Layout;
 
 #[expect(non_upper_case_globals)]
 impl Layout {
-    const Resources: f64 = 210.0;
+    const Resources: f64 = 202.0;
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -25,14 +25,18 @@ pub enum PerformanceSection {
     #[default]
     Overview,
     Details,
+    Processes,
 }
 
 impl PerformanceSection {
-    pub fn from_index(index: usize) -> Option<Self> {
-        match index {
-            0 => Some(Self::Overview),
-            1 => Some(Self::Details),
-            _ => None,
+    pub fn from_index(index: usize, resource: Resource) -> Option<Self> {
+        Self::tabs(resource).get(index).copied()
+    }
+
+    fn tabs(resource: Resource) -> &'static [Self] {
+        match resource {
+            Resource::Cpu => &[Self::Overview, Self::Processes, Self::Details],
+            Resource::Memory | Resource::Disk(_) => &[Self::Overview, Self::Processes],
         }
     }
 }
@@ -43,96 +47,101 @@ pub enum PerformanceMsg {
     SelectSection(PerformanceSection),
 }
 pub struct PerformanceProps<'a> {
+    pub resource: Resource,
     pub section: PerformanceSection,
     pub select_section: Callback<PerformanceSection>,
-    pub read_section: fn() -> Option<usize>,
+    pub read_section: Rc<dyn Fn() -> Option<usize>>,
     pub l10n: &'a L10n,
-    pub palette: Palette,
     pub resources: View,
     pub body: View,
 }
 pub fn performance_view(props: PerformanceProps<'_>) -> View {
     let read_section = props.read_section;
     let select_section = props.select_section.clone();
-    let sections = vec![
-        SelectorBarItem::new()
-            .mark(PerformanceMark::OverviewTab)
-            .text(props.l10n.performance_overview())
-            .is_selected(props.section == PerformanceSection::Overview)
-            .into(),
-        SelectorBarItem::new()
-            .mark(PerformanceMark::DetailsTab)
-            .text(props.l10n.performance_details())
-            .is_selected(props.section == PerformanceSection::Details)
-            .into(),
-    ];
+    let resource = props.resource;
+    let sections = PerformanceSection::tabs(resource)
+        .iter()
+        .map(|&section| {
+            let (mark, label) = match section {
+                PerformanceSection::Overview => (
+                    PerformanceMark::OverviewTab,
+                    props.l10n.performance_overview(),
+                ),
+                PerformanceSection::Processes => (
+                    PerformanceMark::ProcessesTab,
+                    props.l10n.performance_processes(),
+                ),
+                PerformanceSection::Details => (
+                    PerformanceMark::DetailsTab,
+                    props.l10n.performance_details(),
+                ),
+            };
+
+            SelectorBarItem::new()
+                .mark(mark)
+                .text(label)
+                .is_selected(props.section == section)
+                .into()
+        })
+        .collect::<Vec<View>>();
+
     let selector = SelectorBar::new()
         .mark(PerformanceMark::Selector)
+        .grid_column(1)
+        .grid_column_span(2)
+        .margin(Thickness::xy(space::Compact, 0.0))
+        .horizontal_alignment(HorizontalAlignment::Left)
         .vertical_alignment(VerticalAlignment::Center)
         .items(sections)
         .on_selected_text_changed(move |_: Option<Rc<str>>| {
-            if let Some(section) = read_section().and_then(PerformanceSection::from_index) {
+            if let Some(section) =
+                read_section().and_then(|index| PerformanceSection::from_index(index, resource))
+            {
                 select_section.call(section);
             }
         });
 
     Grid::new()
-        .rows([GridLength::Pixel(size::PageHeader), GridLength::Star(1.0)])
-        .columns([GridLength::Pixel(Layout::Resources), GridLength::Star(1.0)])
-        .row_spacing(space::Control)
-        .column_spacing(space::Control)
+        .rows([GridLength::Auto, GridLength::Star(1.0)])
+        .columns([
+            GridLength::Pixel(Layout::Resources),
+            GridLength::Pixel(space::Cell),
+            GridLength::Star(1.0),
+        ])
+        .row_spacing(space::Compact)
         .margin(Thickness::new(
             0.0,
-            space::Control,
+            space::Compact,
             space::Control,
             space::Control,
         ))
         .children((
-            card()
-                .mark(PageMark::Header)
-                .height(size::PageHeader)
-                .padding(Thickness::xy(space::Header, space::Control))
-                .content(
-                    Grid::new()
-                        .columns([GridLength::Star(1.0), GridLength::Auto])
-                        .children((
-                            page_title(props.l10n.performance_title()),
-                            Button::new()
-                                .grid_column(1)
-                                .style(ButtonStyle::Subtle)
-                                .vertical_alignment(VerticalAlignment::Center)
-                                .content(
-                                    icon!(more_horizontal)
-                                        .size(size::CommandIcon)
-                                        .build_element(),
-                                )
-                                .tooltip(props.l10n.performance_more()),
-                        )),
-                ),
-            card()
-                .grid_column(1)
-                .height(size::PageHeader)
-                .padding(Thickness::xy(space::Header, 0.0))
-                .content(selector),
-            card()
-                .grid_row(1)
-                .padding(Thickness::uniform(space::Control))
-                .content(
-                    ScrollViewer::new()
-                        .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-                        .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
-                        .content(props.resources),
-                ),
-            card().grid_row(1).grid_column(1).content(
-                Border::new()
-                    .margin(Thickness::new(
-                        space::Card,
-                        space::Header,
-                        space::Compact,
-                        space::Header,
-                    ))
-                    .content(props.body),
+            Border::new().mark(PageMark::Header).content(
+                Grid::new()
+                    .columns([GridLength::Star(1.0), GridLength::Auto])
+                    .children((
+                        Border::new()
+                            .margin(Thickness::xy(space::Compact, 0.0))
+                            .content(page_title(props.l10n.performance_title())),
+                        Button::new()
+                            .grid_column(1)
+                            .style(ButtonStyle::Subtle)
+                            .vertical_alignment(VerticalAlignment::Center)
+                            .content(
+                                icon!(more_horizontal)
+                                    .size(size::CommandIcon)
+                                    .build_element(),
+                            )
+                            .tooltip(props.l10n.performance_more()),
+                    )),
             ),
+            selector,
+            ScrollViewer::new()
+                .grid_row(1)
+                .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
+                .vertical_scroll_bar_visibility(ScrollBarVisibility::Auto)
+                .content(props.resources),
+            Border::new().grid_row(1).grid_column(2).content(props.body),
         ))
         .into()
 }

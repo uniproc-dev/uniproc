@@ -12,6 +12,16 @@ fn on_windows_report(In(this, msg, _): In<ServicesActor, WindowsReportMessage>) 
         return;
     };
 
+    let identity = Arc::downgrade(&report.services);
+    if this
+        .last_services
+        .as_ref()
+        .is_some_and(|previous| Weak::ptr_eq(previous, &identity))
+    {
+        return;
+    }
+    this.last_services = Some(identity);
+
     let mut rows: Vec<ServiceRow> = report.services.iter().map(to_row).collect();
 
     sort_rows(&mut rows, this.sort_column, this.descending);

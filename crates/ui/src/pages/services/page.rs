@@ -23,6 +23,7 @@ use crate::l10n::L10n;
 use crate::theme::{Palette, radius, size};
 use crate::widgets::action_failure::action_failure;
 use crate::widgets::button::{command_button, command_divider, icon_button};
+use crate::widgets::list_search::{ListSearch, Search, no_matches};
 use crate::widgets::page::{loading, page_frame, page_title, status_text};
 use crate::widgets::selection::{Pinned, SelectionMark};
 use crate::widgets::text::text;
@@ -55,6 +56,19 @@ enum Menu {
 fn command(dispatch: &Dispatch, kind: ServiceActionKind) -> impl Fn() + 'static {
     let dispatch = dispatch.clone();
     move || dispatch.emit(Command(kind))
+}
+
+fn matches(row: &ServiceRow, search: &Search) -> bool {
+    (row.pid != 0 && search.matches_pid(row.pid))
+        || [
+            row.display_name.as_ref(),
+            row.name.as_ref(),
+            row.description.as_ref(),
+            row.group.as_ref(),
+            row.image_path.as_ref(),
+        ]
+        .into_iter()
+        .any(|text| search.matches(text))
 }
 
 impl ServicesPage {
@@ -108,11 +122,14 @@ impl ServicesPage {
         forward: Callback<ServicesMsg>,
         open_settings: Callback<()>,
         operations: View,
+        list_search: &ListSearch,
     ) -> View {
+        let search = Search::new(&list_search.query);
+        let shows = |row: &ServiceRow| search.as_ref().is_none_or(|query| matches(row, query));
         let selected = state
             .rows()
             .iter()
-            .find(|row| Some(row.name.as_ref()) == state.selected.as_deref());
+            .find(|row| Some(row.name.as_ref()) == state.selected.as_deref() && shows(row));
         let busy = state
             .selected
             .as_ref()
@@ -219,11 +236,18 @@ impl ServicesPage {
 
         let body = match &state.rows {
             Load::Ready(rows) => {
-                let rows = self.kept_place.borrow_mut().place(
+                let mut rows = self.kept_place.borrow_mut().place(
                     rows,
                     state.selected.as_deref().map(Arc::from),
                     |row| row.name.clone(),
                 );
+                if search.is_some() {
+                    rows.retain(shows);
+                }
+
+                let empty = (search.is_some() && rows.is_empty()).then(|| {
+                    no_matches(l10n.services_no_matches(), palette, list_search.field.clone())
+                });
 
                 let selected = state
                     .selected
@@ -250,6 +274,7 @@ impl ServicesPage {
                         },
                     ),
                 )
+                .empty_view(empty)
                 .look(Look::standard(palette))
                 .corner_radius(radius::Card)
                 .widths(self.layout.widths())
@@ -268,6 +293,7 @@ impl ServicesPage {
                 .sort_indicator(|_| None)
                 .selection(selected, {
                     let forward = forward.clone();
+                    let focus = list_search.field.clone();
                     move |at: Option<usize>| {
                         let name = at.and_then(|at| names.get(at));
 
@@ -275,6 +301,10 @@ impl ServicesPage {
                             select.emit(Select(name.to_string()));
                         } else {
                             select.emit(Deselect);
+
+                            if let Some(field) = &focus {
+                                let _ = field.request_focus();
+                            }
                         }
 
                         forward.call(ServicesMsg::RowMenu(name.map(|name| name.to_string())));

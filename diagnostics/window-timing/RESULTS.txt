@@ -1,0 +1,85 @@
+17 November 2026, Windows, 12 logical processors, 96 DPI, Debug.
+
+Measured executable SHA256:
+B4BFD079419A0202FB2423DC05D2EF1391954F678DB488B8B952A9A01929D491
+Its matching uniproc-timing.pdb resolved all 8343 requested application addresses.
+Microsoft.UI.Xaml and some system modules remain partially unresolved.
+
+Primary control: target/window-timing/20261117-window-control-02
+Five internal toggle pairs, three seconds between commands, then idle until
+75 seconds. No keyboard or mouse input was generated. No CPU profiler or
+profile postprocessing was running during this control.
+
+Process creation to first main-window XAML Rendered callback: 1440.700 ms.
+Of this, process creation to the start of main: approximately 485.924 ms;
+main to runtime callback: 64.844 ms; main to first frame: 954.776 ms.
+Full process-table Rendered callback: 955.756 ms after main.
+
+Compact window, milliseconds from the internal toggle command:
+              native Show returned   animation completion
+First                 2244.098              2723.553
+Reopen 1                12.047               409.481
+Reopen 2                13.485               359.879
+Reopen 3                14.062               371.547
+Reopen 4                89.922               542.561
+The intended opening animation duration in the current native code is 333 ms.
+Measured animation-start to completion-message durations were 467.890 ms
+on first opening and 391.029, 339.791, 348.158, 346.291 ms on reopening.
+
+Idle, process age 35 seconds until the end of this control:
+mean process CPU 1.0009% of the whole machine; maximum measured approximately
+one-second sliding window 2.0121%. These use process CPU counters divided by
+actual elapsed wall time and 12 logical processors, not sampled stack counts.
+The process table continued updating; compact was hidden. No user input was
+generated during this segment.
+
+Profiler recording: target/window-timing/20261117-window-02/profile
+100 Hz, guinea-profile, actual application and Windows service, normal trace
+mode without detailed state serialization. Analysis in Perfetto used target
+PID 27752 and UI thread 8928. The first-opening interval is approximately
+5.199 to 7.821 seconds in that trace.
+
+In that interval Panel::install appeared in 130 UI-thread stack observations;
+Shadow::new and shadow::pixels in 129; coverage_mask and image resize in 118.
+vertical_sample appeared in 86, horizontal_sample in 31, fast_blur in 10.
+Source inspection confirms Shadow::new calls pixels synchronously, and
+coverage_mask constructs a 4x matte and downsamples the entire image with
+Triangle filtering on the calling UI thread. This is the principal observed
+first-creation bottleneck. Reopening retains the generated shadow.
+Do not add these inclusive stack counts together or treat each as 10 ms.
+
+Under the profiler, first compact table XAML callback arrived 2621.777 ms
+after the command; warm callbacks took 165.802, 128.373, 714.299, 118.118 ms.
+The unprofiled controls did not emit the compact table callback, so its
+unprofiled readiness is deliberately left unmeasured. Native animation
+completion does not establish completed icon decoding or physical DWM present.
+
+All five open/close command pairs were delivered. This tests the window
+command path, not physical shortcut delivery. SetForegroundWindow returned
+zero on four warm openings, so focus acquisition was not established by this
+automated workload. The real-shortcut path now logs receipt, separately from
+queued window commands.
+
+CPU attribution caveat: this Windows samply input contains many wait-stack
+observations and lacks independently validated uniform on-CPU provenance.
+Its raw sample counts must not be converted to process CPU percentages.
+Idle CPU spikes are confirmed by process counters; their precise CPU-cost
+attribution remains a separate investigation. Original ETL is retained as
+cpu.kernel.etl.gz (562477751 bytes instead of 3030384640), verified by hashing
+the decompressed archive against the original SHA256; see the archive JSON.
+
+Recording termination caveat: after 85 seconds the measurement script closed
+the main window, but the retained hidden panel kept the process alive.
+A later WM_QUIT ended the recording and an access violation occurred during
+shutdown, after the measurement segment. Guinea and CPU inputs were saved and
+combined successfully; the shutdown tail is excluded from all reported timings.
+Control runs were explicitly stopped after their measured periods.
+
+The earlier window-01 attempt failed before WinUI started because a copied
+binary lacked its self-contained Runtime. It supplies no performance result.
+Control-01 overlapped postprocessing of the profiler recording; control-02
+is used above instead. All attempts and original inputs remain distinguishable.
+
+Scripts: build.ps1, record.ps1, analyze.ps1 in this directory.
+No README changes. The native timing patch is separate from the guarded
+monitor baseline; ordinary builds do not use this native probe.

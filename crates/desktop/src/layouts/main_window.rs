@@ -1,14 +1,9 @@
-use crate::frame_ready::schedule;
+use crate::frame_ready::{after_restored, schedule};
 use crate::layouts::Shell;
 use crate::menu::apply_menu_acrylic;
-#[cfg(not(feature = "panel-preview"))]
-use crate::window_press;
-#[cfg(feature = "panel-preview")]
 use crate::window_press::WindowInput;
 use crate::xaml_resources::override_navigation_view_resources;
 use app_contracts::features::settings::{AppTheme, SettingsState};
-#[cfg(not(feature = "panel-preview"))]
-use app_contracts::features::window::{Deactivated, PressedAway};
 use domain::features::settings::SettingsFeature;
 use domain::features::window_presentation::{WindowPresentationFeature, WindowPresentationSource};
 use guicons::Theme as IconTheme;
@@ -17,7 +12,7 @@ use guinea::winui::{Layout, LayoutCx, UpdateCx, layout};
 use ui::pages::activity::{AfterFrame, frame_context};
 use ui::theme::scheme_context;
 use ui::widgets::popup_menu::{MenuMaterialBridge, menu_material_context};
-use windows_reactor::{ColorScheme, View, WindowBackdrop, WindowTheme, WindowVisuals, provide};
+use windows_reactor::{ColorScheme, WindowBackdrop, View, WindowTheme, WindowVisuals, provide};
 
 struct Window;
 
@@ -30,7 +25,6 @@ impl Window {
 #[derive(Default)]
 pub struct MainWindow {
     scheme: ColorScheme,
-    #[cfg(feature = "panel-preview")]
     input: WindowInput,
 }
 
@@ -55,13 +49,14 @@ impl Layout for MainWindow {
 
     fn install(ctx: &Install) -> anyhow::Result<Self> {
         ctx.install::<SettingsFeature>(&())?;
-        ctx.install::<WindowPresentationFeature>(&WindowPresentationSource::Native)?;
+        ctx.install::<WindowPresentationFeature>(&WindowPresentationSource::AfterFrame(
+            after_restored,
+        ))?;
 
         override_navigation_view_resources();
 
         let window = Self::default();
 
-        #[cfg(feature = "panel-preview")]
         window.input.install(ctx)?;
 
         guicons::set_theme(icon_theme(window.scheme));
@@ -75,23 +70,13 @@ impl Layout for MainWindow {
     }
 
     fn view(&self, cx: &mut LayoutCx<'_, '_, Self>) -> View {
-        #[cfg(feature = "panel-preview")]
+        cx.use_effect_guard("uniproc::main_first_frame", (), || {
+            crate::window_timing::frame("main_xaml_rendered")
+        });
+
         self.input.connect(cx.bus());
 
-        #[cfg(not(feature = "panel-preview"))]
-        {
-            let bus = cx.bus();
-            cx.use_effect_guard("uniproc::window_press", (), move || {
-                window_press::install(move || bus.publish(PressedAway))
-            });
-
-            let bus = cx.bus();
-            cx.use_effect_guard("uniproc::window_deactivation", (), move || {
-                window_press::install_deactivation(move || bus.publish(Deactivated))
-            });
-        }
-
-        let on_scheme = cx.on(|scheme: ColorScheme| scheme);
+        let on_scheme = cx.forward();
         cx.on_color_scheme(on_scheme);
 
         let (settings, _) = cx.read::<SettingsState>();

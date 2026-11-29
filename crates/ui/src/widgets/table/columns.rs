@@ -152,6 +152,15 @@ impl<T, C: Mark> ColumnSpec<T, C> {
         initial_width: f64,
         cell: impl Fn(&T) -> View + 'static,
     ) -> Self {
+        Self::new_with_shared_cell(id, header, initial_width, Rc::new(cell))
+    }
+
+    pub fn new_with_shared_cell(
+        id: C,
+        header: impl Fn() -> View + 'static,
+        initial_width: f64,
+        cell: CellFn<T>,
+    ) -> Self {
         Self {
             id,
             header: Rc::new(header),
@@ -161,7 +170,7 @@ impl<T, C: Mark> ColumnSpec<T, C> {
             flush: false,
             fill: false,
             auto: false,
-            cell: Rc::new(cell),
+            cell,
         }
     }
 

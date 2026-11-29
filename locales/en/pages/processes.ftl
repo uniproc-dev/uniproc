@@ -2,6 +2,7 @@ processes-connecting = Connecting…
 processes-agent-gave-up = Can’t reach the service. Still trying.
 processes-agent-outdated = The service is older than this Uniproc. Update it.
 processes-failed = Failed to load processes: { $error }
+processes-no-matches = No processes found
 processes-status-processes = { $count ->
     [one] { $count } process
    *[other] { $count } processes
@@ -45,6 +46,21 @@ processes-settings-columns-reset = Default columns
 processes-settings-sections = Sections
 processes-settings-sections-description = Section order on the Processes page
 processes-settings-sections-reset = Default section order
+processes-settings-status-icons = Status icons
+processes-settings-status-icons-description = Choose which indicators appear in the Name column.
+processes-badge-hung = Not responding
+processes-badge-suspended = Suspended
+processes-badge-efficiency = Efficiency mode
+processes-badge-elevated = Elevated permissions
+processes-badge-debugged = Debugger attached
+processes-badge-hung-windows = { $count ->
+    [one] One window is not responding
+   *[other] { $count } windows are not responding
+}
+processes-badge-group-count = { $count ->
+    [one] { $status } — one process
+   *[other] { $status } — { $count } processes
+}
 processes-settings-memory = Memory values
 processes-settings-memory-description = How memory use is shown on the Processes page
 processes-settings-memory-values = Values

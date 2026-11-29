@@ -51,5 +51,22 @@ jobs:
       - name: Test
         run: cargo test --locked --workspace
 
+      - name: Check out the Guinea 0.37.0 test tools
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: guinea-rs/guinea
+          ref: da19cd2b47b554a89606982039b86599c09f75bc
+          path: target/guinea-test-source
+          persist-credentials: false
+
+      - name: WinUI smoke tests
+        shell: pwsh
+        env:
+          CARGO_BUILD_BUILD_DIR: ${{ github.workspace }}\target
+        run: |
+          $tools = Join-Path $env:GITHUB_WORKSPACE 'target\guinea-test-source\tools\winui-tests'
+          & crates/desktop/tests/native/run.ps1 -Scenario search -ToolsDirectory $tools -TimeoutSeconds 120
+          & crates/desktop/tests/native/run.ps1 -PanelPreview -Scenario compact-toggle -ToolsDirectory $tools -TimeoutSeconds 120
+
       - name: Check heap profiling
         run: cargo check --locked -p desktop --features dhat-heap

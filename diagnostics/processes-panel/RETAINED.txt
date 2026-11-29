@@ -1,0 +1,31 @@
+17 November 2026: retain the compact process table while its window is hidden.
+
+Processes caches one compact declaration and returns it without reading report
+state while hidden. The first hidden pass prepares content instead of returning
+an empty Grid. Showing the window reads current state and reconciles the existing
+tree. The full process window keeps its previous hidden-window policy.
+
+The native host waits for one XAML Rendered event before animating from fully
+hidden. It posts a generation-tagged message; hiding, monitor changes and closing
+invalidate stale events. Reversing an already visible animation stays immediate.
+This is a XAML frame boundary, not a measurement of physical DWM presentation.
+
+Validation:
+- 26 native panel tests passed, including one-shot and stale-frame cancellation.
+- 3 compact-window harness tests passed.
+- 87 Processes page tests passed; 2 diagnostic tests remain ignored.
+- Final compact regression also checks the ScrollViewer object id survives hide
+  and show, hidden reports do not change visible items, and reopening catches up.
+- Fresh native patch replay passed hash verification.
+- Debug build passed. SHA256:
+  25E3B3ECBDE75289DAA6AC29BE0135AEEE6D2083022B6EEECADEC89B08A1F394
+- Live standalone panel opened without a main window and passed its frame fence.
+- Five live application-command cycles produced five frame waits, five shows and
+  five completed hides. No mouse or keyboard input was generated. No frame-by-frame
+  screen recording was taken, so visual absence of a transient flash is not claimed
+  solely from the logs. Native evidence: target/retained-panel-standalone.stderr.log
+  and target/retained-panel-cycles.stderr.log.
+
+prepare-retained.ps1 replays reactor-retained.patch on the validated monitor fork.
+frame_bindings.rs is an unchanged copy of desktop's generated frame-ready bindings.
+Guinea's frozen adapter is unchanged; no README was edited.

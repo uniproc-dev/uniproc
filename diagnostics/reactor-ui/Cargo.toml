@@ -6,11 +6,20 @@ publish = false
 
 [workspace]
 
+[features]
+native-search = []
+
+[[bin]]
+name = "search_box"
+path = "src/bin/search_box.rs"
+required-features = ["native-search"]
+
 [dependencies]
 windows-reactor = { package = "windows-reactor-pre", version = "=0.106.0" }
 windows-core = "=0.100.0"
 windows-future = "=0.100.0"
 windows-reference = "=0.100.0"
+windows-collections = "=0.100.0"
 image = { version = "0.25", default-features = false, features = ["png"] }
 
 [build-dependencies]

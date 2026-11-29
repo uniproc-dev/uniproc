@@ -8,54 +8,42 @@ fn show_span(In(this, ShowSpan(span), cx): In<ActivityActor, ShowSpan>) {
     this.push.send(ActivityMsg::Span(span));
     this.reask();
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn show_came(In(this, ShowCame(shown), cx): In<ActivityActor, ShowCame>) {
     this.refilter(|filter| filter.came = shown);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn show_went(In(this, ShowWent(shown), cx): In<ActivityActor, ShowWent>) {
     this.refilter(|filter| filter.went = shown);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn new_only(In(this, NewOnly(only), cx): In<ActivityActor, NewOnly>) {
     this.refilter(|filter| filter.new_only = only);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn show_series(In(this, ShowSeries(shown), cx): In<ActivityActor, ShowSeries>) {
     this.refilter(|filter| filter.series = shown);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn only(In(this, Only(pick), cx): In<ActivityActor, Only>) {
     this.refilter(|filter| filter.only = pick);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -70,27 +58,21 @@ fn hide(In(this, Hide(pick), cx): In<ActivityActor, Hide>) {
         }
     });
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn unhide(In(this, Unhide(pick), cx): In<ActivityActor, Unhide>) {
     this.refilter(|filter| filter.hidden.retain(|hidden| *hidden != pick));
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn search(In(this, Search(text), cx): In<ActivityActor, Search>) {
     this.refilter(|filter| filter.text = text);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -104,9 +86,7 @@ fn pick_area(In(this, PickArea(area), cx): In<ActivityActor, PickArea>) {
 
     this.reask();
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -114,36 +94,28 @@ fn clear_area(In(this, _msg, cx): In<ActivityActor, ClearArea>) {
     this.area = None;
     this.reask();
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn hover(In(this, Hover(key), cx): In<ActivityActor, Hover>) {
     this.hovering = Some(key);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn show_group(In(this, ShowGroup { group, shown }, cx): In<ActivityActor, ShowGroup>) {
     this.regroup(|groups| with_group(groups, &group, |group| group.shown = shown));
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn show_other(In(this, ShowOther(shown), cx): In<ActivityActor, ShowOther>) {
     this.refilter(|filter| filter.other = shown);
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -154,9 +126,7 @@ fn put_in_group(In(this, PutInGroup { group, rule }, cx): In<ActivityActor, PutI
         with_group(groups, &group, |group| group.rules.push(rule));
     });
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -174,9 +144,7 @@ fn new_group(In(this, NewGroup(rule), cx): In<ActivityActor, NewGroup>) {
         groups.push(group);
     });
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -199,9 +167,7 @@ fn add_group(In(this, AddGroup(name), cx): In<ActivityActor, AddGroup>) {
         groups.push(group);
     });
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -212,9 +178,7 @@ fn drop_rule(In(this, DropRule { group, rule }, cx): In<ActivityActor, DropRule>
         })
     });
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -231,18 +195,14 @@ fn rename_group(In(this, RenameGroup { group, name }, cx): In<ActivityActor, Ren
         })
     });
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn recolor_group(In(this, RecolorGroup { group, hue }, cx): In<ActivityActor, RecolorGroup>) {
     this.regroup(|groups| with_group(groups, &group, |group| group.hue = hue));
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -263,16 +223,12 @@ fn move_group(In(this, MoveGroup { group, up }, cx): In<ActivityActor, MoveGroup
         }
     });
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
 fn delete_group(In(this, DeleteGroup(group), cx): In<ActivityActor, DeleteGroup>) {
     this.regroup(|groups| groups.retain(|kept| kept.id != group || kept.is_built_in()));
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }

@@ -1,6 +1,6 @@
 use crate::bindings::{
     BI_RGB, BITMAP, BITMAPINFOHEADER, DIB_RGB_COLORS, DeleteObject, GetDC, GetDIBits, GetIconInfo,
-    GetObjectW, HANDLE, HBITMAP, HDC, HGDIOBJ, HICON, HWND, ICONINFO, RGBQUAD, ReleaseDC,
+    GetObjectW, HANDLE, HBITMAP, HDC, HGDIOBJ, HICON, ICONINFO, RGBQUAD, ReleaseDC,
 };
 
 pub struct RgbaImage {
@@ -20,7 +20,7 @@ pub(super) unsafe fn hicon_to_rgba(hicon: HICON) -> Option<RgbaImage> {
         let _color_guard = GdiObjectGuard(icon_info.hbmColor);
         let _mask_guard = GdiObjectGuard(icon_info.hbmMask);
 
-        let hdc = GetDC(Option::from(HWND(std::ptr::null_mut())));
+        let hdc = GetDC(None);
 
         if hdc.0.is_null() {
             return None;
@@ -37,7 +37,7 @@ pub(super) unsafe fn hicon_to_rgba(hicon: HICON) -> Option<RgbaImage> {
         let h = bm.bmHeight.abs();
 
         if described == 0 || w <= 0 || h <= 0 {
-            let _ = ReleaseDC(Option::from(HWND(std::ptr::null_mut())), hdc);
+            let _ = ReleaseDC(None, hdc);
             return None;
         }
 
@@ -64,7 +64,7 @@ pub(super) unsafe fn hicon_to_rgba(hicon: HICON) -> Option<RgbaImage> {
         );
 
         if scan_lines == 0 {
-            let _ = ReleaseDC(Option::from(HWND(std::ptr::null_mut())), hdc);
+            let _ = ReleaseDC(None, hdc);
             return None;
         }
 
@@ -81,7 +81,7 @@ pub(super) unsafe fn hicon_to_rgba(hicon: HICON) -> Option<RgbaImage> {
             }
         }
 
-        let _ = ReleaseDC(Option::from(HWND(std::ptr::null_mut())), hdc);
+        let _ = ReleaseDC(None, hdc);
 
         Some(RgbaImage {
             pixels: buffer,

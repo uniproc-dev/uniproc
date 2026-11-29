@@ -37,8 +37,19 @@ pub fn setting_switch(
         state.foreground(palette.disabled_text)
     };
 
+    let switch = setting_toggle(mark, on, enabled).on_toggled(on_toggled);
+
+    StackPanel::new()
+        .orientation(Orientation::Horizontal)
+        .horizontal_alignment(HorizontalAlignment::Right)
+        .spacing(space::Header)
+        .children((state, switch))
+        .into()
+}
+
+fn setting_toggle(mark: impl Mark, on: bool, enabled: bool) -> ToggleSwitch {
     let trim = (SettingCardSize::WinuiSwitchHeight - SettingCardSize::SwitchHeight) / 2.0;
-    let switch = ToggleSwitch::new()
+    ToggleSwitch::new()
         .mark(mark)
         .is_on(on)
         .is_enabled(enabled)
@@ -51,14 +62,6 @@ pub fn setting_switch(
             -SettingCardSize::WinuiSwitchEmptyContent,
             -trim,
         ))
-        .on_toggled(on_toggled);
-
-    StackPanel::new()
-        .orientation(Orientation::Horizontal)
-        .horizontal_alignment(HorizontalAlignment::Right)
-        .spacing(space::Header)
-        .children((state, switch))
-        .into()
 }
 
 pub struct SettingCard {
@@ -225,4 +228,25 @@ pub fn setting_card(setting: SettingCard, palette: Palette) -> View {
                 .children(parts),
         )
         .into()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(guinea::Mark)]
+    enum TestSwitch {
+        Shown,
+    }
+
+    #[test]
+    fn the_switch_fits_the_settings_row_height_and_right_inset() {
+        let switch = setting_toggle(TestSwitch::Shown, true, true);
+        assert_eq!(
+            switch,
+            switch
+                .clone()
+                .margin(Thickness::new(0.0, -2.0, -12.0, -2.0))
+        );
+    }
 }

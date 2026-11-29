@@ -16,6 +16,10 @@ use crate::l10n::L10n;
 use crate::theme::{Palette, size};
 use crate::widgets::popup_menu::{MenuLine, PopupContent, PopupMenu, popup_menu};
 
+#[cfg(test)]
+#[path = "process_menu_tests.rs"]
+mod tests;
+
 #[derive(Clone, PartialEq, Debug)]
 pub enum MenuTarget {
     Process(ProcessRow),

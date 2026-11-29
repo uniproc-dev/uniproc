@@ -394,8 +394,17 @@ impl Book {
         let mut residual_area = 0.0;
         let mut residual_peak: f32 = 0.0;
         let mut residual_cpu = Some(0.0);
+        let mut other_peak = 0.0_f32;
 
         for (from, to, total, values) in intervals {
+            let other = values
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| !top.contains(i))
+                .filter_map(|(_, v)| *v)
+                .sum();
+            other_peak = other_peak.max(other);
+
             let Some(total) = total else {
                 for points in &mut bands {
                     points.push((from, f32::NAN, f32::NAN));
@@ -424,12 +433,7 @@ impl Book {
                 let value = if *id == CPU_UNATTRIBUTED_LAYER {
                     residual
                 } else if *id == CPU_OTHER_LAYER {
-                    values
-                        .iter()
-                        .enumerate()
-                        .filter(|(i, _)| !top.contains(i))
-                        .filter_map(|(_, v)| *v)
-                        .sum()
+                    other
                 } else {
                     values[top[index]].unwrap_or(0.0)
                 };
@@ -448,6 +452,15 @@ impl Book {
                 points: points.into(),
             })
             .collect();
+        let mut other = Contribution::default();
+        for &index in order.iter().filter(|index| !top.contains(index)) {
+            let row = &contributions[index];
+            other.area += row.area;
+            other.cpu_ms += row.cpu_ms;
+            other.missing |= row.missing;
+            other.missing_capacity |= row.missing_capacity;
+        }
+
         let mut rows: Vec<_> = order
             .into_iter()
             .map(|i| CpuParticipant {
@@ -465,6 +478,19 @@ impl Book {
                 complete: !contributions[i].missing,
             })
             .collect();
+
+        if other.area > 0.0 {
+            rows.push(CpuParticipant {
+                id: CPU_OTHER_LAYER,
+                layer: CPU_OTHER_LAYER,
+                name: Arc::from(""),
+                image: Arc::from(""),
+                average: Some((other.area / duration) as f32),
+                peak: Some(other_peak),
+                cpu_ms: (!other.missing_capacity).then_some(other.cpu_ms),
+                complete: !other.missing && covered == period.to - period.from,
+            });
+        }
 
         if residual_area > 0.0 {
             rows.push(CpuParticipant {
@@ -508,33 +534,109 @@ mod tests {
         let row = burst.rows.iter().find(|row| &*row.name == "a").unwrap();
         assert_eq!(row.average, Some(3.0));
         assert_eq!(row.peak, Some(30.0));
-        let later = book.compose(Some(CpuPeriod { from: 100, to: 2000 }));
+        let later = book.compose(Some(CpuPeriod {
+            from: 100,
+            to: 2000,
+        }));
         let row = later.rows.iter().find(|row| &*row.name == "a").unwrap();
         assert_eq!(row.peak, Some(5.0));
-        let unknown = burst.rows.iter().find(|row| row.id == CPU_UNATTRIBUTED_LAYER).unwrap();
+        let unknown = burst
+            .rows
+            .iter()
+            .find(|row| row.id == CPU_UNATTRIBUTED_LAYER)
+            .unwrap();
         assert_eq!(unknown.peak, Some(40.0));
     }
 
     #[test]
     fn near_equal_consumers_keep_their_layers_until_a_clear_challenger_appears() {
         let mut book = Book::default();
-        let readings = |last| vec![reading("a", 3.0), reading("b", 2.7),
-            reading("c", 2.5), reading("d", 2.0), reading("e", last)];
+        let readings = |last| {
+            vec![
+                reading("a", 3.0),
+                reading("b", 2.7),
+                reading("c", 2.5),
+                reading("d", 2.0),
+                reading("e", last),
+            ]
+        };
         book.take(0, 1000, readings(1.9));
         book.take_total(0, 1000, Some(20.0), Some(12000.0));
         let first = book.compose(Some(CpuPeriod { from: 0, to: 1000 }));
+        let other = first
+            .rows
+            .iter()
+            .find(|row| row.id == CPU_OTHER_LAYER)
+            .unwrap();
+        assert_eq!(other.average, Some(1.9));
+        assert_eq!(other.peak, Some(1.9));
+        assert!((other.cpu_ms.unwrap() - 228.0).abs() < 0.001);
         let held: Vec<_> = first.layers.iter().take(4).map(|layer| layer.id).collect();
         book.take(1000, 2000, readings(2.1));
         book.take_total(1000, 2000, Some(20.0), Some(12000.0));
-        let close = book.compose_at(Some(CpuPeriod { from: 1000, to: 2000 }), None, &held);
-        assert_eq!(close.layers.iter().take(4).map(|layer| layer.id).collect::<Vec<_>>(), held);
-        assert_eq!(close.rows.iter().find(|row| &*row.name == "e").unwrap().layer, CPU_OTHER_LAYER);
+        let close = book.compose_at(
+            Some(CpuPeriod {
+                from: 1000,
+                to: 2000,
+            }),
+            None,
+            &held,
+        );
+        assert_eq!(
+            close
+                .layers
+                .iter()
+                .take(4)
+                .map(|layer| layer.id)
+                .collect::<Vec<_>>(),
+            held
+        );
+        assert_eq!(
+            close
+                .rows
+                .iter()
+                .find(|row| &*row.name == "e")
+                .unwrap()
+                .layer,
+            CPU_OTHER_LAYER
+        );
         book.take(2000, 3000, readings(2.5));
         book.take_total(2000, 3000, Some(20.0), Some(12000.0));
-        let clear = book.compose_at(Some(CpuPeriod { from: 2000, to: 3000 }), None, &held);
-        assert_eq!(clear.layers.iter().take(3).map(|layer| layer.id).collect::<Vec<_>>(), held[..3]);
-        assert_ne!(clear.rows.iter().find(|row| &*row.name == "e").unwrap().layer, CPU_OTHER_LAYER);
-        assert_eq!(clear.rows.iter().find(|row| &*row.name == "d").unwrap().layer, CPU_OTHER_LAYER);
+        let clear = book.compose_at(
+            Some(CpuPeriod {
+                from: 2000,
+                to: 3000,
+            }),
+            None,
+            &held,
+        );
+        assert_eq!(
+            clear
+                .layers
+                .iter()
+                .take(3)
+                .map(|layer| layer.id)
+                .collect::<Vec<_>>(),
+            held[..3]
+        );
+        assert_ne!(
+            clear
+                .rows
+                .iter()
+                .find(|row| &*row.name == "e")
+                .unwrap()
+                .layer,
+            CPU_OTHER_LAYER
+        );
+        assert_eq!(
+            clear
+                .rows
+                .iter()
+                .find(|row| &*row.name == "d")
+                .unwrap()
+                .layer,
+            CPU_OTHER_LAYER
+        );
     }
 
     #[test]

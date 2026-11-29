@@ -13,6 +13,13 @@ Microsoft::UI::Xaml::Markup::XamlReader::Load
 Microsoft::UI::Xaml::Media::ThemeShadow::get_Receivers
 Microsoft::UI::Xaml::UIElement::{get_Shadow, put_Shadow, get_Translation, put_Translation}
 Windows::Win32::{GetActiveWindow, SetWindowSubclass, RemoveWindowSubclass, DefSubclassProc, WM_ACTIVATE, WA_INACTIVE}
-Windows::Win32::{PostMessageW, WM_CLOSE}
 Microsoft::UI::Xaml::Media::Animation::Storyboard::{get_Children, Begin, Stop, SetTarget}
 Microsoft::UI::Xaml::Controls::SelectorBar::{get_Items, get_SelectedItem}
+Microsoft::UI::Xaml::Controls::Control::{ApplyTemplate, get_Padding, put_Padding, put_BorderThickness}
+Microsoft::UI::Xaml::FrameworkElement::get_Name
+Windows::Win32::{SetWindowsHookExW, CallNextHookEx, UnhookWindowsHookEx, GetCurrentThreadId, WH_CALLWNDPROC, WH_CBT, HCBT_ACTIVATE, CWPSTRUCT, GetWindowTextW}
+Windows::Win32::{WM_WINDOWPOSCHANGING, WINDOWPOS, SWP_SHOWWINDOW, SWP_NOSIZE, SWP_FRAMECHANGED, SWP_NOACTIVATE, SWP_NOOWNERZORDER, HWND_TOPMOST}
+Windows::Win32::{GetWindowLongPtrW, SetWindowLongPtrW, GWL_STYLE, GWL_EXSTYLE, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_EX_TOOLWINDOW, WS_EX_APPWINDOW, WS_EX_WINDOWEDGE, WS_EX_CLIENTEDGE, WS_EX_STATICEDGE}
+Windows::Win32::{MonitorFromWindow, MONITOR_DEFAULTTOPRIMARY, MONITOR_DEFAULTTONEAREST, GetMonitorInfoW, MONITORINFO, MDT_EFFECTIVE_DPI, GetDpiForMonitor, GetForegroundWindow}
+Windows::Win32::{CreateRectRgn, CreateRoundRectRgn, CombineRgn, RGN_AND, SetWindowRgn, DeleteObject, SetWindowPos, ShowWindow, SW_HIDE, SW_SHOWNOACTIVATE, SetForegroundWindow}
+Windows::Win32::{SetTimer, KillTimer, WM_TIMER}

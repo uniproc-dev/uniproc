@@ -47,9 +47,7 @@ fn streamed(In(this, message, cx): In<ProcessChartActor, Streamed>) {
                 this.inspection_at = to;
                 this.inspect();
 
-                if let Some(work) = this.work() {
-                    cx.task().spawn(work);
-                }
+                cx.task().spawn_optional(this.work());
             }
         }
         Streamed::Ended { epoch, error } if epoch == this.epoch => {
@@ -88,9 +86,7 @@ fn inspected(In(this, Inspected { epoch, composition }, cx): In<ProcessChartActo
             .send(ProcessChartMsg::Composition(Arc::new(composition)));
     }
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -132,7 +128,11 @@ fn readings(report: &WindowsReport) -> Vec<Reading> {
 }
 
 #[handler]
-fn history(In(this, CpuHistorySample { at, report }, cx): In<ProcessChartActor, CpuHistorySample>) {
+fn history(In(this, sample, cx): In<ProcessChartActor, MetricsHistorySample>) {
+    let MetricsHistorySample::Report { at, report } = sample else {
+        return;
+    };
+
     let readings = readings(&report);
 
     if this.watching.is_none() {
@@ -165,8 +165,6 @@ fn history(In(this, CpuHistorySample { at, report }, cx): In<ProcessChartActor, 
     if this.frozen.is_none() {
         this.inspect();
 
-        if let Some(work) = this.work() {
-            cx.task().spawn(work);
-        }
+        cx.task().spawn_optional(this.work());
     }
 }

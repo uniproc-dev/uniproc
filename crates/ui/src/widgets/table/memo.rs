@@ -5,7 +5,7 @@ use std::rc::Rc;
 use windows_reactor::{Component, ComponentContext, Key, View, ViewContext};
 
 use super::columns::CellFn;
-use super::rows::{RowLayout, cell_grid};
+use super::rows::{RowLayout, cell_grid_with};
 
 pub struct RowCache<T> {
     keys: Rc<[Key]>,
@@ -113,7 +113,53 @@ impl<T: PartialEq + 'static> Component for Cells<T> {
     }
 
     fn view(&self, input: &Self::Input, _: &mut ViewContext<Self>) -> View {
-        cell_grid(input.row.as_ref(), &input.cells, &input.layout)
+        cell_grid_with(&input.layout, |at, id| {
+            View::component::<Cell<T>>(CellInput {
+                row: input.row.clone(),
+                render: input.cells[at].clone(),
+                id,
+            })
+        })
+    }
+}
+
+struct CellInput<T> {
+    row: Rc<T>,
+    render: CellFn<T>,
+    id: &'static str,
+}
+
+impl<T> Clone for CellInput<T> {
+    fn clone(&self) -> Self {
+        Self {
+            row: self.row.clone(),
+            render: self.render.clone(),
+            id: self.id,
+        }
+    }
+}
+
+impl<T: PartialEq> PartialEq for CellInput<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.id == other.id
+            && Rc::ptr_eq(&self.render, &other.render)
+            && (Rc::ptr_eq(&self.row, &other.row) || self.row == other.row)
+    }
+}
+
+struct Cell<T>(PhantomData<T>);
+
+impl<T: PartialEq + 'static> Component for Cell<T> {
+    type Input = CellInput<T>;
+    type Message = ();
+
+    fn create(_: &Self::Input, _: &ComponentContext<Self>) -> Self {
+        Self(PhantomData)
+    }
+
+    #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.cell_view", fields(column = input.id))]
+    fn view(&self, input: &Self::Input, _: &mut ViewContext<Self>) -> View {
+        (input.render)(input.row.as_ref())
     }
 }
 

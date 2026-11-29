@@ -10,6 +10,7 @@ use app_contracts::features::processes::{
 };
 
 use super::Step;
+use super::status_badges::StatusBadges;
 use crate::theme::size;
 use crate::widgets::selection::keep_place;
 use crate::widgets::table_cell::Highlight;
@@ -474,23 +475,25 @@ fn group_category(group: &ProcessGroup) -> ProcessCategory {
 
 #[derive(Default, Clone, Copy)]
 struct SectionTotals {
-    cpu_percent: f32,
+    // Keep extra precision until converting to ProcessRow so reordering samples does not
+    // introduce rounding noise into the section heading.
+    cpu_percent: f64,
     memory_bytes: u64,
     disk_bytes: u64,
     net_bytes: u64,
-    gpu_percent: f32,
+    gpu_percent: f64,
     gpu_memory_bytes: u64,
     group_count: usize,
-    idle_cpu_percent: f32,
+    idle_cpu_percent: f64,
 }
 
 impl SectionTotals {
     fn add(&mut self, row: &ProcessRow) {
-        self.cpu_percent += row.cpu_percent;
+        self.cpu_percent += f64::from(row.cpu_percent);
         self.memory_bytes += row.memory_bytes;
         self.disk_bytes += row.disk_bytes;
         self.net_bytes = self.net_bytes.saturating_add(row.net_bytes);
-        self.gpu_percent += row.gpu_percent;
+        self.gpu_percent += f64::from(row.gpu_percent);
         self.gpu_memory_bytes += row.gpu_memory_bytes;
     }
 
@@ -502,7 +505,7 @@ impl SectionTotals {
             totals.group_count += 1;
 
             if is_idle(&group.leader) {
-                totals.idle_cpu_percent += group.leader.cpu_percent;
+                totals.idle_cpu_percent += f64::from(group.leader.cpu_percent);
             }
         }
 
@@ -571,6 +574,7 @@ fn plain_row(row: &ProcessRow, depth: u8) -> DisplayRow {
         has_children: false,
         is_expanded: false,
         group_size: 1,
+        group_badges: None,
         section: None,
         highlight: None,
         child: None,
@@ -710,6 +714,9 @@ pub(crate) fn flatten_for_display(
                 has_children: true,
                 is_expanded,
                 group_size: group.members.len(),
+                group_badges: Some(StatusBadges::for_group(
+                    group.members.iter().filter(|row| !expanded.exited.contains(&row.pid)),
+                )),
                 details: false,
                 details_expanded: false,
                 exited: group
@@ -1461,6 +1468,7 @@ pub(crate) struct DisplayRow {
     pub(crate) has_children: bool,
     pub(crate) is_expanded: bool,
     pub(crate) group_size: usize,
+    pub(crate) group_badges: Option<StatusBadges>,
     pub(crate) section: Option<SectionRow>,
     pub(crate) highlight: Option<Highlight>,
     pub(crate) child: Option<Child>,
@@ -1822,11 +1830,11 @@ impl DisplayRow {
                 pid: 0,
                 name: label.into(),
                 display_name: label.into(),
-                cpu_percent: (totals.cpu_percent - totals.idle_cpu_percent).max(0.0),
+                cpu_percent: (totals.cpu_percent - totals.idle_cpu_percent).max(0.0) as f32,
                 memory_bytes: totals.memory_bytes,
                 disk_bytes: totals.disk_bytes,
                 net_bytes: totals.net_bytes,
-                gpu_percent: totals.gpu_percent,
+                gpu_percent: totals.gpu_percent as f32,
                 gpu_memory_bytes: totals.gpu_memory_bytes,
                 exe_path: "".into(),
                 package_full_name: "".into(),
@@ -1843,6 +1851,7 @@ impl DisplayRow {
             has_children: totals.group_count > 0,
             is_expanded,
             group_size: totals.group_count,
+            group_badges: None,
             section: Some(SectionRow { id }),
             highlight: None,
             child: None,
@@ -1888,6 +1897,7 @@ impl DisplayRow {
             has_children: false,
             is_expanded: false,
             group_size: 1,
+            group_badges: None,
             section: None,
             highlight: None,
             child: None,
@@ -2417,6 +2427,14 @@ pub(crate) mod tests {
 
         assert_eq!(kept, Some((2, 1)));
         assert_eq!(group_pids(&resorted), vec![1, 2, 3], "beta pulled back to its place");
+
+        let mut next_report = one_section(vec![
+            group(row(2, "beta"), vec![]),
+            group(row(1, "alpha"), vec![]),
+            group(row(3, "gamma"), vec![]),
+        ]);
+        keep_group_place(&mut next_report, Some(3), kept);
+        assert_eq!(group_pids(&next_report), [2, 1, 3], "beta follows the new sort after deselection");
     }
 
     #[test]
@@ -2431,6 +2449,36 @@ pub(crate) mod tests {
 
         assert_eq!(kept, Some((3, 2)));
         assert_eq!(group_pids(&sections), vec![1, 2, 3], "the clicked group does not jump");
+    }
+
+    #[test]
+    fn multiple_selected_groups_and_siblings_keep_their_positions() {
+        let chrome = |members: Vec<u32>| {
+            let leader = row(21, "chrome.exe");
+            ProcessGroup {
+                leader,
+                members: members.into_iter().map(|pid| row(pid, "chrome.exe")).collect(),
+            }
+        };
+        let mut initial = one_section(vec![
+            group(row(10, "notepad.exe"), vec![]),
+            chrome(vec![21, 22, 23]),
+            group(row(40, "cmd.exe"), vec![]),
+        ]);
+        let mut previous = HashMap::new();
+        keep_many_places(&mut initial, &[10, 21, 23], &mut previous);
+        let expected = previous.clone();
+        assert_eq!(expected, HashMap::from([(10, (0, 0)), (21, (1, 0)), (23, (1, 2))]));
+
+        let mut resorted = one_section(vec![
+            group(row(40, "cmd.exe"), vec![]),
+            chrome(vec![22, 23, 21]),
+            group(row(10, "notepad.exe"), vec![]),
+        ]);
+        keep_many_places(&mut resorted, &[10, 21, 23], &mut previous);
+        assert_eq!(previous, expected);
+        assert_eq!(group_pids(&resorted), [10, 21, 40]);
+        assert_eq!(resorted[0].groups[1].members.iter().map(|row| row.pid).collect::<Vec<_>>(), [21, 22, 23]);
     }
 
     #[test]
@@ -2696,6 +2744,44 @@ pub(crate) mod tests {
     }
 
     #[test]
+    fn sorting_the_same_rows_does_not_change_the_section_heading() {
+        let mut samples: Vec<_> = (0..9)
+            .map(|index| {
+                let mut sample = categorised(
+                    1000 + index,
+                    "fixture.exe",
+                    ProcessCategory::BackgroundThirdParty,
+                );
+                sample.cpu_percent = (index * 7) as f32 / 10.0;
+                sample.gpu_percent = (index * 3) as f32 / 10.0;
+                sample
+            })
+            .collect();
+        let heading = |samples: &[ProcessRow]| {
+            let groups = samples
+                .iter()
+                .cloned()
+                .map(|sample| group(sample, Vec::new()))
+                .collect();
+            let sections = one_section(groups);
+            with_open(&sections, &[])
+                .into_iter()
+                .find(|display| display.section.is_some())
+                .expect("the section has a heading")
+                .row
+        };
+
+        let ascending = heading(&samples);
+        samples.reverse();
+        let descending = heading(&samples);
+        assert_eq!(
+            ascending.gpu_percent.to_bits(),
+            descending.gpu_percent.to_bits()
+        );
+        assert_eq!(ascending, descending);
+    }
+
+    #[test]
     fn the_kernel_heading_leaves_idle_time_out_of_its_cpu() {
         let mut idle = categorised(0, "System Idle Process", ProcessCategory::WindowsKernel);
         idle.cpu_percent = 52.7;
@@ -2832,6 +2918,7 @@ pub(crate) mod tests {
         Some(Arc::from(vec![ProcessWindow {
             handle: 0,
             title: Arc::from("Main window"),
+            hung: false,
         }]))
     }
 
@@ -3318,6 +3405,7 @@ pub(crate) mod tests {
         let mut screen = Screen::new();
         let mut notepad = row(7, "notepad.exe");
         notepad.memory_bytes = 5_000;
+        notepad.cpu_percent = 5.0;
         screen.show(&[notepad, row(9, "zeta")], Some(Selection::Process(7)));
 
         let after = screen.show(&[row(9, "zeta")], Some(Selection::Process(7)));
@@ -3325,7 +3413,49 @@ pub(crate) mod tests {
         let ghost = after.iter().find(|d| d.row.pid == 7).expect("still on screen");
         assert!(ghost.exited);
         assert_eq!(ghost.row.memory_bytes, 0, "no numbers for a process that is gone");
+        assert_eq!(ghost.row.cpu_percent, 0.0);
         assert_eq!(ghost.highlight, Some(Highlight::Whole), "and still selected");
+    }
+
+    #[test]
+    fn an_exit_only_holds_the_selected_row() {
+        let mut screen = Screen::new();
+        let selected = Some(Selection::Process(9));
+        let group = [row(2, "notepad.exe"), row(5, "notepad.exe"), row(7, "notepad.exe")];
+        screen.show(&[group[0].clone(), group[1].clone(), group[2].clone(), row(9, "idle")], selected);
+
+        let remaining = [group[0].clone(), group[2].clone(), row(9, "idle")];
+        let after = screen.show(&remaining, selected);
+        assert!(!after.iter().any(|display| display.row.pid == 5));
+        assert!(exited_pids(&after).is_empty());
+        let heading = after.iter().find(|display| display.group_size == 2 && display.section.is_none()).unwrap();
+        assert!(heading.has_children);
+        assert_eq!(after.iter().filter(|display| display.depth == 2).count(), 2);
+
+        let after = screen.show(&remaining[..2], selected);
+        assert_eq!(exited_pids(&after), [9]);
+        assert_eq!(after.iter().find(|display| display.exited).unwrap().highlight, Some(Highlight::Whole));
+    }
+
+    #[test]
+    fn a_selected_app_keeps_its_section_when_its_window_closes_and_it_exits() {
+        let mut screen = Screen::new();
+        let selected = Some(Selection::Process(7));
+        let app = row(7, "notepad.exe");
+        let background = categorised(7, "notepad.exe", ProcessCategory::BackgroundThirdParty);
+        let other = row(9, "zeta");
+        let section = |rows: &[DisplayRow]| {
+            let at = rows.iter().position(|display| display.row.pid == 7).unwrap();
+            rows[..at].iter().rev().find_map(|display| display.section.as_ref()).unwrap().id
+        };
+        screen.show(&[app, other.clone()], selected);
+        let windowless = screen.show(&[background.clone(), other.clone()], selected);
+        assert_eq!(section(&windowless), APPS);
+        let gone = screen.show(std::slice::from_ref(&other), selected);
+        assert_eq!(section(&gone), APPS);
+        assert_eq!(exited_pids(&gone), [7]);
+        let unselected = screen.show(&[background, other], Some(Selection::Process(9)));
+        assert_eq!(section(&unselected), SectionId::Category(ProcessCategory::BackgroundThirdParty));
     }
 
     #[test]
@@ -3363,6 +3493,8 @@ pub(crate) mod tests {
         assert_eq!(members, vec![2, 5], "the exited member keeps its place among the members");
         let heading = after.iter().find(|d| d.has_children && d.section.is_none()).unwrap();
         assert!(!heading.exited, "one member is still alive");
+        assert_eq!(heading.group_size, 2);
+        assert_eq!(highlighted(&after).len(), 3);
     }
 
     #[test]
@@ -3381,6 +3513,7 @@ pub(crate) mod tests {
             .expect("the group is still there");
         assert!(heading.exited);
         assert_eq!(exited_pids(&after), vec![2, 2, 5]);
+        assert_eq!(highlighted(&after).len(), 3);
     }
 
     #[test]
@@ -3664,6 +3797,27 @@ pub(crate) mod tests {
             assert!(flat.iter().all(|row| row.section.is_none()));
             assert_eq!(flat.iter().find(|row| row.row.pid == 11).unwrap().depth, if mode == ProcessView::Tree {2} else {1});
         }
+    }
+
+    #[test]
+    fn selected_tree_child_can_remain_visible_after_categories_merge() {
+        let mut parent = parented(10, 0, 1);
+        parent.name = "launcher.exe".into();
+        let mut child = parented(11, 10, 2);
+        child.name = "worker.exe".into();
+        child.category = ProcessCategory::BackgroundThirdParty;
+        let input = vec![parent, child];
+
+        let grouped = mode_output(input.clone(), ProcessView::Tree, true, Pins::new(), &[]);
+        assert!(grouped.iter().any(|row| row.row.pid == 11 && row.depth == 1));
+
+        let closed = mode_output(input.clone(), ProcessView::Tree, false, Pins::new(), &[]);
+        assert!(!closed.iter().any(|row| row.row.pid == 11));
+
+        let reveal = ancestor_pids(&input, &[11]);
+        assert_eq!(reveal, [10]);
+        let revealed = mode_output(input, ProcessView::Tree, false, Pins::new(), &reveal);
+        assert!(revealed.iter().any(|row| row.row.pid == 11 && row.depth == 2));
     }
 
     #[test]

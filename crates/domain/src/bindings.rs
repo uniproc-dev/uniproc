@@ -176,6 +176,11 @@ pub unsafe fn InternalGetWindowText(
     unsafe { InternalGetWindowText(hwnd, pstring, cchmaxcount) }
 }
 #[inline]
+pub unsafe fn IsHungAppWindow(hwnd: HWND) -> windows_core::BOOL {
+    windows_core::link!("user32.dll" "system" fn IsHungAppWindow(hwnd : HWND) -> windows_core::BOOL);
+    unsafe { IsHungAppWindow(hwnd) }
+}
+#[inline]
 pub unsafe fn IsIconic(hwnd: HWND) -> windows_core::BOOL {
     windows_core::link!("user32.dll" "system" fn IsIconic(hwnd : HWND) -> windows_core::BOOL);
     unsafe { IsIconic(hwnd) }

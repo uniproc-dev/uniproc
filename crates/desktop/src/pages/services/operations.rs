@@ -1,7 +1,16 @@
 use std::time::Duration;
 
 use ui::pages::services::{OperationsProps, operations, operations_height};
-use windows_reactor::{Component, ComponentContext, ComponentTimer, Grid, View, ViewContext};
+use windows_reactor::{
+    Component, ComponentContext, ComponentTimer, Context, Grid, View, ViewContext,
+};
+
+pub(super) fn presentation_context() -> &'static Context<bool> {
+    thread_local! {
+        static PRESENTED: &'static Context<bool> = Box::leak(Box::new(Context::new(true)));
+    }
+    PRESENTED.with(|context| *context)
+}
 
 pub(super) struct ServiceOperations {
     shown: OperationsProps,
@@ -10,6 +19,7 @@ pub(super) struct ServiceOperations {
     target: f64,
     frame: u32,
     timer: Option<ComponentTimer>,
+    active: bool,
 }
 
 // TODO: Replace timer-driven height animation with the reactor's native property animation API when available.
@@ -23,6 +33,7 @@ impl Motion {
 
 pub(super) enum Message {
     Frame,
+    Presented(bool),
 }
 
 impl Component for ServiceOperations {
@@ -38,6 +49,7 @@ impl Component for ServiceOperations {
             target,
             frame: 0,
             timer: (target > 0.0).then(|| cx.set_timeout(Motion::Frame, Message::Frame)),
+            active: true,
         }
     }
 
@@ -52,11 +64,25 @@ impl Component for ServiceOperations {
             self.from = self.height;
             self.target = target;
             self.frame = 0;
-            self.timer = Some(cx.set_timeout(Motion::Frame, Message::Frame));
+            self.timer = self
+                .active
+                .then(|| cx.set_timeout(Motion::Frame, Message::Frame));
         }
     }
 
-    fn update(&mut self, Message::Frame: Message, cx: &ComponentContext<Self>) {
+    fn update(&mut self, message: Message, cx: &ComponentContext<Self>) {
+        if let Message::Presented(active) = message {
+            self.active = active;
+            self.timer = (active && self.height != self.target)
+                .then(|| cx.set_timeout(Motion::Frame, Message::Frame));
+            return;
+        }
+
+        if !self.active {
+            self.timer = None;
+            return;
+        }
+
         self.frame += 1;
         let progress = (self.frame as f64 / Motion::Frames as f64).min(1.0);
         let eased = if progress < 0.5 {
@@ -70,11 +96,22 @@ impl Component for ServiceOperations {
             (self.frame < Motion::Frames).then(|| cx.set_timeout(Motion::Frame, Message::Frame));
     }
 
-    fn view(&self, _: &OperationsProps, _: &mut ViewContext<Self>) -> View {
+    fn view(&self, _: &OperationsProps, cx: &mut ViewContext<Self>) -> View {
+        let active = cx.use_context(presentation_context());
+        let notify = cx.callback(Message::Presented);
+        cx.use_effect("service_operations_presentation", active, move || {
+            notify.call(active);
+            None
+        });
+
         if self.height == 0.0 && self.target == 0.0 {
+            #[cfg(feature = "native-ui-test")]
+            crate::native_ui_test::services_pointer::observe_panel(0, active);
             return Grid::new().into();
         }
 
-        operations(&self.shown, self.target > 0.0, self.height)
+        #[cfg(feature = "native-ui-test")]
+        crate::native_ui_test::services_pointer::observe_panel(self.shown.operations.len(), active);
+        operations(&self.shown, self.target > 0.0, self.height, active)
     }
 }

@@ -1,4 +1,3 @@
-use crate::widgets::table_cell::Highlight;
 use std::ops::Range;
 use std::rc::Rc;
 
@@ -10,6 +9,8 @@ use windows_reactor::{
 
 use super::columns::{CellFn, ColumnSpec, Laid, Look};
 use super::memo::RowViews;
+use crate::widgets::selection::selection_indicator_for;
+use crate::widgets::table_cell::Highlight;
 
 #[derive(Clone, PartialEq)]
 pub(super) struct RowLayout {
@@ -23,8 +24,10 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
     laid: Laid,
     selection: Option<(Option<usize>, Callback<Option<usize>>)>,
     spans: Vec<Range<usize>>,
+    row_indicators: bool,
     look: Look,
     on_hover: Option<Callback<Option<usize>>>,
+    on_row_press: Option<Callback<(usize, PointerEventInfo)>>,
     on_context: Option<Callback<(usize, PointerEventInfo)>>,
     memoized: Option<RowViews>,
 ) -> VirtualSource {
@@ -83,9 +86,15 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
                     bottom: index + 1 == run.end,
                 });
 
+            let cells = match selected.filter(|_| row_indicators) {
+                Some(band) => Grid::new()
+                    .children((selection_indicator_for(look.row_height, band), cells))
+                    .into(),
+                None => cells,
+            };
             let row = super::row_surface(cells, look, selected, None, on_press);
 
-            if on_hover.is_some() || on_context.is_some() {
+            if on_hover.is_some() || on_context.is_some() || on_row_press.is_some() {
                 let mut wrapped = Border::new().background(Color::transparent()).content(row);
 
                 if let Some(on_hover) = &on_hover {
@@ -96,10 +105,17 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
                         .on_pointer_exited(move |_: PointerEventInfo| leave.call(None));
                 }
 
-                if let Some(on_context) = &on_context {
+                if on_row_press.is_some() || on_context.is_some() {
+                    let on_row_press = on_row_press.clone();
                     let on_context = on_context.clone();
                     wrapped = wrapped.on_pointer_pressed(move |event: PointerEventInfo| {
-                        if event.is_right_button_pressed {
+                        if event.is_left_button_pressed
+                            && let Some(on_press) = &on_row_press
+                        {
+                            on_press.call((index, event));
+                        } else if event.is_right_button_pressed
+                            && let Some(on_context) = &on_context
+                        {
                             on_context.call((index, event));
                         }
                     });
@@ -113,9 +129,16 @@ pub(super) fn rows_source<T: 'static, C: Mark>(
     )
 }
 
-#[tracing::instrument(skip_all, level = "trace", name = "processes_probe.row_view")]
 pub(super) fn cell_grid<T>(row: &T, cells: &[CellFn<T>], layout: &RowLayout) -> View {
-    let cells = cells.iter().enumerate().map(|(at, render)| {
+    cell_grid_with(layout, |at, _| cells[at](row))
+}
+
+#[tracing::instrument(skip_all, level = "trace", name = "processes_probe.row_view")]
+pub(super) fn cell_grid_with(
+    layout: &RowLayout,
+    render: impl Fn(usize, &'static str) -> View,
+) -> View {
+    let cells = layout.columns.iter().enumerate().map(|(at, _)| {
         let (id, inset) = layout.columns[at];
 
         let cell = Border::new()
@@ -123,7 +146,7 @@ pub(super) fn cell_grid<T>(row: &T, cells: &[CellFn<T>], layout: &RowLayout) -> 
             .padding(Thickness::xy(inset, 0.0))
             .grid_column(layout.laid.slots[at] as i32)
             .vertical_alignment(VerticalAlignment::Center)
-            .content(render(row));
+            .content(render(at, id));
 
         keyed(id, cell)
     });

@@ -152,3 +152,36 @@ fn extract_png(extraction: &Extraction) -> Option<Vec<u8>> {
         })
         .ok()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::{IconCache, IconRequest};
+    use std::thread::sleep;
+    use std::time::{Duration, Instant};
+
+    #[test]
+    fn background_extraction_accepts_verbatim_executable_paths() {
+        let cache = IconCache::new();
+        let ready = |path| {
+            let deadline = Instant::now() + Duration::from_secs(5);
+
+            loop {
+                if let Some(png) = cache.icon(IconRequest {
+                    path,
+                    package_full_name: None,
+                }) {
+                    break png;
+                }
+
+                assert!(Instant::now() < deadline, "icon extraction timed out: {path}");
+                sleep(Duration::from_millis(10));
+            }
+        };
+
+        let ordinary = ready(r"C:\Windows\explorer.exe");
+        let verbatim = ready(r"\\?\C:\Windows\explorer.exe");
+
+        assert_eq!(ordinary, verbatim);
+        assert_eq!(cache.revision(), 2);
+    }
+}

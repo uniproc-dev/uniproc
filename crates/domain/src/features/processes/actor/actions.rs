@@ -1,6 +1,8 @@
 use super::*;
 use std::collections::HashSet;
 
+use super::super::commands::{group_action, image_request, process_action};
+
 #[handler]
 fn sort(In(this, Sort(column), _): In<ProcessesActor, Sort>) {
     if this.sort_column == column {
@@ -66,15 +68,6 @@ fn run_processes_command(
     }
 }
 
-fn process_action(command: ProcessCommand, pid: u32) -> Option<WindowsAction> {
-    match command {
-        ProcessCommand::Suspend => Some(WindowsAction::Suspend { pid }),
-        ProcessCommand::Resume => Some(WindowsAction::Resume { pid }),
-        ProcessCommand::Priority(priority) => Some(WindowsAction::SetPriority { pid, priority }),
-        _ => None,
-    }
-}
-
 #[handler]
 fn select_linux(In(this, SelectLinux(key), _): In<ProcessesActor, SelectLinux>) {
     this.set_selection(Vec::new(), None, vec![key], Some(key));
@@ -121,14 +114,8 @@ fn run_group_command(
             continue;
         }
 
-        let action = match command {
-            GroupCommand::End => WindowsAction::Kill { pid },
-            GroupCommand::Suspend => WindowsAction::Suspend { pid },
-            GroupCommand::Resume => WindowsAction::Resume { pid },
-        };
-
         cx.task().spawn(act(
-            action,
+            group_action(command, pid),
             row.display_name.clone(),
             this.selection_epoch,
             cx.async_ctx(),
@@ -193,21 +180,4 @@ fn run_window_command(
 #[handler]
 fn dismiss_failure(In(this, _msg, _): In<ProcessesActor, DismissFailure>) {
     this.push.send(ProcessesMsg::SetFailure(None));
-}
-
-fn image_request(
-    command: ProcessCommand,
-    exe_path: &Arc<str>,
-    name: &Arc<str>,
-) -> Option<ShellRequest> {
-    match command {
-        ProcessCommand::OpenFileLocation if !exe_path.is_empty() => {
-            Some(ShellRequest::RevealFile(exe_path.clone()))
-        }
-        ProcessCommand::Properties if !exe_path.is_empty() => {
-            Some(ShellRequest::FileProperties(exe_path.clone()))
-        }
-        ProcessCommand::SearchOnline => Some(ShellRequest::SearchOnline(name.clone())),
-        _ => None,
-    }
 }

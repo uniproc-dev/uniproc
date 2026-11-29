@@ -1,0 +1,32 @@
+Uniproc process icon, 17 November 2026
+
+The live Windows report contained two same-name processes:
+17436: zero threads, empty image_path/display_name; first_arg was
+        \\?\D:\projects\uniproc\target\debug\uniproc.exe.
+25016: live widget, ordinary full image_path and display_name=uniproc.
+The collapsed group used the lower PID and its fallback executable path.
+
+Native reproduction on that actual executable:
+  PrivateExtractIcons resource count: ordinary=1, verbatim=1.
+  SHGetFileInfo icon result: ordinary=1, verbatim=0 with a null HICON.
+  Explicit COM initialization did not change that result.
+
+context/extract/exe.rs now reads the executable's own resource directly with
+PrivateExtractIconsW at the existing ICON_SIZE. Handles are destroyed after
+conversion, including unsuccessful conversion. The resource-count helper
+uses a null-terminated dynamic path and rejects UINT_MAX error results.
+The path and selected process identity do not need to be rewritten.
+
+Validation: context native tests 9 passed, 1 ignored. Includes ordinary versus
+verbatim image-pixel equality, missing files, files without resources, and
+the actual background IconCache producing equal PNGs and advancing revision.
+  target/cpu-costs/icon-extract-tests-final.log
+  target/cpu-costs/uniproc-identity-live.log
+  target/cpu-costs/uniproc-direct-icon.txt
+Debug build passed through diagnostics/processes-panel/build.ps1:
+  target/cpu-costs/icon-fix-build.log
+Executable SHA256:
+5B3F2F73012AD586D1CBA9231E88C1294C0F7C856066E4D97EA90DD2350553EE.
+The new standalone widget PID was 47624. Its log confirmed service connection
+and completed opening; it was subsequently hidden through its normal toggle.
+No claim of visual verification while that widget was hidden.

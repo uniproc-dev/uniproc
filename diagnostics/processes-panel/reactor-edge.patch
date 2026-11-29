@@ -1,0 +1,852 @@
+diff --git a/src/native/winui/window/panel.rs b/src/native/winui/window/panel.rs
+index 7346531..5a4b7c6 100644
+--- a/src/native/winui/window/panel.rs
++++ b/src/native/winui/window/panel.rs
+@@ -83,6 +83,8 @@ pub(super) struct Panel {
+     screen_size: Cell<(i32, i32)>,
+     bounded: bool,
+     native_delta: Cell<(i32, i32)>,
++    stable_region: Cell<bool>,
++    outer_edge: Cell<bool>,
+     hotkey: Cell<Option<(u32, u32)>>,
+     vertical: Cell<bool>,
+     origin_x: Cell<f32>,
+@@ -330,6 +332,8 @@ impl Panel {
+             screen_size: Cell::new((screen.right - screen.left, screen.bottom - screen.top)),
+             bounded: host.is_some(),
+             native_delta: Cell::new((0, 0)),
++            stable_region: Cell::new(false),
++            outer_edge: Cell::new(false),
+             hotkey: Cell::new(None),
+             escape: RefCell::new(None),
+             ready_frame: RefCell::new(None),
+@@ -436,6 +440,8 @@ impl Panel {
+             KillTimer(self.hwnd, REGION_TIMER);
+         }
+         self.edge.set(edge);
++        self.stable_region.set(false);
++        self.refresh_outer_edge();
+         self.vertical.set(placement.vertical);
+         self.origin_x.set(placement.cross);
+         self.shown_offset.set(placement.shown);
+@@ -570,6 +576,7 @@ impl Panel {
+ 
+     pub fn show_with_invocation(&self, invocation: PanelInvocation) -> windows_core::Result<()> {
+         self.prepare_invocation(invocation)?;
++        self.refresh_outer_edge();
+         self.prepare_frame()?;
+         self.region(self.current_x.get())?;
+         self.window.ShowWithActivation(false)?;
+@@ -668,46 +675,21 @@ impl Panel {
+         let target = self.position(self.shown_offset.get());
+         let dx = ((position.x - target.x) * self.scale.get()).round() as i32;
+         let dy = ((position.y - target.y) * self.scale.get()).round() as i32;
+-        let previous = self.native_delta.get();
+-        unsafe {
+-            let region = motion_region(
+-                target.x,
+-                target.y,
+-                self.width,
+-                self.height,
+-                self.scale.get(),
+-                self.radius,
+-                self.work_clip.get(),
+-                (dx, dy),
+-            )?;
+-            let old = motion_region(
+-                target.x,
+-                target.y,
+-                self.width,
+-                self.height,
++        let stable_region = self.outer_edge.get()
++            && screen_clips_motion(
++                self.edge.get(),
++                (target.x, target.y),
++                (self.width, self.height),
+                 self.scale.get(),
+-                self.radius,
+                 self.work_clip.get(),
+-                previous,
+-            )?;
+-            let merged = CombineRgn(region, region, old, RGN_AND);
+-            DeleteObject(old);
+-            if merged == 0 {
+-                let error = windows_core::Error::from_thread();
+-                DeleteObject(region);
+-                return Err(error);
+-            }
+-            // USER32 takes ownership only on success. The bounding HWND remains fullscreen.
+-            if SetWindowRgn(self.hwnd, region, 0) == 0 {
+-                let error = windows_core::Error::from_thread();
+-                DeleteObject(region);
+-                return Err(error);
+-            }
++                self.screen_size.get(),
++            );
++        unsafe {
+             let shadow = self
+                 .shadow
+                 .borrow()
+                 .as_ref()
+-                .map(|shadow| shadow.prepare_position(target.x, target.y, (dx, dy), previous))
++                .map(|shadow| shadow.prepare_position(target.x, target.y, (dx, dy)))
+                 .transpose()?
+                 .flatten();
+             let mut batch = BeginDeferWindowPos(if shadow.is_some() {
+@@ -726,7 +708,7 @@ impl Panel {
+                 self.screen_origin.get().1 + dy,
+                 0,
+                 0,
+-                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER,
++                SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER | SWP_NOCOPYBITS,
+             );
+             if batch.is_null() {
+                 return Err(windows_core::Error::from_thread());
+@@ -751,21 +733,28 @@ impl Panel {
+             }
+             self.native_delta.set((dx, dy));
+             self.current_x.set(x);
+-            let region = motion_region(
+-                target.x,
+-                target.y,
+-                self.width,
+-                self.height,
+-                self.scale.get(),
+-                self.radius,
+-                self.work_clip.get(),
+-                (dx, dy),
+-            )?;
+-            if SetWindowRgn(self.hwnd, region, 0) == 0 {
+-                let error = windows_core::Error::from_thread();
+-                DeleteObject(region);
+-                return Err(error);
++            if !stable_region || !self.stable_region.get() {
++                let region = motion_region(
++                    target.x,
++                    target.y,
++                    self.width,
++                    self.height,
++                    self.scale.get(),
++                    self.radius,
++                    self.work_clip.get(),
++                    if stable_region {
++                        (0, 0)
++                    } else {
++                        (dx, dy)
++                    },
++                )?;
++                if SetWindowRgn(self.hwnd, region, 0) == 0 {
++                    let error = windows_core::Error::from_thread();
++                    DeleteObject(region);
++                    return Err(error);
++                }
+             }
++            self.stable_region.set(stable_region);
+             if let (Some(surface), Some((_, left, top))) = (&*self.shadow.borrow(), shadow) {
+                 surface.finish_position(left, top)?;
+             }
+@@ -773,6 +762,29 @@ impl Panel {
+         Ok(())
+     }
+ 
++    fn refresh_outer_edge(&self) {
++        let origin = self.screen_origin.get();
++        let size = self.screen_size.get();
++        let desktop = unsafe {
++            let left = GetSystemMetrics(SM_XVIRTUALSCREEN);
++            let top = GetSystemMetrics(SM_YVIRTUALSCREEN);
++            (
++                left,
++                top,
++                left + GetSystemMetrics(SM_CXVIRTUALSCREEN),
++                top + GetSystemMetrics(SM_CYVIRTUALSCREEN),
++            )
++        };
++        let outer = outer_screen_edge(
++            self.edge.get(),
++            (origin.0, origin.1, origin.0 + size.0, origin.1 + size.1),
++            desktop,
++        );
++        if self.outer_edge.replace(outer) != outer {
++            self.stable_region.set(false);
++        }
++    }
++
+     fn sync_region(&self) -> windows_core::Result<()> {
+         let Some(started) = self.started.get() else {
+             return Ok(());
+@@ -1004,6 +1016,42 @@ fn shifted_clip(clip: (f32, f32, f32, f32), dx: i32, dy: i32, scale: f32) -> (f3
+     (clip.0 - x, clip.1 - y, clip.2 - x, clip.3 - y)
+ }
+ 
++fn screen_clips_motion(
++    edge: PanelEdge,
++    target: (f32, f32),
++    size: (f32, f32),
++    scale: f32,
++    clip: (f32, f32, f32, f32),
++    screen: (i32, i32),
++) -> bool {
++    if target.0 < clip.0
++        || target.1 < clip.1
++        || target.0 + size.0 > clip.2
++        || target.1 + size.1 > clip.3
++    {
++        return false;
++    }
++    match edge {
++        PanelEdge::Top => (clip.1 * scale).round() as i32 == 0,
++        PanelEdge::Left => (clip.0 * scale).round() as i32 == 0,
++        PanelEdge::Right => (clip.2 * scale).round() as i32 == screen.0,
++        PanelEdge::Bottom => (clip.3 * scale).round() as i32 == screen.1,
++    }
++}
++
++fn outer_screen_edge(
++    edge: PanelEdge,
++    screen: (i32, i32, i32, i32),
++    desktop: (i32, i32, i32, i32),
++) -> bool {
++    match edge {
++        PanelEdge::Top => screen.1 == desktop.1,
++        PanelEdge::Left => screen.0 == desktop.0,
++        PanelEdge::Right => screen.2 == desktop.2,
++        PanelEdge::Bottom => screen.3 == desktop.3,
++    }
++}
++
+ fn motion_region(
+     x: f32,
+     y: f32,
+@@ -1204,6 +1252,108 @@ fn clipped_region(
+ 
+ #[cfg(test)]
+ mod tests {
++    #[test]
++    fn fixed_shape_matches_workarea_clipping_at_every_outer_edge_and_scale() {
++        use windows_sys::Win32::Graphics::Gdi::{EqualRgn, OffsetRgn};
++        let screen = (3840, 2160);
++        for scale in [1., 1.25, 1.5, 1.75, 2., 2.5] {
++            let width = screen.0 as f32 / scale;
++            let height = screen.1 as f32 / scale;
++            for edge in [
++                PanelEdge::Top,
++                PanelEdge::Right,
++                PanelEdge::Bottom,
++                PanelEdge::Left,
++            ] {
++                let work = match edge {
++                    PanelEdge::Top => (0., 0., width, height - 48. / scale),
++                    PanelEdge::Right => (48. / scale, 0., width, height),
++                    PanelEdge::Bottom => (0., 48. / scale, width, height),
++                    PanelEdge::Left => (0., 0., width - 48. / scale, height),
++                };
++                let placement = PanelPlacement::new(edge, (600., 500.), work, 12.);
++                let target = placement.position(placement.shown);
++                assert!(screen_clips_motion(
++                    edge,
++                    (target.x, target.y),
++                    (600., 500.),
++                    scale,
++                    work,
++                    screen
++                ));
++                unsafe {
++                    let fixed =
++                        motion_region(target.x, target.y, 600., 500., scale, 8., work, (0, 0))
++                            .unwrap();
++                    let viewport = CreateRectRgn(0, 0, screen.0, screen.1);
++                    for step in 0..=40 {
++                        let offset = placement.shown
++                            + (placement.hidden - placement.shown) * step as f32 / 40.;
++                        let position = placement.position(offset);
++                        let delta = (
++                            ((position.x - target.x) * scale).round() as i32,
++                            ((position.y - target.y) * scale).round() as i32,
++                        );
++                        let actual = CreateRectRgn(0, 0, 0, 0);
++                        CombineRgn(actual, fixed, fixed, RGN_COPY);
++                        OffsetRgn(actual, delta.0, delta.1);
++                        CombineRgn(actual, actual, viewport, RGN_AND);
++                        let expected =
++                            motion_region(target.x, target.y, 600., 500., scale, 8., work, delta)
++                                .unwrap();
++                        OffsetRgn(expected, delta.0, delta.1);
++                        CombineRgn(expected, expected, viewport, RGN_AND);
++                        assert_ne!(
++                            EqualRgn(actual, expected),
++                            0,
++                            "edge={edge:?} scale={scale} step={step}"
++                        );
++                        DeleteObject(actual);
++                        DeleteObject(expected);
++                    }
++                    DeleteObject(viewport);
++                    DeleteObject(fixed);
++                }
++            }
++        }
++    }
++
++    #[test]
++    fn fixed_shape_rejects_inset_edges_oversized_panels_and_adjacent_monitors() {
++        assert!(!screen_clips_motion(
++            PanelEdge::Bottom,
++            (660., 520.),
++            (600., 500.),
++            1.,
++            (0., 0., 1920., 1032.),
++            (1920, 1080)
++        ));
++        assert!(!screen_clips_motion(
++            PanelEdge::Top,
++            (660., 12.),
++            (600., 1200.),
++            1.,
++            (0., 0., 1920., 1080.),
++            (1920, 1080)
++        ));
++        let screen = (0, 0, 1920, 1080);
++        assert!(!outer_screen_edge(
++            PanelEdge::Left,
++            screen,
++            (-1920, 0, 1920, 1080)
++        ));
++        assert!(!outer_screen_edge(
++            PanelEdge::Top,
++            screen,
++            (0, -1080, 1920, 1080)
++        ));
++        assert!(outer_screen_edge(
++            PanelEdge::Top,
++            screen,
++            (-1920, 0, 1920, 1080)
++        ));
++    }
++
+     #[test]
+     fn motion_geometry_matrix_all_scales_radii_and_fractional_steps() {
+         use windows_sys::Win32::Graphics::Gdi::{GetRgnBox, PtInRegion};
+diff --git a/src/native/winui/window/panel/monitor.rs b/src/native/winui/window/panel/monitor.rs
+index 393419c..48eb310 100644
+--- a/src/native/winui/window/panel/monitor.rs
++++ b/src/native/winui/window/panel/monitor.rs
+@@ -144,6 +144,7 @@ impl Panel {
+         self.scale.set(scale);
+         self.work_clip.set(clip);
+         self.native_delta.set((0, 0));
++        self.stable_region.set(false);
+         self.vertical.set(placement.vertical);
+         self.origin_x.set(placement.cross);
+         self.shown_offset.set(placement.shown);
+diff --git a/src/native/winui/window/panel/shadow.rs b/src/native/winui/window/panel/shadow.rs
+index fc1985b..6a3fd0b 100644
+--- a/src/native/winui/window/panel/shadow.rs
++++ b/src/native/winui/window/panel/shadow.rs
+@@ -30,118 +30,280 @@ unsafe extern "system" fn procedure(hwnd: HWND, msg: u32, w: WPARAM, l: LPARAM)
+         if msg == WM_NCDESTROY {
+             let data = GetWindowLongPtrW(hwnd, GWLP_USERDATA) as *const Cell<HWND>;
+             SetWindowLongPtrW(hwnd, GWLP_USERDATA, 0);
+-            if !data.is_null() { (*data).set(ptr::null_mut()); }
++            if !data.is_null() {
++                (*data).set(ptr::null_mut());
++            }
+         }
+-        DefWindowProcW(hwnd,msg,w,l)
++        DefWindowProcW(hwnd, msg, w, l)
+     }
+ }
+ 
+ impl Shadow {
+-    pub fn new(owner: HWND, size: (f64,f64), radius: f64, scale: f32, screen: RECT, work: RECT) -> windows_core::Result<Self> {
++    pub fn new(
++        owner: HWND,
++        size: (f64, f64),
++        radius: f64,
++        scale: f32,
++        screen: RECT,
++        work: RECT,
++    ) -> windows_core::Result<Self> {
+         let handle = Box::new(Cell::new(ptr::null_mut()));
+-        let class = "GuineaPanelShadowPreview\0".encode_utf16().collect::<Vec<_>>();
++        let class = "GuineaPanelShadowPreview\0"
++            .encode_utf16()
++            .collect::<Vec<_>>();
+         let instance = unsafe { GetModuleHandleW(ptr::null()) };
+-        let definition = WNDCLASSW { lpfnWndProc: Some(procedure), hInstance: instance, lpszClassName: class.as_ptr(), ..Default::default() };
++        let definition = WNDCLASSW {
++            lpfnWndProc: Some(procedure),
++            hInstance: instance,
++            lpszClassName: class.as_ptr(),
++            ..Default::default()
++        };
+         unsafe {
+-            if RegisterClassW(&definition) == 0 && windows_sys::Win32::Foundation::GetLastError() != windows_sys::Win32::Foundation::ERROR_CLASS_ALREADY_EXISTS {
++            if RegisterClassW(&definition) == 0
++                && windows_sys::Win32::Foundation::GetLastError()
++                    != windows_sys::Win32::Foundation::ERROR_CLASS_ALREADY_EXISTS
++            {
++                return Err(windows_core::Error::from_thread());
++            }
++            let hwnd = CreateWindowExW(
++                WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
++                class.as_ptr(),
++                class.as_ptr(),
++                WS_POPUP,
++                0,
++                0,
++                1,
++                1,
++                owner,
++                ptr::null_mut(),
++                instance,
++                (&*handle as *const Cell<HWND>).cast(),
++            );
++            if hwnd.is_null() {
+                 return Err(windows_core::Error::from_thread());
+             }
+-            let hwnd = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW,
+-                class.as_ptr(), class.as_ptr(), WS_POPUP, 0,0,1,1, owner,ptr::null_mut(),instance,
+-                (&*handle as *const Cell<HWND>).cast());
+-            if hwnd.is_null() { return Err(windows_core::Error::from_thread()); }
+         }
+-        let padding = (PADDING*scale).ceil() as i32;
+-        let width = (size.0*scale as f64).ceil() as i32 + 2*padding;
+-        let height = (size.1*scale as f64).ceil() as i32 + 2*padding;
+-        let this = Self { handle, screen,work,scale,padding,width,height };
+-        let pixels = pixels((width,height),padding,(radius*scale as f64).round() as i32,scale)?;
++        let padding = (PADDING * scale).ceil() as i32;
++        let width = (size.0 * scale as f64).ceil() as i32 + 2 * padding;
++        let height = (size.1 * scale as f64).ceil() as i32 + 2 * padding;
++        let this = Self {
++            handle,
++            screen,
++            work,
++            scale,
++            padding,
++            width,
++            height,
++        };
++        let pixels = pixels(
++            (width, height),
++            padding,
++            (radius * scale as f64).round() as i32,
++            scale,
++        )?;
+         this.upload(&pixels)?;
+-        eprintln!("panel shadow ready: cached={}x{} sigma={}px input-transparent=true owned=true",width,height,12.*scale);
++        eprintln!(
++            "panel shadow ready: cached={}x{} sigma={}px input-transparent=true owned=true",
++            width,
++            height,
++            12. * scale
++        );
+         Ok(this)
+     }
+ 
+     fn upload(&self, pixels: &[u8]) -> windows_core::Result<()> {
+         unsafe {
+             let dc = CreateCompatibleDC(ptr::null_mut());
+-            if dc.is_null() { return Err(windows_core::Error::from_thread()); }
+-            let info = BITMAPINFO { bmiHeader: BITMAPINFOHEADER {
+-                biSize: size_of::<BITMAPINFOHEADER>() as u32,
+-                biWidth:self.width,biHeight:-self.height,biPlanes:1,biBitCount:32,biCompression:BI_RGB,
++            if dc.is_null() {
++                return Err(windows_core::Error::from_thread());
++            }
++            let info = BITMAPINFO {
++                bmiHeader: BITMAPINFOHEADER {
++                    biSize: size_of::<BITMAPINFOHEADER>() as u32,
++                    biWidth: self.width,
++                    biHeight: -self.height,
++                    biPlanes: 1,
++                    biBitCount: 32,
++                    biCompression: BI_RGB,
++                    ..Default::default()
++                },
+                 ..Default::default()
+-            },..Default::default() };
++            };
+             let mut bits = ptr::null_mut();
+-            let bitmap = CreateDIBSection(dc,&info,DIB_RGB_COLORS,&mut bits,ptr::null_mut(),0);
+-            if bitmap.is_null() { let error = windows_core::Error::from_thread(); DeleteDC(dc); return Err(error); }
+-            ptr::copy_nonoverlapping(pixels.as_ptr(),bits.cast(),pixels.len());
+-            let old = SelectObject(dc,bitmap);
+-            let dimensions = SIZE { cx:self.width,cy:self.height };
+-            let origin = POINT { x:0,y:0 };
+-            let blend = BLENDFUNCTION { BlendOp:AC_SRC_OVER as u8,BlendFlags:0,SourceConstantAlpha:255,AlphaFormat:AC_SRC_ALPHA as u8 };
+-            let result = UpdateLayeredWindow(self.handle.get(),ptr::null_mut(),ptr::null(),&dimensions,dc,&origin,0,&blend,ULW_ALPHA);
++            let bitmap = CreateDIBSection(dc, &info, DIB_RGB_COLORS, &mut bits, ptr::null_mut(), 0);
++            if bitmap.is_null() {
++                let error = windows_core::Error::from_thread();
++                DeleteDC(dc);
++                return Err(error);
++            }
++            ptr::copy_nonoverlapping(pixels.as_ptr(), bits.cast(), pixels.len());
++            let old = SelectObject(dc, bitmap);
++            let dimensions = SIZE {
++                cx: self.width,
++                cy: self.height,
++            };
++            let origin = POINT { x: 0, y: 0 };
++            let blend = BLENDFUNCTION {
++                BlendOp: AC_SRC_OVER as u8,
++                BlendFlags: 0,
++                SourceConstantAlpha: 255,
++                AlphaFormat: AC_SRC_ALPHA as u8,
++            };
++            let result = UpdateLayeredWindow(
++                self.handle.get(),
++                ptr::null_mut(),
++                ptr::null(),
++                &dimensions,
++                dc,
++                &origin,
++                0,
++                &blend,
++                ULW_ALPHA,
++            );
+             let error = (result == 0).then(windows_core::Error::from_thread);
+-            SelectObject(dc,old); DeleteObject(bitmap); DeleteDC(dc);
+-            if let Some(error) = error { return Err(error); }
++            SelectObject(dc, old);
++            DeleteObject(bitmap);
++            DeleteDC(dc);
++            if let Some(error) = error {
++                return Err(error);
++            }
+         }
+         Ok(())
+     }
+ 
+-    pub fn prepare_position(&self, x: f32, y: f32, delta: (i32,i32), previous: (i32,i32)) -> windows_core::Result<Option<(HWND,i32,i32)>> {
++    pub fn prepare_position(
++        &self,
++        x: f32,
++        y: f32,
++        delta: (i32, i32),
++    ) -> windows_core::Result<Option<(HWND, i32, i32)>> {
+         let hwnd = self.handle.get();
+-        if hwnd.is_null() { return Ok(None); }
+-        let base=shadow_origin(self.screen.left,self.screen.top,self.padding,self.scale,x,y,(0,0));
+-        let (left,top)=shadow_origin(self.screen.left,self.screen.top,self.padding,self.scale,x,y,delta);
+-        self.apply_clip(left,top,Some((base.0+previous.0,base.1+previous.1)))?;
+-        Ok(Some((hwnd,left,top)))
++        if hwnd.is_null() {
++            return Ok(None);
++        }
++        let (left, top) = shadow_origin(
++            self.screen.left,
++            self.screen.top,
++            self.padding,
++            self.scale,
++            x,
++            y,
++            delta,
++        );
++        Ok(Some((hwnd, left, top)))
+     }
+-    pub fn finish_position(&self,left:i32,top:i32) -> windows_core::Result<()> {
+-        self.apply_clip(left,top,None)
++    pub fn finish_position(&self, left: i32, top: i32) -> windows_core::Result<()> {
++        self.apply_clip(left, top)
+     }
+-    fn apply_clip(&self,left:i32,top:i32,previous:Option<(i32,i32)>) -> windows_core::Result<()> {
+-        let hwnd=self.handle.get();
+-        if hwnd.is_null() { return Ok(()); }
+-        let mut clip=((self.work.left-left).clamp(0,self.width),(self.work.top-top).clamp(0,self.height),
+-            (self.work.right-left).clamp(0,self.width),(self.work.bottom-top).clamp(0,self.height));
+-        if let Some((old_left,old_top))=previous {
+-            clip.0=clip.0.max((self.work.left-old_left).clamp(0,self.width));
+-            clip.1=clip.1.max((self.work.top-old_top).clamp(0,self.height));
+-            clip.2=clip.2.min((self.work.right-old_left).clamp(0,self.width));
+-            clip.3=clip.3.min((self.work.bottom-old_top).clamp(0,self.height));
++    fn apply_clip(&self, left: i32, top: i32) -> windows_core::Result<()> {
++        let hwnd = self.handle.get();
++        if hwnd.is_null() {
++            return Ok(());
+         }
++        let clip = (
++            (self.work.left - left).clamp(0, self.width),
++            (self.work.top - top).clamp(0, self.height),
++            (self.work.right - left).clamp(0, self.width),
++            (self.work.bottom - top).clamp(0, self.height),
++        );
+         unsafe {
+-            let region = CreateRectRgn(clip.0,clip.1,clip.2.max(clip.0),clip.3.max(clip.1));
+-            if region.is_null() { return Err(windows_core::Error::from_thread()); }
+-            if SetWindowRgn(hwnd,region,0) == 0 { let error=windows_core::Error::from_thread();DeleteObject(region);return Err(error); }
++            let region = CreateRectRgn(clip.0, clip.1, clip.2.max(clip.0), clip.3.max(clip.1));
++            if region.is_null() {
++                return Err(windows_core::Error::from_thread());
++            }
++            if SetWindowRgn(hwnd, region, 0) == 0 {
++                let error = windows_core::Error::from_thread();
++                DeleteObject(region);
++                return Err(error);
++            }
+         }
+         Ok(())
+     }
+-    pub fn show(&self) { if !self.handle.get().is_null() { unsafe { ShowWindow(self.handle.get(),SW_SHOWNOACTIVATE); } } }
+-    pub fn hide(&self) { if !self.handle.get().is_null() { unsafe { ShowWindow(self.handle.get(),SW_HIDE); } } }
+-    pub fn destroy(&self) { let hwnd=self.handle.get();if !hwnd.is_null() { unsafe { DestroyWindow(hwnd); } } }
++    pub fn show(&self) {
++        if !self.handle.get().is_null() {
++            unsafe {
++                ShowWindow(self.handle.get(), SW_SHOWNOACTIVATE);
++            }
++        }
++    }
++    pub fn hide(&self) {
++        if !self.handle.get().is_null() {
++            unsafe {
++                ShowWindow(self.handle.get(), SW_HIDE);
++            }
++        }
++    }
++    pub fn destroy(&self) {
++        let hwnd = self.handle.get();
++        if !hwnd.is_null() {
++            unsafe {
++                DestroyWindow(hwnd);
++            }
++        }
++    }
++}
++impl Drop for Shadow {
++    fn drop(&mut self) {
++        self.destroy();
++    }
+ }
+-impl Drop for Shadow { fn drop(&mut self) { self.destroy(); } }
+ 
+-fn shadow_origin(screen_left:i32,screen_top:i32,padding:i32,scale:f32,x:f32,y:f32,delta:(i32,i32)) -> (i32,i32) {
+-    (screen_left+(x*scale).floor() as i32-padding+delta.0,screen_top+(y*scale).floor() as i32-padding+delta.1)
++fn shadow_origin(
++    screen_left: i32,
++    screen_top: i32,
++    padding: i32,
++    scale: f32,
++    x: f32,
++    y: f32,
++    delta: (i32, i32),
++) -> (i32, i32) {
++    (
++        screen_left + (x * scale).floor() as i32 - padding + delta.0,
++        screen_top + (y * scale).floor() as i32 - padding + delta.1,
++    )
+ }
+ 
+-fn mask(size: (i32,i32), rect: RECT, radius: i32) -> windows_core::Result<image::GrayImage> {
+-    let mut mask = image::GrayImage::new(size.0 as u32,size.1 as u32);
++fn mask(size: (i32, i32), rect: RECT, radius: i32) -> windows_core::Result<image::GrayImage> {
++    let mut mask = image::GrayImage::new(size.0 as u32, size.1 as u32);
+     unsafe {
+-        let region = if radius > 0 { CreateRoundRectRgn(rect.left,rect.top,rect.right+1,rect.bottom+1,radius*2,radius*2) }
+-            else { CreateRectRgn(rect.left,rect.top,rect.right,rect.bottom) };
+-        if region.is_null() { return Err(windows_core::Error::from_thread()); }
+-        let length = GetRegionData(region,0,ptr::null_mut());
+-        if length == 0 { let error=windows_core::Error::from_thread();DeleteObject(region);return Err(error); }
+-        let mut data = vec![0u8;length as usize];
+-        let read = GetRegionData(region,length,data.as_mut_ptr().cast());
++        let region = if radius > 0 {
++            CreateRoundRectRgn(
++                rect.left,
++                rect.top,
++                rect.right + 1,
++                rect.bottom + 1,
++                radius * 2,
++                radius * 2,
++            )
++        } else {
++            CreateRectRgn(rect.left, rect.top, rect.right, rect.bottom)
++        };
++        if region.is_null() {
++            return Err(windows_core::Error::from_thread());
++        }
++        let length = GetRegionData(region, 0, ptr::null_mut());
++        if length == 0 {
++            let error = windows_core::Error::from_thread();
++            DeleteObject(region);
++            return Err(error);
++        }
++        let mut data = vec![0u8; length as usize];
++        let read = GetRegionData(region, length, data.as_mut_ptr().cast());
+         DeleteObject(region);
+-        if read == 0 { return Err(windows_core::Error::from_thread()); }
++        if read == 0 {
++            return Err(windows_core::Error::from_thread());
++        }
+         let header = data.as_ptr().cast::<RGNDATAHEADER>().read_unaligned();
+         for i in 0..header.nCount as usize {
+-            let rect = data.as_ptr().add(header.dwSize as usize+i*size_of::<RECT>()).cast::<RECT>().read_unaligned();
++            let rect = data
++                .as_ptr()
++                .add(header.dwSize as usize + i * size_of::<RECT>())
++                .cast::<RECT>()
++                .read_unaligned();
+             for y in rect.top.max(0)..rect.bottom.min(size.1) {
+-                mask.as_mut()[(y*size.0+rect.left.max(0)) as usize..(y*size.0+rect.right.min(size.0)) as usize].fill(255);
++                mask.as_mut()[(y * size.0 + rect.left.max(0)) as usize
++                    ..(y * size.0 + rect.right.min(size.0)) as usize]
++                    .fill(255);
+             }
+         }
+     }
+@@ -150,23 +312,59 @@ fn mask(size: (i32,i32), rect: RECT, radius: i32) -> windows_core::Result<image:
+ 
+ // Supersample the rounded matte once; binary GDI hole edges would be visible
+ // because this input-transparent shadow window sits above its owner.
+-pub(super) fn coverage_mask(size:(i32,i32), rect:RECT, radius:i32) -> windows_core::Result<image::GrayImage> {
+-    let samples=4;
+-    let high=mask((size.0*samples,size.1*samples),RECT {left:rect.left*samples,top:rect.top*samples,right:rect.right*samples,bottom:rect.bottom*samples},radius*samples)?;
+-    Ok(image::imageops::resize(&high,size.0 as u32,size.1 as u32,image::imageops::FilterType::Triangle))
++pub(super) fn coverage_mask(
++    size: (i32, i32),
++    rect: RECT,
++    radius: i32,
++) -> windows_core::Result<image::GrayImage> {
++    let samples = 4;
++    let high = mask(
++        (size.0 * samples, size.1 * samples),
++        RECT {
++            left: rect.left * samples,
++            top: rect.top * samples,
++            right: rect.right * samples,
++            bottom: rect.bottom * samples,
++        },
++        radius * samples,
++    )?;
++    Ok(image::imageops::resize(
++        &high,
++        size.0 as u32,
++        size.1 as u32,
++        image::imageops::FilterType::Triangle,
++    ))
+ }
+ 
+-fn pixels(size: (i32,i32), padding: i32, radius: i32, scale: f32) -> windows_core::Result<Vec<u8>> {
+-    let body = RECT { left:padding,top:padding,right:size.0-padding,bottom:size.1-padding };
+-    let offset = (6.*scale).round() as i32;
+-    let shifted = RECT { top:body.top+offset,bottom:body.bottom+offset,..body };
+-    let silhouette = mask(size,shifted,radius)?;
+-    let hole = coverage_mask(size,body,radius)?;
+-    let blurred = image::imageops::fast_blur(&silhouette,12.*scale);
+-    let mut pixels = vec![0u8;size.0 as usize*size.1 as usize*4];
+-    for ((pixel,alpha),cut) in pixels.chunks_exact_mut(4).zip(blurred.as_raw()).zip(hole.as_raw()) {
++fn pixels(
++    size: (i32, i32),
++    padding: i32,
++    radius: i32,
++    scale: f32,
++) -> windows_core::Result<Vec<u8>> {
++    let body = RECT {
++        left: padding,
++        top: padding,
++        right: size.0 - padding,
++        bottom: size.1 - padding,
++    };
++    let offset = (6. * scale).round() as i32;
++    let shifted = RECT {
++        top: body.top + offset,
++        bottom: body.bottom + offset,
++        ..body
++    };
++    let silhouette = mask(size, shifted, radius)?;
++    let hole = coverage_mask(size, body, radius)?;
++    let blurred = image::imageops::fast_blur(&silhouette, 12. * scale);
++    let mut pixels = vec![0u8; size.0 as usize * size.1 as usize * 4];
++    for ((pixel, alpha), cut) in pixels
++        .chunks_exact_mut(4)
++        .zip(blurred.as_raw())
++        .zip(hole.as_raw())
++    {
+         // Black premultiplied BGRA. The panel interior must remain untouched.
+-        pixel[3] = (*alpha as f32*0.28*(1.-*cut as f32/255.)).round() as u8;
++        pixel[3] = (*alpha as f32 * 0.28 * (1. - *cut as f32 / 255.)).round() as u8;
+     }
+     Ok(pixels)
+ }
+@@ -176,16 +374,20 @@ mod tests {
+     use super::*;
+     #[test]
+     fn shadow_and_body_share_integer_motion_at_fractional_dpi() {
+-        let mut legacy_diverged=false;
+-        for scale in [1.,1.25,1.5,2.] {
+-            let base=shadow_origin(0,0,48,scale,660.,520.,(0,0));
+-            for reverse in [false,true] {
++        let mut legacy_diverged = false;
++        for scale in [1., 1.25, 1.5, 2.] {
++            let base = shadow_origin(0, 0, 48, scale, 660., 520., (0, 0));
++            for reverse in [false, true] {
+                 for step in 0..=100 {
+-                    let y=if reverse { 520.+561.*step as f32/100. } else { 1081.-561.*step as f32/100. };
+-                    let dy=((y-520.)*scale).round() as i32;
+-                    let moved=shadow_origin(0,0,48,scale,660.,520.,(0,dy));
+-                    assert_eq!((moved.0-base.0,moved.1-base.1),(0,dy));
+-                    legacy_diverged|=(y*scale).floor() as i32-48 != moved.1;
++                    let y = if reverse {
++                        520. + 561. * step as f32 / 100.
++                    } else {
++                        1081. - 561. * step as f32 / 100.
++                    };
++                    let dy = ((y - 520.) * scale).round() as i32;
++                    let moved = shadow_origin(0, 0, 48, scale, 660., 520., (0, dy));
++                    assert_eq!((moved.0 - base.0, moved.1 - base.1), (0, dy));
++                    legacy_diverged |= (y * scale).floor() as i32 - 48 != moved.1;
+                 }
+             }
+         }
+@@ -193,20 +395,39 @@ mod tests {
+     }
+     #[test]
+     fn shadow_matte_has_fractional_corner_coverage() {
+-        let matte=coverage_mask((40,40),RECT{left:4,top:4,right:36,bottom:36},8).unwrap();
+-        assert_eq!(matte.get_pixel(20,20).0[0],255);
+-        assert_eq!(matte.get_pixel(0,0).0[0],0);
+-        assert!(matte.as_raw().iter().any(|value| *value > 0 && *value < 255));
++        let matte = coverage_mask(
++            (40, 40),
++            RECT {
++                left: 4,
++                top: 4,
++                right: 36,
++                bottom: 36,
++            },
++            8,
++        )
++        .unwrap();
++        assert_eq!(matte.get_pixel(20, 20).0[0], 255);
++        assert_eq!(matte.get_pixel(0, 0).0[0], 0);
++        assert!(
++            matte
++                .as_raw()
++                .iter()
++                .any(|value| *value > 0 && *value < 255)
++        );
+     }
+     #[test]
+     fn shadow_is_soft_outside_rounded_panel_and_empty_inside() {
+-        let size=(160,150);let padding=24;
+-        let pixels=pixels(size,padding,8,0.5).unwrap();
+-        let alpha=|x:i32,y:i32| pixels[((y*size.0+x)*4+3) as usize];
+-        assert_eq!(alpha(80,70),0);
+-        assert!(alpha(22,70)>alpha(10,70));
+-        assert!(alpha(22,70)>0);
+-        assert!(alpha(24,24)>0,"shadow follows rounded silhouette, not rectangular hole");
+-        assert_eq!(alpha(0,0),0);
++        let size = (160, 150);
++        let padding = 24;
++        let pixels = pixels(size, padding, 8, 0.5).unwrap();
++        let alpha = |x: i32, y: i32| pixels[((y * size.0 + x) * 4 + 3) as usize];
++        assert_eq!(alpha(80, 70), 0);
++        assert!(alpha(22, 70) > alpha(10, 70));
++        assert!(alpha(22, 70) > 0);
++        assert!(
++            alpha(24, 24) > 0,
++            "shadow follows rounded silhouette, not rectangular hole"
++        );
++        assert_eq!(alpha(0, 0), 0);
+     }
+ }

@@ -1,20 +1,25 @@
+use std::rc::Rc;
+
 use app_contracts::features::metrics::History;
 use app_contracts::features::settings::SidebarChart;
 use guinea::prelude::Load;
 use guinea_widgets::chart::{
-    Chart, ChartGrid, HoverInfo, Interpolation, LineChartOptions, LineStroke, Live, LiveFps, Series,
+    Chart, GradientStop, HoverInfo, Interpolation, LineChartOptions, LineStroke, Live, LiveFps,
+    Series,
 };
-use guinea_widgets::color::{hex, hex_alpha};
-use windows_canvas::ColorF;
 use windows_reactor::{
-    Border, Color, Grid, GridLength, HorizontalAlignment, Orientation, StackPanel, ThemeBrush,
-    Thickness, VerticalAlignment, View,
+    Border, Color, ColorScheme, Grid, GridLength, HorizontalAlignment, Orientation, StackPanel,
+    ThemeBrush, Thickness, VerticalAlignment, View,
 };
 
 use crate::format::{self, Rate};
 use crate::l10n::L10n;
 use crate::theme::{Palette, color_f, opacity, radius, space};
 use crate::widgets::text::caption;
+
+mod surface;
+
+pub(crate) use surface::plot_surface;
 
 pub fn chart_title(l10n: &L10n, chart: SidebarChart) -> String {
     match chart {
@@ -26,28 +31,24 @@ pub fn chart_title(l10n: &L10n, chart: SidebarChart) -> String {
     }
 }
 
-fn rgb(chart: SidebarChart) -> u32 {
+fn chart_stroke(chart: SidebarChart, palette: Palette) -> Color {
     match chart {
-        SidebarChart::Cpu => 0x60a5fa,
-        SidebarChart::Memory => 0x34d399,
-        SidebarChart::Disk => 0xfbbf24,
-        SidebarChart::Network => 0xf472b6,
-        SidebarChart::Gpu => 0xa78bfa,
+        SidebarChart::Cpu => Color::rgb(0x60, 0xa5, 0xfa),
+        SidebarChart::Memory => palette.memory_chart,
+        SidebarChart::Disk => Color::rgb(0xfb, 0xbf, 0x24),
+        SidebarChart::Network => Color::rgb(0xf4, 0x72, 0xb6),
+        SidebarChart::Gpu => Color::rgb(0xa7, 0x8b, 0xfa),
     }
 }
 
-fn line_color(chart: SidebarChart) -> ColorF {
-    hex(rgb(chart))
-}
-
-fn fill_color(chart: SidebarChart) -> ColorF {
-    hex_alpha(rgb(chart), opacity::ChartFill)
-}
-
-fn bar_color(chart: SidebarChart) -> Color {
-    let rgb = rgb(chart);
-
-    Color::rgb((rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8)
+pub(crate) fn chart_fill(chart: SidebarChart, palette: Palette) -> Color {
+    match chart {
+        SidebarChart::Memory => palette.memory_chart_fill,
+        _ => Color {
+            a: opacity::ChartFill,
+            ..chart_stroke(chart, palette)
+        },
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -66,10 +67,8 @@ struct Timeline;
 
 #[expect(non_upper_case_globals)]
 impl Timeline {
-    const Tick: u64 = 5_000;
     const Window: u64 = 60_000;
     const PerSecond: f64 = 1000.0;
-    const Levels: [f32; 3] = [25.0, 50.0, 75.0];
 }
 
 struct RateScale;
@@ -182,7 +181,7 @@ pub fn metric_mini_bar(palette: Palette, chart: SidebarChart, level: f32, warns:
     let fill = if warns && level >= MiniBar::CriticalFillFrom {
         MiniBar::Critical
     } else {
-        bar_color(chart)
+        chart_stroke(chart, palette)
     };
 
     let track = if warns && level > MiniBar::CriticalAbove {
@@ -212,38 +211,31 @@ pub fn metric_mini_bar(palette: Palette, chart: SidebarChart, level: f32, warns:
 
 pub struct MetricChart<'a> {
     pub l10n: &'a L10n,
-    pub chart: &'a Chart,
+    pub chart: &'a Rc<Chart>,
     pub kind: SidebarChart,
     pub history: &'a Load<History>,
     pub scale: Scale,
     pub cadence_ms: u64,
     pub height: f64,
     pub detail: Option<String>,
-    pub stacked_detail: bool,
     pub temperature: Option<String>,
     pub corner: Option<String>,
     pub palette: Palette,
+    pub scheme: ColorScheme,
 }
 
-fn plot_options(ceiling: f32, cadence_ms: u64, palette: Palette, grid: bool) -> LineChartOptions {
+fn plot_options(ceiling: f32, cadence_ms: u64, corner_radius: f64) -> LineChartOptions {
     LineChartOptions {
         background: None,
         border: None,
-        grid: grid.then(|| ChartGrid {
-            every_t: Some(Timeline::Tick),
-            at_v: Timeline::Levels
-                .iter()
-                .map(|level| ceiling * level / 100.0)
-                .collect(),
-            color: color_f(palette.divider_stroke),
-        }),
+        grid: None,
         x_window: Some(Timeline::Window),
         live: Some(Live {
             per_second: Timeline::PerSecond,
             lag: cadence_ms,
         }),
         y_range: Some((0.0, ceiling.max(1.0))),
-        corner_radius: Some((radius::Control - 1.0) as f32),
+        corner_radius: Some(corner_radius as f32),
     }
 }
 
@@ -254,25 +246,28 @@ pub(crate) fn publish_chart(
     ceiling: f32,
     cadence_ms: u64,
     palette: Palette,
-    grid: bool,
-    muted_line: bool,
+    corner_radius: f64,
     overlays: Vec<Series>,
 ) {
-    chart.set_smooth_live(true);
-    chart.set_live_fps(LiveFps::Fps30);
-    chart.set_series_stroke(1, LineStroke::Solid);
     let mut series = vec![Series {
-        color: if muted_line {
-            hex_alpha(rgb(kind), 160)
-        } else {
-            line_color(kind)
-        },
+        color: color_f(chart_stroke(kind, palette)),
         interpolation: Interpolation::Monotone,
-        fill: Some(fill_color(kind)),
+        fill: Some(color_f(chart_fill(kind, palette))),
         points,
     }];
     series.extend(overlays);
-    chart.publish(series, plot_options(ceiling, cadence_ms, palette, grid));
+    publish_live_plot(
+        chart,
+        series,
+        plot_options(ceiling, cadence_ms, corner_radius),
+    );
+}
+
+pub(crate) fn publish_live_plot(chart: &Chart, series: Vec<Series>, options: LineChartOptions) {
+    chart.set_smooth_live(true);
+    chart.set_live_fps(LiveFps::Fps30);
+    chart.set_series_stroke(1, LineStroke::Solid);
+    chart.publish(series, options);
 }
 
 pub fn cpu_percent_plot(
@@ -290,16 +285,16 @@ pub fn cpu_percent_plot(
             .into_iter()
             .enumerate()
             .map(|(index, history)| Series {
-                color: line_color(SidebarChart::Cpu),
+                color: color_f(chart_stroke(SidebarChart::Cpu, palette)),
                 interpolation: Interpolation::Monotone,
-                fill: (index == 0).then(|| fill_color(SidebarChart::Cpu)),
+                fill: (index == 0).then(|| color_f(chart_fill(SidebarChart::Cpu, palette))),
                 points: history
                     .ready()
                     .map(|history| history.iter().copied().collect())
                     .unwrap_or_default(),
             })
             .collect(),
-        plot_options(100.0, cadence_ms, palette, true),
+        plot_options(100.0, cadence_ms, radius::Card),
     );
 
     chart.view(|_: Option<HoverInfo>| {})
@@ -336,8 +331,7 @@ pub fn scalar_plot(
         ceiling,
         cadence_ms,
         palette,
-        true,
-        false,
+        radius::Card,
         Vec::new(),
     );
     (chart.view(|_: Option<HoverInfo>| {}), ceiling)
@@ -370,7 +364,7 @@ pub fn cpu_plot_legend(total: String, kernel: String, palette: Palette) -> View 
                                             4.0
                                         })
                                         .height(1.0)
-                                        .background(bar_color(SidebarChart::Cpu))
+                                        .background(chart_stroke(SidebarChart::Cpu, palette))
                                         .into()
                                 })
                                 .collect::<Vec<View>>(),
@@ -393,7 +387,6 @@ pub fn percent_plot(
     history: &Load<History>,
     cadence_ms: u64,
     palette: Palette,
-    grid: bool,
 ) -> View {
     let points = history
         .ready()
@@ -407,11 +400,183 @@ pub fn percent_plot(
         100.0,
         cadence_ms,
         palette,
-        grid,
-        false,
+        radius::Card,
         Vec::new(),
     );
 
+    chart.view(|_: Option<HoverInfo>| {})
+}
+
+struct MiniPlotStyle {
+    gradient: ChartGradient,
+    solid_line: Color,
+    background: Color,
+}
+
+fn cpu_preview_style(scheme: ColorScheme) -> MiniPlotStyle {
+    let gradient = ChartMetric::Usage(SidebarChart::Cpu).gradient(scheme);
+    match scheme {
+        ColorScheme::Dark => MiniPlotStyle {
+            gradient,
+            solid_line: Color::rgb(0x81, 0xc6, 0xfc),
+            background: Color::rgb(0x21, 0x32, 0x44),
+        },
+        ColorScheme::Light => MiniPlotStyle {
+            gradient,
+            solid_line: Color::rgb(0x15, 0x66, 0xab),
+            background: Color::rgb(0xce, 0xdf, 0xf4),
+        },
+    }
+}
+
+pub(crate) enum ChartMetric {
+    Usage(SidebarChart),
+    Temperature,
+    Power,
+}
+
+impl ChartMetric {
+    pub(crate) fn gradient(self, scheme: ColorScheme) -> ChartGradient {
+        use SidebarChart::{Cpu, Disk, Gpu, Memory, Network};
+
+        let (middle_at, light, dark) = match self {
+            Self::Usage(Cpu) => (
+                0.76,
+                [0x0078ab, 0x354baa, 0x1479d7, 0x4246b4],
+                [0x69ddfd, 0xa5a4fb, 0x288fe9, 0x3d44d6],
+            ),
+            Self::Usage(Memory) => (
+                0.46,
+                [0x195dba, 0x4f3e99, 0x4056bd, 0x5d40a4],
+                [0x8cb8fc, 0xb6a1f8, 0x526ede, 0x623fb7],
+            ),
+            Self::Usage(Disk) => (
+                0.94,
+                [0x885900, 0x9c2e28, 0xc27914, 0xa54532],
+                [0xffdc76, 0xff9470, 0xd88f1c, 0xb44925],
+            ),
+            Self::Usage(Network) => (
+                0.94,
+                [0xa22c69, 0x6336aa, 0xb5337c, 0x633ba8],
+                [0xffa1d7, 0xb7a1ff, 0xdf4d98, 0x6d3cb5],
+            ),
+            Self::Usage(Gpu) => (
+                0.92,
+                [0x6440a5, 0x94316f, 0x7853bd, 0x962c77],
+                [0xc4afff, 0xefa0ff, 0x935bd9, 0xb44397],
+            ),
+            Self::Temperature => (
+                0.63,
+                [0xae4134, 0xa1265e, 0xd04f3e, 0x9d285f],
+                [0xffb197, 0xff7ca2, 0xe96950, 0xb22d64],
+            ),
+            Self::Power => (
+                0.85,
+                [0x267532, 0x076978, 0x28974f, 0x127380],
+                [0x9eeea0, 0x61e0d9, 0x35ba65, 0x127b86],
+            ),
+        };
+
+        let colors = match scheme {
+            ColorScheme::Light => light,
+            ColorScheme::Dark => dark,
+        };
+        // A lower middle stop keeps both hues in the filled area of low traces.
+        ChartGradient::new(colors, middle_at)
+    }
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub(crate) struct ChartGradient {
+    middle_at: f32,
+    top: Color,
+    middle: Color,
+    bottom: Color,
+    stroke: [Color; 2],
+}
+
+impl ChartGradient {
+    fn new([line_start, line_end, middle, bottom]: [u32; 4], middle_at: f32) -> Self {
+        let color =
+            |alpha, rgb: u32| Color::argb(alpha, (rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8);
+
+        Self {
+            middle_at,
+            top: color(196, line_start),
+            middle: color(153, middle),
+            bottom: color(97, bottom),
+            stroke: [color(255, line_start), color(255, line_end)],
+        }
+    }
+
+    fn stops(self) -> Vec<GradientStop> {
+        vec![
+            GradientStop::new(0.0, color_f(self.top)),
+            GradientStop::new(self.middle_at, color_f(self.middle)),
+            GradientStop::new(1.0, color_f(self.bottom)),
+        ]
+    }
+
+    fn stroke_stops(self) -> Vec<GradientStop> {
+        vec![
+            GradientStop::new(0.0, color_f(self.stroke[0])),
+            GradientStop::new(1.0, color_f(self.stroke[1])),
+        ]
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MiniPlotFill {
+    Diagonal,
+    Vertical,
+    Solid,
+}
+
+pub(crate) fn mini_percent_plot(
+    chart: &Chart,
+    history: &Load<History>,
+    cadence_ms: u64,
+    scheme: ColorScheme,
+    fill: MiniPlotFill,
+) -> View {
+    let style = cpu_preview_style(scheme);
+    let gradient = style.gradient;
+    let mut options = plot_options(100.0, cadence_ms, radius::Card);
+    options.background = Some(color_f(style.background));
+
+    let solid = fill == MiniPlotFill::Solid;
+    chart.set_series_fill_gradient(0, (!solid).then(|| gradient.stops()));
+    chart.set_series_fill_gradient_axis(
+        0,
+        (fill == MiniPlotFill::Diagonal).then_some([(0.0, 0.0), (0.88, 0.97)]),
+    );
+    chart.set_series_stroke_gradient_with_axis(
+        0,
+        (!solid).then(|| {
+            let axis = match fill {
+                MiniPlotFill::Diagonal => [(0.0, 0.18), (1.0, 0.75)],
+                _ => [(0.0, 0.0), (0.0, 1.0)],
+            };
+            (axis, gradient.stroke_stops())
+        }),
+    );
+
+    let points = history
+        .ready()
+        .map(|history| history.iter().copied().collect())
+        .unwrap_or_default();
+    let series = vec![Series {
+        color: color_f(if solid {
+            style.solid_line
+        } else {
+            gradient.stroke[0]
+        }),
+        interpolation: Interpolation::Monotone,
+        fill: solid.then(|| color_f(gradient.middle)),
+        points,
+    }];
+
+    publish_live_plot(chart, series, options);
     chart.view(|_: Option<HoverInfo>| {})
 }
 
@@ -425,10 +590,10 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         cadence_ms,
         height,
         detail,
-        stacked_detail,
-        mut temperature,
+        temperature,
         corner,
         palette,
+        scheme,
     } = props;
 
     let points: Vec<(u64, f32)> = history
@@ -455,15 +620,13 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         ceiling,
         cadence_ms,
         palette,
-        true,
-        stacked_detail,
+        radius::Control - space::Hairline,
         Vec::new(),
     );
 
-    let (reading, mut detail) = match detail {
-        Some(detail) if stacked_detail => (reading, Some(detail)),
-        Some(detail) => (l10n.metric_chart_reading_detail(reading, detail), None),
-        None => (reading, None),
+    let reading = match detail {
+        Some(detail) => l10n.metric_chart_reading_detail(reading, detail),
+        None => reading,
     };
 
     let mut heading: Vec<View> = vec![caption(chart_title(l10n, kind)).grid_column(0).into()];
@@ -481,55 +644,28 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
     let title = Grid::new()
         .columns([GridLength::Auto, GridLength::Star(1.0)])
         .children(heading);
-    let reading: View = if stacked_detail && matches!(kind, SidebarChart::Cpu) {
-        let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
-
-        if let Some(frequency) = detail.take() {
-            values.push(
-                caption(frequency)
-                    .foreground(palette.primary_text)
-                    .horizontal_alignment(HorizontalAlignment::Right)
-                    .grid_column(1)
-                    .into(),
-            );
-        }
-
-        Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
-            .children(values)
-            .into()
-    } else if !stacked_detail {
-        let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
-
-        if let Some(value) = temperature.take() {
-            values.push(
-                caption(value)
-                    .foreground(palette.primary_text)
-                    .horizontal_alignment(HorizontalAlignment::Right)
-                    .grid_column(1)
-                    .into(),
-            );
-        }
-
-        Grid::new()
-            .columns([GridLength::Star(1.0), GridLength::Auto])
-            .column_spacing(space::Control)
-            .children(values)
-            .into()
-    } else {
-        caption(reading).foreground(palette.primary_text).into()
-    };
-
-    let mut labels: Vec<View> = vec![title.into(), reading];
-
-    for value in [detail, temperature].into_iter().flatten() {
-        labels.push(caption(value).foreground(palette.primary_text).into());
+    let mut values: Vec<View> = vec![caption(reading).foreground(palette.primary_text).into()];
+    if let Some(value) = temperature {
+        values.push(
+            caption(value)
+                .foreground(palette.primary_text)
+                .horizontal_alignment(HorizontalAlignment::Right)
+                .grid_column(1)
+                .into(),
+        );
     }
 
+    let reading = Grid::new()
+        .columns([GridLength::Star(1.0), GridLength::Auto])
+        .column_spacing(space::Control)
+        .children(values);
     let label = StackPanel::new()
         .margin(Thickness::xy(space::Header, space::Compact))
         .vertical_alignment(VerticalAlignment::Top)
-        .children(labels);
+        .children((title, reading));
+
+    let fill = ChartMetric::Usage(kind).gradient(scheme);
+    let plot = plot_surface(chart, chart.view(|_: Option<HoverInfo>| {}), Some(fill));
 
     Border::new()
         .height(height)
@@ -537,7 +673,7 @@ pub fn metric_chart(props: MetricChart<'_>) -> View {
         .border_brush(ThemeBrush::CardStroke)
         .border_thickness(Thickness::uniform(1.0))
         .corner_radius(radius::Control)
-        .content(Grid::new().children((chart.view(|_: Option<HoverInfo>| {}), label)))
+        .content(Grid::new().children((plot, label)))
         .into()
 }
 
@@ -554,15 +690,27 @@ mod tests {
         assert_eq!(rate_ceiling(&[], BYTES), 100 << 10);
         assert_eq!(rate_ceiling(&[(0, 3_000.0)], BYTES), 100 << 10);
         assert_eq!(rate_ceiling(&[(0, 150.0 * 1024.0)], BYTES), 200 << 10);
-        assert_eq!(rate_ceiling(&[(0, 60.0 * 1024.0 * 1024.0)], BYTES), 100 << 20);
-        assert_eq!(rate_ceiling(&[(1_000, 3.0 * 1024.0 * 1024.0)], BYTES), 5 << 20);
+        assert_eq!(
+            rate_ceiling(&[(0, 60.0 * 1024.0 * 1024.0)], BYTES),
+            100 << 20
+        );
+        assert_eq!(
+            rate_ceiling(&[(1_000, 3.0 * 1024.0 * 1024.0)], BYTES),
+            5 << 20
+        );
     }
 
     #[test]
     fn a_scale_in_bits_lands_on_a_round_number_of_bits() {
         assert_eq!(rate_ceiling(&[], Rate::Bits) * 8, 100_000);
-        assert_eq!(rate_ceiling(&[(0, 1_000_000.0)], Rate::Bits) * 8, 10_000_000);
-        assert_eq!(format::rate_bound(Rate::Bits, rate_ceiling(&[(0, 1_000_000.0)], Rate::Bits)), "10 Mbps");
+        assert_eq!(
+            rate_ceiling(&[(0, 1_000_000.0)], Rate::Bits) * 8,
+            10_000_000
+        );
+        assert_eq!(
+            format::rate_bound(Rate::Bits, rate_ceiling(&[(0, 1_000_000.0)], Rate::Bits)),
+            "10 Mbps"
+        );
     }
 
     #[test]

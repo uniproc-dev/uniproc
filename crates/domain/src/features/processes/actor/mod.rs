@@ -22,7 +22,7 @@ use app_contracts::features::agents::{
     WindowsAction, WindowsReport, WindowsReportMessage,
 };
 use app_contracts::features::processes::{
-    Deselect, DismissFailure, GroupCommand, ProcessColumn, ProcessCommand, ProcessRow,
+    Deselect, DismissFailure, ProcessColumn, ProcessRow,
     ProcessesMsg, ProcessesState, RunGroupCommand, RunImageCommand, RunNewTask, RunProcessCommand,
     RunProcessesCommand, RunWindowCommand, Select, SelectLinux, SelectMany, Sort, Terminate,
     WslEnvironment,

@@ -16,27 +16,7 @@ fn period(In(this, SelectCpuPeriod(period), cx): In<ProcessChartActor, SelectCpu
     this.inspection_epoch += 1;
     this.inspect();
 
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
-}
-
-#[handler]
-fn persistent(
-    In(this, SetPersistentCpuComposition(value), cx): In<
-        ProcessChartActor,
-        SetPersistentCpuComposition,
-    >,
-) {
-    this.persistent = value;
-    this.settings.persistent().set(value);
-    this.push.send(ProcessChartMsg::Persistent(value));
-    this.inspection_epoch += 1;
-    this.inspect();
-
-    if let Some(work) = this.work() {
-        cx.task().spawn(work);
-    }
+    cx.task().spawn_optional(this.work());
 }
 
 #[handler]
@@ -47,9 +27,7 @@ fn freeze(In(this, FreezeCpuWindow(window), cx): In<ProcessChartActor, FreezeCpu
         this.inspection_epoch += 1;
         this.inspect();
 
-        if let Some(work) = this.work() {
-            cx.task().spawn(work);
-        }
+        cx.task().spawn_optional(this.work());
     }
 }
 
@@ -76,13 +54,9 @@ fn present(In(this, PresentProcessChart(active), cx): In<ProcessChartActor, Pres
             this.frozen_window = None;
         }
 
-        if active {
-            this.inspect();
-
-            if let Some(work) = this.work() {
-                cx.task().spawn(work);
-            }
-        }
+        this.inspection_epoch += 1;
+        this.inspect();
+        cx.task().spawn_optional(this.work());
 
         cx.send(Restart);
     }

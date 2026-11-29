@@ -1,0 +1,42 @@
+17 November 2026: avoid transient client-region cuts during panel motion.
+
+The previous step installed old-region INTERSECT new-region, moved the HWNDs,
+then installed the new region. At a screen boundary this can remove a band of
+valid old-frame pixels before the window has moved. It also repeatedly changes
+the native clip while moving a composited WinUI window.
+
+The edge fork removes the intersection phase from both the panel and its shadow.
+The composited panel moves with SWP_NOCOPYBITS rather than the default client-bit
+copying behavior documented by SetWindowPos:
+https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setwindowpos
+
+For a panel fitting its work area, exiting through an outer edge of the virtual
+desktop uses one fixed rounded window region. USER32's physical screen boundary
+then performs the reveal/cutoff; the region is not rewritten each animation step.
+The region cache resets on edge, monitor, DPI and work-area changes. Interior
+monitor boundaries, taskbar-inset edges and oversized panels keep explicit work-area
+clipping, applied once after the window-position batch. Shadow clipping likewise
+applies after moving, without an intermediate intersection.
+
+Validation:
+- 28 native panel tests passed.
+- New matrix compares the visible fixed shape against explicit clipping at all
+  four edges and six scales (1, 1.25, 1.5, 1.75, 2, 2.5), over 41 motion positions.
+- Inset/taskbar edges, oversized content and adjacent-monitor edges reject the
+  fixed-screen shortcut.
+- Fresh patch replay and source hash validation passed; Debug build passed.
+- SHA256: 8657DBD570E38378F8B21F4200CED352107B6CAD7E7AA3D470703F3DAF85F75B
+- Actual application ran five open/close command pairs successfully.
+- Before and after screen recordings: target/edge-motion/before.mkv and after.mkv.
+  These are 35-second lossless 60 FPS gdigrab recordings of a 640x540 screen region,
+  not UI Automation captures. No keyboard or mouse input was generated.
+- Reviewed moving-frame contact sheets, including before-show-motion.png,
+  before-hide-motion.png, after-show-actual.png and after-hide-actual.png in that
+  directory. No disappearing row bands were observed in the reviewed after frames;
+  a 60 FPS sample does not establish absence of every shorter compositor artifact.
+- Live visual checking covered the top edge at 96 DPI only. Other edge/DPI cases
+  were checked geometrically, not on physical displays.
+
+prepare-edge.ps1 replays reactor-edge.patch over the retained-panel fork. Both
+ordinary GUI builds and the harness script now select this fork. The retained
+table and one-shot first-frame fence remain enabled. No README was edited.

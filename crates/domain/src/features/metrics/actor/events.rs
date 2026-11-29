@@ -10,6 +10,8 @@ fn on_windows_report(In(this, msg, cx): In<MetricsActor, WindowsReportMessage>) 
             this.totals.clear();
             this.last_report = Weak::new();
             this.publish(MetricsMsg::Unavailable);
+            this.rates.send(RateMetricsMsg::Unavailable);
+            cx.publish(MetricsHistorySample::Unavailable);
             return;
         }
     };
@@ -52,6 +54,7 @@ fn on_windows_report(In(this, msg, cx): In<MetricsActor, WindowsReportMessage>) 
             available_bytes: machine.available_physical_bytes,
             committed_bytes: machine.committed_bytes,
             commit_limit_bytes: machine.commit_limit_bytes,
+            memory_details: machine.memory_details.clone(),
             temperatures: machine.temperatures.clone(),
             cores: super::super::cores::cores(&machine.temperatures),
         },
@@ -71,11 +74,10 @@ fn on_windows_report(In(this, msg, cx): In<MetricsActor, WindowsReportMessage>) 
             memory_total_bytes: machine.total_physical_bytes,
             gpu_percent: machine.gpu_percent(),
             gpu_memory_used_bytes: machine.gpu_dedicated_used_bytes(),
-            ..MachineSummary::default()
         },
     });
 
-    cx.publish(CpuHistorySample { at, report });
+    cx.publish(MetricsHistorySample::Report { at, report });
 }
 
 #[handler]
@@ -91,7 +93,7 @@ fn on_machine_sample(In(this, sample, _): In<MetricsActor, WindowsMachineSample>
         return;
     };
 
-    this.publish(MetricsMsg::Rates {
+    this.rates.send(RateMetricsMsg::Sample {
         at: now_ms(),
         disk,
         network,

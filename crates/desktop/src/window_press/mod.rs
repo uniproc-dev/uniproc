@@ -1,20 +1,22 @@
 mod activation;
-#[allow(clippy::all, non_snake_case, non_camel_case_types, dead_code)]
+#[allow(
+    clippy::all,
+    non_snake_case,
+    non_camel_case_types,
+    non_upper_case_globals,
+    dead_code
+)]
 pub(super) mod bindings;
-#[cfg(feature = "panel-preview")]
 mod scoped;
-#[cfg(feature = "panel-preview")]
 pub use scoped::WindowInput;
-
-#[cfg(not(feature = "panel-preview"))]
-pub use activation::install_deactivation;
 
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::c_void;
-use std::rc::Rc;
+use std::rc::{Rc, Weak};
 
 use guinea::Mark;
+use send_wrapper::SendWrapper;
 use ui::widgets::selection::SelectionMark;
 use windows_core::imp::{ConstBuffer, DelegateBox};
 use windows_core::{HRESULT, IInspectable, IUnknown_Vtbl, Interface, Ref, Result, RuntimeType};
@@ -32,6 +34,7 @@ thread_local! {
 struct RootElement {
     identity: usize,
     element: windows_core::Weak<UIElement>,
+    publish: Weak<dyn Fn()>,
 }
 
 pub(super) fn root() -> Option<UIElement> {
@@ -39,8 +42,14 @@ pub(super) fn root() -> Option<UIElement> {
     ROOTS.with_borrow(|roots| roots.get(&window).and_then(|root| root.element.upgrade()))
 }
 
-pub fn selector_index(id: &str) -> Result<Option<usize>> {
-    let Some(root) = root() else {
+pub fn selector_index(window: Option<usize>, id: &str) -> Result<Option<usize>> {
+    let root = match window {
+        Some(window) => {
+            ROOTS.with_borrow(|roots| roots.get(&window).and_then(|root| root.element.upgrade()))
+        }
+        None => root(),
+    };
+    let Some(root) = root else {
         return Ok(None);
     };
 
@@ -68,25 +77,13 @@ pub fn selector_index(id: &str) -> Result<Option<usize>> {
     Ok(None)
 }
 
-#[cfg(not(feature = "panel-preview"))]
-pub fn install(publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
-    install_at(None, publish)
-}
-
-#[cfg(feature = "panel-preview")]
 fn install_for(window: usize, publish: impl Fn() + 'static) -> Option<windows_core::EventRevoker> {
-    install_at(Some(window), publish)
-}
-
-fn install_at(
-    window: Option<usize>,
-    publish: impl Fn() + 'static,
-) -> Option<windows_core::EventRevoker> {
     let publish: Rc<dyn Fn()> = Rc::new(publish);
+    let publish = SendWrapper::new(publish);
 
-    match FocusManager::GotFocus(move |sender, args| {
-        if window.is_none_or(|window| unsafe { bindings::GetActiveWindow() } as usize == window) {
-            on_focus(sender, args, publish.clone());
+    match FocusManager::GotFocus(move |_, args| {
+        if publish.valid() && unsafe { bindings::GetActiveWindow() } as usize == window {
+            on_focus(window, args, Rc::clone(&publish));
         }
     }) {
         Ok(revoker) => Some(revoker),
@@ -97,8 +94,8 @@ fn install_at(
     }
 }
 
-fn on_focus(_: Ref<IInspectable>, args: Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn()>) {
-    match listen_at_root(&args, publish) {
+fn on_focus(window: usize, args: Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn()>) {
+    match listen_at_root(window, &args, publish) {
         Ok(()) => {}
         Err(err) if err.code().is_ok() => {
             tracing::trace!("the newly focused element has no window root")
@@ -107,26 +104,34 @@ fn on_focus(_: Ref<IInspectable>, args: Ref<FocusManagerGotFocusEventArgs>, publ
     }
 }
 
-fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn()>) -> Result<()> {
+fn listen_at_root(
+    window: usize,
+    args: &Ref<FocusManagerGotFocusEventArgs>,
+    publish: Rc<dyn Fn()>,
+) -> Result<()> {
     let Ok(element) = args.ok()?.NewFocusedElement()?.cast::<UIElement>() else {
         return Ok(());
     };
 
     let root = element.XamlRoot()?.Content()?;
     let identity = root.as_raw() as usize;
-    let window = unsafe { bindings::GetActiveWindow() } as usize;
     let attached = ROOTS.with_borrow_mut(|roots| {
         roots.retain(|_, root| root.element.upgrade().is_some());
-        roots
-            .get(&window)
-            .is_some_and(|root| root.identity == identity)
+        let Some(root) = roots
+            .get_mut(&window)
+            .filter(|root| root.identity == identity)
+        else {
+            return false;
+        };
+        root.publish = Rc::downgrade(&publish);
+        true
     });
 
     if attached {
         return Ok(());
     }
 
-    let handler = IInspectable::from(IReference::from(pressed_handler(publish)));
+    let handler = IInspectable::from(IReference::from(pressed_handler(window, identity)));
     root.AddHandler(&UIElement::PointerPressedEvent()?, &handler, true)?;
     ROOTS.with_borrow_mut(|roots| {
         roots.insert(
@@ -136,6 +141,7 @@ fn listen_at_root(args: &Ref<FocusManagerGotFocusEventArgs>, publish: Rc<dyn Fn(
                 element: root
                     .downgrade()
                     .unwrap_or_else(|_| windows_core::Weak::new()),
+                publish: Rc::downgrade(&publish),
             },
         );
     });
@@ -163,7 +169,12 @@ impl RuntimeType for PressedHandler {
         .push_slice(b")");
 }
 
-type PressedBox = DelegateBox<PressedHandler, Rc<dyn Fn()>>;
+// DelegateBox uses an atomic COM reference count. The delegate holds only the
+// window and root IDs and retrieves the publisher from the invoking UI thread.
+unsafe impl Send for PressedHandler {}
+unsafe impl Sync for PressedHandler {}
+
+type PressedBox = DelegateBox<PressedHandler, (usize, usize)>;
 
 const PRESSED: PressedHandlerVtbl = PressedHandlerVtbl {
     base: IUnknown_Vtbl {
@@ -174,8 +185,8 @@ const PRESSED: PressedHandlerVtbl = PressedHandlerVtbl {
     invoke: invoke_pressed,
 };
 
-fn pressed_handler(publish: Rc<dyn Fn()>) -> PressedHandler {
-    let raw = Box::into_raw(Box::new(PressedBox::new(&PRESSED, publish)));
+fn pressed_handler(window: usize, identity: usize) -> PressedHandler {
+    let raw = Box::into_raw(Box::new(PressedBox::new(&PRESSED, (window, identity))));
     unsafe { PressedHandler::from_raw(raw as *mut c_void) }
 }
 
@@ -186,9 +197,17 @@ unsafe extern "system" fn invoke_pressed(
 ) -> HRESULT {
     let args = unsafe { PointerRoutedEventArgs::from_raw_borrowed(&args) };
     let handler = unsafe { &*(this as *const PressedBox) };
+    let (window, identity) = handler.invoke;
+    let publish = ROOTS.with_borrow(|roots| {
+        roots
+            .get(&window)
+            .filter(|root| root.identity == identity)
+            .and_then(|root| root.publish.upgrade())
+    });
 
     if let Some(args) = args
-        && let Err(err) = on_pressed(args, handler.invoke.as_ref())
+        && let Some(publish) = publish
+        && let Err(err) = on_pressed(args, publish.as_ref())
     {
         tracing::warn!(%err, "could not read a window press");
     }

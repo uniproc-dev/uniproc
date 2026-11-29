@@ -149,6 +149,70 @@ pub struct HostedService {
 pub struct ProcessWindow {
     pub handle: isize,
     pub title: Arc<str>,
+    pub hung: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, guinea::Mark)]
+pub enum StatusIcon {
+    Hung,
+    Suspended,
+    Efficiency,
+    Elevated,
+    Debugged,
+}
+
+impl StatusIcon {
+    pub const ALL: [Self; 5] = [
+        Self::Hung,
+        Self::Suspended,
+        Self::Efficiency,
+        Self::Elevated,
+        Self::Debugged,
+    ];
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StatusIcons {
+    hung: bool,
+    suspended: bool,
+    efficiency: bool,
+    elevated: bool,
+    debugged: bool,
+}
+
+impl Default for StatusIcons {
+    fn default() -> Self {
+        Self {
+            hung: true,
+            suspended: true,
+            efficiency: true,
+            elevated: false,
+            debugged: false,
+        }
+    }
+}
+
+impl StatusIcons {
+    pub fn shows(self, icon: StatusIcon) -> bool {
+        match icon {
+            StatusIcon::Hung => self.hung,
+            StatusIcon::Suspended => self.suspended,
+            StatusIcon::Efficiency => self.efficiency,
+            StatusIcon::Elevated => self.elevated,
+            StatusIcon::Debugged => self.debugged,
+        }
+    }
+
+    pub fn set(&mut self, icon: StatusIcon, visible: bool) {
+        *match icon {
+            StatusIcon::Hung => &mut self.hung,
+            StatusIcon::Suspended => &mut self.suspended,
+            StatusIcon::Efficiency => &mut self.efficiency,
+            StatusIcon::Elevated => &mut self.elevated,
+            StatusIcon::Debugged => &mut self.debugged,
+        } = visible;
+    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Default)]
@@ -170,6 +234,8 @@ pub struct ProcessDetails {
     pub parent_pid: Option<u32>,
     pub started_at: u64,
     pub status: ProcessStatus,
+    pub efficiency_mode: Option<bool>,
+    pub debugged: Option<bool>,
     pub priority: Option<ProcessPriority>,
     pub publisher: Arc<str>,
     pub user: Arc<str>,

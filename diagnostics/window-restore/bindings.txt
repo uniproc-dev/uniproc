@@ -1,0 +1,11 @@
+Microsoft::UI::Xaml::Window::{get_Content, put_Content, put_Title, get_AppWindow, put_SystemBackdrop, put_ExtendsContentIntoTitleBar, SetTitleBar, Close}
+Microsoft::UI::Xaml::Media::MicaBackdrop
+Microsoft::UI::Xaml::IWindow2::put_SystemBackdrop
+Microsoft::UI::Xaml::FrameworkElement::{get_ActualWidth, get_ActualHeight, add_Loaded, remove_Loaded, add_Unloaded, remove_Unloaded}
+Microsoft::UI::Xaml::UIElement
+Microsoft::UI::Xaml::Media::VisualTreeHelper::{GetChildrenCount, GetChild}
+Microsoft::UI::Xaml::Controls::Panel::get_Children
+Microsoft::UI::Xaml::Controls::StackPanel
+Microsoft::UI::Xaml::Media::CompositionTarget::{add_Rendered, remove_Rendered}
+Microsoft::UI::Xaml::Markup::XamlReader::Load
+Microsoft::UI::Windowing::AppWindow::Resize

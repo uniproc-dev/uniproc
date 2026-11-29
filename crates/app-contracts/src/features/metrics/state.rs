@@ -6,7 +6,7 @@ use std::collections::vec_deque::Iter;
 
 use guinea::prelude::*;
 
-use super::messages::MetricsMsg;
+use super::messages::{MetricsMsg, RateMetricsMsg};
 
 #[derive(Clone, PartialEq, Debug, Default)]
 pub struct History(VecDeque<(u64, f32)>);
@@ -41,8 +41,6 @@ pub struct MetricsState {
     pub cpu_temperature_history: Load<History>,
     pub cpu_power_history: Load<History>,
     pub memory_history: Load<History>,
-    pub disk_history: Load<History>,
-    pub network_history: Load<History>,
     pub gpu_history: Load<History>,
     pub machine: Load<MachineSummary>,
     pub performance: PerformanceState,
@@ -56,8 +54,6 @@ impl Default for MetricsState {
             cpu_temperature_history: Load::Loading,
             cpu_power_history: Load::Loading,
             memory_history: Load::Loading,
-            disk_history: Load::Loading,
-            network_history: Load::Loading,
             gpu_history: Load::Loading,
             machine: Load::Loading,
             performance: PerformanceState::default(),
@@ -132,20 +128,24 @@ fn metrics(this: &mut MetricsState, msg: MetricsMsg) {
                 this.memory_history = Load::Loading;
             }
 
-            let shown = ready(&mut this.machine);
-            *shown = MachineSummary {
-                disk_bytes_per_sec: shown.disk_bytes_per_sec,
-                network_bytes_per_sec: shown.network_bytes_per_sec,
-                ..machine
-            };
+            this.machine = Load::Ready(machine);
         }
-        MetricsMsg::Rates { at, disk, network } => {
-            ready(&mut this.disk_history).push((at, disk as f32));
+    }
+}
 
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct RateMetricsState {
+    pub disk_history: Load<History>,
+    pub network_history: Load<History>,
+}
+
+#[reducer]
+fn rate_metrics(this: &mut RateMetricsState, msg: RateMetricsMsg) {
+    match msg {
+        RateMetricsMsg::Unavailable => *this = RateMetricsState::default(),
+        RateMetricsMsg::Sample { at, disk, network } => {
+            ready(&mut this.disk_history).push((at, disk as f32));
             ready(&mut this.network_history).push((at, network as f32));
-            let shown = ready(&mut this.machine);
-            shown.disk_bytes_per_sec = disk;
-            shown.network_bytes_per_sec = network;
         }
     }
 }
@@ -280,48 +280,17 @@ mod tests {
     }
 
     #[test]
-    fn a_rate_keeps_the_machine_and_a_machine_keeps_the_rates() {
-        let mut state = MetricsState::default();
-        let machine = MachineSummary {
-            cpu_percent: 12.0,
-            ..MachineSummary::default()
-        };
-        state.reduce(MetricsMsg::Machine {
-            at: 1,
-            cpu: 12.0,
-            memory: 40.0,
-            gpu: 3.0,
-            machine: machine.clone(),
-            performance: Default::default(),
-        });
-        state.reduce(MetricsMsg::Rates {
+    fn rates_retain_each_direction_and_reset_on_disconnect() {
+        let mut rates = RateMetricsState::default();
+        rates.reduce(RateMetricsMsg::Sample {
             at: 2,
             disk: 500,
             network: 700,
         });
-        state.reduce(MetricsMsg::Machine {
-            at: 3,
-            cpu: 14.0,
-            memory: 41.0,
-            gpu: 3.0,
-            performance: Default::default(),
-            machine: MachineSummary {
-                cpu_percent: 14.0,
-                ..machine
-            },
-        });
-
-        let shown = state.machine.ready().unwrap();
-        assert_eq!(
-            (
-                shown.cpu_percent,
-                shown.disk_bytes_per_sec,
-                shown.network_bytes_per_sec
-            ),
-            (14.0, 500, 700)
-        );
-        assert_eq!(state.cpu_history.ready().unwrap().last(), Some((3, 14.0)));
-        assert_eq!(state.disk_history.ready().unwrap().last(), Some((2, 500.0)));
+        assert_eq!(rates.disk_history.ready().unwrap().last(), Some((2, 500.0)));
+        assert_eq!(rates.network_history.ready().unwrap().last(), Some((2, 700.0)));
+        rates.reduce(RateMetricsMsg::Unavailable);
+        assert_eq!(rates, RateMetricsState::default());
     }
     #[test]
     fn total_and_kernel_histories_share_timestamps_and_reset_on_disconnect() {

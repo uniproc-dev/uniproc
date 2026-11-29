@@ -13,21 +13,42 @@ mod routes;
 mod shortcut_capture;
 
 mod menu;
+#[cfg(feature = "native-ui-test")]
+mod native_ui_test;
 #[cfg(test)]
 mod services_e2e;
 mod table_events;
-#[cfg(test)]
+#[cfg(any(test, feature = "native-ui-test"))]
+#[cfg_attr(not(test), allow(dead_code))]
 mod test_agent;
 #[cfg(test)]
 mod test_support;
-#[cfg(test)]
-mod test_system;
 mod tracing_init;
 mod window_press;
+mod window_timing;
 mod xaml_resources;
 
 mod meta {
-    guinea::meta::manifest!();
+    use guinea::app::AppMeta;
+
+    pub const RELEASE: AppMeta = guinea::app_meta!();
+    pub const SETTINGS: &str = if cfg!(debug_assertions) {
+        "settings-debug"
+    } else {
+        "settings"
+    };
+
+    pub const APP: AppMeta = {
+        let mut meta = RELEASE;
+
+        if cfg!(debug_assertions) {
+            meta.name = "uniproc-debug";
+            meta.identifier = "dev.uniproc.app.debug";
+            meta.window_title = "uniproc (Debug)";
+        }
+
+        meta
+    };
 }
 
 use std::{cell::RefCell, rc::Rc};
@@ -50,6 +71,17 @@ static ALLOC: trace::allocations::Allocator<dhat::Alloc> =
     trace::allocations::allocator(dhat::Alloc);
 
 fn main() -> anyhow::Result<()> {
+    #[cfg(feature = "panel-preview")]
+    let _compact_first_show = compact_window::install_first_show()?;
+
+    #[cfg(feature = "native-ui-test")]
+    if let Some(scenario) = std::env::var_os("UNIPROC_NATIVE_UI_TEST") {
+        let scenario = scenario.to_str().context("Invalid native UI scenario name")?;
+        return native_ui_test::run(scenario);
+    }
+
+    window_timing::start();
+
     #[cfg(feature = "dhat-heap")]
     let _profiler = dhat::Profiler::builder()
         .file_name(std::env::var_os("UNIPROC_DHAT_FILE").unwrap_or_else(|| "dhat-heap.json".into()))
@@ -61,16 +93,21 @@ fn main() -> anyhow::Result<()> {
     })?;
 
     tracing_init::init()?;
+    window_timing::mark("logging_ready");
 
     domain::features::agent_link::wait_for_the_copy_it_replaces();
+    window_timing::mark("reactor_enter");
 
     let recording = Rc::new(RefCell::new(None));
     let started = Rc::clone(&recording);
     let app_result = run(move |cx| {
+        window_timing::mark("runtime_ready");
         let sink = trace::current_sink().context("Guinea application trace sink is unavailable")?;
         *started.borrow_mut() = trace::perfetto::from_env(&sink)?;
 
-        app::app(cx)
+        let window = app::app(cx)?;
+        window_timing::mark("application_installed");
+        Ok(window)
     });
 
     let trace_result = recording

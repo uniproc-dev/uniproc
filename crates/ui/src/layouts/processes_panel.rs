@@ -23,6 +23,7 @@ pub fn processes_panel(
     palette: Palette,
     open: Option<Callback<()>>,
     settings: Option<Callback<()>>,
+    search: Border,
 ) -> View {
     let open_window = Button::new()
         .grid_column(2)
@@ -102,7 +103,8 @@ pub fn processes_panel(
                                         GridLength::Star(1.0),
                                         GridLength::Auto,
                                     ])
-                                    .children((settings, open_window)),
+                                    .column_spacing(space::Cell)
+                                    .children((settings, search.grid_column(1), open_window)),
                             ),
                         Rectangle::new()
                             .height(space::Hairline)

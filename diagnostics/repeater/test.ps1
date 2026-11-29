@@ -15,7 +15,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Preparing panel monitor selection failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the matching Guinea adapter failed.' }
 & (Join-Path $workspace 'diagnostics/processes-panel/prepare-monitor-adapter.ps1')
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the monitor adapter failed.' }
-$reactor = (Join-Path $workspace 'target/monitor-panel-reactor').Replace('\', '/')
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-retained.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing retained panel content failed.' }
+& (Join-Path $workspace 'diagnostics/processes-panel/prepare-edge.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing panel edge motion failed.' }
+$reactor = (Join-Path $workspace 'target/edge-panel-reactor').Replace('\', '/')
 $adapter = (Join-Path $workspace '../guinea/target/early-guinea-winui-0362-monitor').Replace('\', '/')
 $lock = Join-Path $workspace 'Cargo.lock'
 $savedLock = [IO.File]::ReadAllBytes($lock)

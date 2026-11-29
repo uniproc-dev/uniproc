@@ -45,23 +45,26 @@ impl ShortcutEditor {
         self.open && self.focused
     }
 
-    pub fn shortcut(&self) -> Option<HotKey> {
+    fn shortcut(&self) -> Option<HotKey> {
         (!self.modifiers.is_empty())
             .then(|| self.key)
             .flatten()
             .map(|key| HotKey::new(Some(self.modifiers), key))
     }
 
-    pub fn update(&mut self, message: ShortcutEditorMsg) {
+    pub fn update(&mut self, message: ShortcutEditorMsg) -> Option<HotKey> {
         match message {
             ShortcutEditorMsg::Open(shortcut) => {
                 *self = Self::new(shortcut);
                 self.open = true;
             }
             ShortcutEditorMsg::Focus(focused) => self.focused = focused,
-            ShortcutEditorMsg::Closed(_) => {
+            ShortcutEditorMsg::Closed(result) => {
                 self.open = false;
                 self.focused = false;
+                return (result == ContentDialogResult::Primary)
+                    .then(|| self.shortcut())
+                    .flatten();
             }
             ShortcutEditorMsg::Reset => {
                 let shortcut = default_compact_shortcut();
@@ -74,11 +77,10 @@ impl ShortcutEditor {
             }
             ShortcutEditorMsg::Captured(event) => {
                 if event.status.was_down {
-                    return;
+                    return None;
                 }
                 if event.key.0 == 0x1b {
-                    self.update(ShortcutEditorMsg::Clear);
-                    return;
+                    return self.update(ShortcutEditorMsg::Clear);
                 }
 
                 self.modifiers = Modifiers::empty();
@@ -94,6 +96,7 @@ impl ShortcutEditor {
                 self.key = key_code(event.key.0);
             }
         }
+        None
     }
 
     pub fn view(

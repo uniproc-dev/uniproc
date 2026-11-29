@@ -162,6 +162,7 @@ version = "0.1.0"
 dependencies = [
  "image",
  "windows-bindgen",
+ "windows-collections",
  "windows-core",
  "windows-future",
  "windows-reactor-pre",

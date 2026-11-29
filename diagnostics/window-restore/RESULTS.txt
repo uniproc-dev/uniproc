@@ -1,0 +1,51 @@
+2026-11-17 — ordinary-window restore
+
+The reported issue was a completely empty client, including Shell and title bar,
+between taskbar restoration and the first populated XAML frame.
+
+Changes:
+- Retain the last native declaration rather than removing tables/chart hosts on
+  minimize. Hidden builders do not read report states. Initially hidden full
+  views wait for presentation; compact-table prewarming remains unchanged.
+- Pause Line Chart and Scatter explicitly. Scatter pause is from published
+  guinea-widgets v0.37.5, d2c79022f36a21b68997bdae03f5284f72db57d0.
+- Pause Services progress rings and its footer animation through a context that
+  can update the nested component independently of retained table declarations.
+- Ordinary MainWindow resumes its projection after the first restored XAML
+  Rendered callback and a low-priority dispatcher message. Initial show remains
+  immediate. The compact host retains its own existing fence.
+- A 250-ms DispatcherQueueTimer bounds missing-frame waits; the first completion
+  wins. Hide/close drops the timer, Tick/Rendered registrations and pending queue
+  callback. Epochs reject already-queued callbacks from obsolete restores.
+
+Evidence:
+- Original GDI recording: target/window-restore-app/automatic, three restores.
+  23 frames had a dark, empty interior ROI. This is a diagnostic heuristic,
+  not a semantic assertion that every dark ROI is an empty UI.
+- Retained UI and paused charts alone removed the long empty phase but retained
+  short empty transition frames; confirmed by Desktop Duplication in
+  target/window-restore-final/dxgi. This was not accepted as a complete fix.
+- Defer latest-data rebuilding/resume until after the restored frame:
+  target/window-restore-after-frame, nine Desktop Duplication restores.
+  No empty interior ROI matches; captures were retained for inspection.
+- Final build with the watchdog: target/window-restore-verified.
+  Processes: 512 analyzed frames, zero dark-interior matches, zero fallbacks.
+  Performance: 518 frames, zero matches, zero fallbacks.
+  Activity: 520 frames, zero matches, zero fallbacks.
+  Three restores per route; capture requested 60 FPS through Desktop Duplication.
+  analysis.json, events.json and recordings retain the inputs and timestamps.
+- Native missing-frame probe: target/window-restore-watchdog-native/stdout.log.
+  With no shown window, callback completed at 264 ms; dropping the guard before
+  another wait prevented its callback. No keyboard/mouse or foreground input.
+- Workspace checks: 609 passed, 7 ignored, zero failures.
+  target/window-restore-watchdog-tests.log. Debug build succeeded in
+  target/window-restore-watchdog-build.log.
+
+Final Debug executable SHA256:
+97604D1E41A7DC1DAAAACB67106C6351C2E06A799D6BB745A49C2495B995CAA9
+
+Small native WinUI control probes did not reproduce the complete application
+failure, even with Mica, an extended title bar and replaced child content. They
+do not establish the internal WinUI/DWM mechanism of the application failure.
+Rendered is an ordering boundary, not proof of physical DWM presentation.
+The successful recordings cover these nine restores, not every device/state.

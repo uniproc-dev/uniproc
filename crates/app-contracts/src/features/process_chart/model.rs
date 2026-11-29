@@ -35,8 +35,9 @@ pub struct CpuParticipant {
     pub complete: bool,
 }
 
-pub const CPU_OTHER_LAYER: u64 = u64::MAX - 1;
-pub const CPU_UNATTRIBUTED_LAYER: u64 = u64::MAX;
+pub use crate::features::performance::{
+    OTHER_PROCESSES_LAYER as CPU_OTHER_LAYER, UNATTRIBUTED_LAYER as CPU_UNATTRIBUTED_LAYER,
+};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub struct CpuPeriod {

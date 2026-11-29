@@ -54,6 +54,9 @@ pub(super) fn appx_tile_rgba(package_full_name: &str, size: i32) -> Option<RgbaI
         let hbitmap = image_factory
             .GetImage(SIZE { cx: size, cy: size }, SIIGBF_RESIZETOFIT)
             .ok()?;
+        if hbitmap.0.is_null() {
+            return None;
+        }
         let _guard = GdiObjectGuard(hbitmap);
 
         hbitmap_to_rgba(hbitmap)

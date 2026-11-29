@@ -1,0 +1,18 @@
+[package]
+name = "window-restore-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+windows-reactor = { package = "windows-reactor-pre", version = "=0.106.0" }
+windows-core = "=0.100.0"
+windows-collections = "=0.100.0"
+windows-time = "=0.100.0"
+tracing = "0.1"
+
+[build-dependencies]
+windows-reactor-setup = "=0.100.0"
+windows-bindgen = "=0.100.0"

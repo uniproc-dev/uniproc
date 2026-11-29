@@ -27,6 +27,7 @@ services-type-own = Own process
 services-type-file-system = File system driver
 services-type-kernel = Kernel driver
 services-failed = Failed to load services: { $error }
+services-no-matches = No services found
 services-status = Services: { $count }
 
 services-state-unknown = Unknown

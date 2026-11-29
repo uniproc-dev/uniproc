@@ -1,24 +1,20 @@
 use super::navigation_artwork::Artwork;
 use guicons::icon;
+use guinea::winui::MarkExt;
 use guinea_widgets::resize::{RESIZE_HANDLE_WIDTH, resize_handle};
 use std::rc::Rc;
 
 use windows_reactor::{
-    AutoSuggestBox, Border, Callback, Color, Grid, GridLength, HorizontalAlignment, Icon,
+    Border, Callback, Color, Grid, GridLength, HorizontalAlignment, Icon,
     NavigationView, NavigationViewBackButtonVisible, NavigationViewItem,
-    NavigationViewPaneDisplayMode, Thickness, TitleBar, VerticalAlignment, View,
+    NavigationViewPaneDisplayMode, Thickness, TitleBar, View,
     WindowTitleBarHeight, keyed,
 };
 
 use crate::l10n::L10n;
 use crate::theme::{accent_color, size};
 
-struct Title;
-
-#[expect(non_upper_case_globals)]
-impl Title {
-    const SearchWidth: f64 = 240.0;
-}
+const TITLE_BAR_CONTENT_HEIGHT: f64 = 32.0;
 
 struct Sidebar;
 
@@ -28,7 +24,7 @@ impl Sidebar {
     const MaxWidth: f64 = 500.0;
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, Debug, guinea::Mark)]
 pub enum ShellNav {
     Processes,
     Performance,
@@ -115,6 +111,7 @@ pub struct ShellProps<'a> {
     pub width: f64,
     pub menu: Vec<(ShellNav, bool)>,
     pub content: View,
+    pub search: Option<View>,
     pub pane_footer: View,
     pub overlay: View,
     pub on_select: Callback<ShellNav>,
@@ -128,19 +125,18 @@ pub fn shell_view(props: ShellProps<'_>) -> View {
         ..props
     };
 
+    let title_content = Grid::new()
+        .min_height(TITLE_BAR_CONTENT_HEIGHT)
+        .horizontal_alignment(HorizontalAlignment::Center)
+        .children(props.search.clone().into_iter().collect::<Vec<_>>());
+
     let title_bar = TitleBar::new()
         .preferred_height(WindowTitleBarHeight::Tall)
         .is_pane_toggle_button_visible(false)
         .grid_row(0)
         .icon(icon!(uniproc_logo).build())
         .title(props.l10n.shell_window_title())
-        .content(
-            AutoSuggestBox::new()
-                .query_icon(icon!(search).build())
-                .placeholder_text(props.l10n.shell_search())
-                .width(Title::SearchWidth)
-                .vertical_alignment(VerticalAlignment::Center),
-        );
+        .content(title_content);
 
     let handle = sidebar_resize_handle(&props);
 
@@ -167,6 +163,7 @@ fn navigation(props: &ShellProps<'_>) -> View {
         keyed(
             nav.tag(),
             NavigationViewItem::new()
+                .mark(nav)
                 .tag(nav.tag())
                 .content(nav.label(l10n))
                 .icon(nav.icon(props.monochrome_navigation, accent))

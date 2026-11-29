@@ -1,5 +1,5 @@
 use amethystate::{ReactiveMap, amethystate};
-use app_contracts::features::processes::{ColumnConfig, PinnedProcess, ProcessView};
+use app_contracts::features::processes::{ColumnConfig, PinnedProcess, ProcessView, StatusIcons};
 
 #[amethystate(prefix = "processes")]
 pub struct ProcessesSettings {
@@ -26,6 +26,9 @@ pub struct ProcessesGroupingSettings {
 
     #[amestate(default = true)]
     by_type: bool,
+
+    #[amestate(default = StatusIcons::default())]
+    status_icons: StatusIcons,
 
     #[amestate(default = {})]
     section_order: ReactiveMap<String, u32>,

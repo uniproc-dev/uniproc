@@ -11,6 +11,8 @@ use app_contracts::features::agents::{
 };
 use uniproc_windows_agent::api::{self, MachineMetric, MachineMetrics, MetricSpec, ProcessMetrics};
 
+mod memory;
+
 type Key = (u32, u64);
 type EngineKey = (u64, u32);
 
@@ -34,7 +36,7 @@ pub fn machine_spec(interval: Duration) -> MetricSpec {
 pub struct Reports {
     passports: HashMap<Key, WindowsProcessStats>,
     states: HashMap<Key, ProcessRunState>,
-    services: Vec<WindowsServiceStats>,
+    services: Arc<[WindowsServiceStats]>,
     cpu_times: HashMap<Key, u64>,
     gpu_times: HashMap<(Key, EngineKey), u64>,
     engine_times: HashMap<EngineKey, u64>,
@@ -227,7 +229,8 @@ impl Reports {
 
     fn machine(&mut self, sample: &api::MachineSample, wall: u64) -> WindowsMachineStats {
         let cpu = sample.cpu.unwrap_or_default();
-        let memory = sample.memory.unwrap_or_default();
+        let empty_memory = api::MachineMemory::default();
+        let memory = sample.memory.as_ref().unwrap_or(&empty_memory);
         let disk = sample.disk.unwrap_or_default();
         let network = sample.network.unwrap_or_default();
         let whole = breakdown(
@@ -287,6 +290,7 @@ impl Reports {
             available_physical_bytes: memory.available_physical,
             commit_limit_bytes: memory.commit_limit,
             committed_bytes: memory.committed,
+            memory_details: memory::details(memory),
             cpu_percent: busy(self.machine_cpu, sample.cpu),
             cpu_user_percent: whole.user_percent,
             cpu_kernel_percent: whole.kernel_percent,
@@ -541,6 +545,7 @@ fn run_state(state: &api::ProcessState) -> ProcessRunState {
     ProcessRunState {
         suspended: state.suspended,
         efficiency_mode: state.efficiency_mode,
+        debugged: None,
         base_priority: state.base_priority.map(priority_class),
         power_throttling: state.power_throttling,
         job_object_id: state.job_object_id,
@@ -953,7 +958,7 @@ mod tests {
         ));
 
         assert_eq!(first.services.len(), 1);
-        assert!(Arc::ptr_eq(&first.services[0].name, &kept.services[0].name));
+        assert!(Arc::ptr_eq(&first.services, &kept.services));
         assert!(changed.services.is_empty());
     }
 

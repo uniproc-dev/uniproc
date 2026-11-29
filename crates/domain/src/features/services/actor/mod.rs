@@ -9,11 +9,11 @@ use crate::platform::shell::ShellRequest;
 use app_contracts::features::window::PressedAway;
 use guinea::prelude::*;
 use std::rc::Rc;
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use uniproc_windows_agent::api::SERVICE_NAME;
 
 use app_contracts::features::agents::{
-    ActionFailure, ActionOutcome, WindowsAction, WindowsReportMessage,
+    ActionFailure, ActionOutcome, WindowsAction, WindowsReportMessage, WindowsServiceStats,
 };
 use app_contracts::features::services::{
     Command, Deselect, DismissFailure, FileProperties, OpenServices, RunNewTask, Select,
@@ -32,6 +32,7 @@ pub struct Acted {
 pub struct ServicesActor {
     push: Push<ServicesState>,
     rows: Rc<[ServiceRow]>,
+    last_services: Option<Weak<[WindowsServiceStats]>>,
     sort_column: ServiceColumn,
     descending: bool,
     selected: Option<String>,
@@ -45,6 +46,7 @@ impl ServicesActor {
         Self {
             push,
             rows: Rc::from(Vec::new()),
+            last_services: None,
             sort_column: ServiceColumn::Name,
             descending: false,
             selected: None,

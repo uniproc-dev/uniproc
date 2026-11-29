@@ -1,0 +1,147 @@
+17 November 2026 — Uniproc CPU cost attribution
+
+Scope
+The existing symbolized Debug recording, PID 27752, UI TID 8928, 12 logical
+processors. Five internal compact-window toggle pairs had finished before
+the analysed interval: ETL-relative [35,85) seconds. The full Processes
+window remained visible and updating; compact was hidden. This is the
+earlier timing build, SHA256
+B4BFD079419A0202FB2423DC05D2EF1391954F678DB488B8B952A9A01929D491.
+It is not a new measurement of the currently running standalone widget.
+
+Inputs
+target/window-timing/20261117-window-02/profile/
+  cpu.kernel.etl.gz — original ETL archived without changing its contents
+  raw.pftrace — native sampled stacks, without synthetic causal ancestors
+  cpu.resolved.syms.json — original matching symbol cache
+  cpu.kernel.etl.archive.json — archive/original integrity metadata
+The original ETL SHA256 is
+12E0F6AE02F5410EFE78E5B4B5E3A62005A3B98A9578B7DDD0F8257740C9FBB7.
+ETL reports zero lost buffers and zero lost events.
+
+Measured execution
+CSwitch scheduled execution in the interval:
+  All Uniproc threads: 8,378,105 us, 1.39635% of the whole machine.
+  UI thread 8928:      5,597,835 us, 66.82% of process scheduled execution.
+  Thread 39828:         460,171 us.
+  Thread 24552:         380,602 us.
+  Thread 8356:          371,538 us.
+  Thread 2736:          336,145 us.
+  Thread 17016:         336,002 us.
+  Thread 2088:          315,822 us.
+  Thread 47092:         161,653 us.
+  Thread 9308:          133,103 us.
+CSwitch includes any unexcluded DPC/ISR work; it is not a per-function timer.
+The two threads with the most raw profiler observations were not the main
+CPU consumers. Counting wait observations would give the wrong conclusion.
+
+CPU-sample provenance and symbol reuse
+Exported actual PerfInfo/SampledProfile events from the original ETL, provider
+CE1DBFB4-137E-4DA6-87B0-3F59AA102CBC. Selected PID 27752 and [35,85) seconds:
+820 events, all Count=1. No scheduling/wait-triggered observations included.
+Matched each to raw.pftrace by native PID, TID, timestamp within 1000 ns:
+819 unique matches, 1 missing, 0 ambiguous. The original raw stacks retain
+the original matching PDB symbolization. The denominator stays 820.
+The application mapping in the ETL begins at 0x00007ff693f00000.
+All 436 own-module leaf PCs had an exact original symbol-cache lookup;
+33 lookup results were literally named unknown, not resolved function names.
+Do not use the profiler JSON meta.startTime as an absolute ETL time anchor.
+The ETL process-start time corroborates its own header anchor.
+
+Estimated cost partition
+Each matched sample is assigned once, in the following precedence order.
+Percentages are shares of sampled CPU of this process under this profiler;
+they are neither whole-machine CPU percentages nor promised optimization
+savings. Assignment order is explicit in classify.sql.
+
+Category                                      Samples  CPU sample share
+ETW stack collection                             60       7.32%
+Perfetto recording, excluding above              156      19.02%
+Virtualized table row realization                120      14.63%
+Processes view, grouping and sorting               56       6.83%
+Other Reactor reconciliation/native apply         45       5.49%
+Background process row construction                23       2.80%
+Services report processing                         18       2.20%
+IPC/report transport                               55       6.71%
+Other tracing/runtime                              28       3.41%
+Native XAML timer, handler partly unresolved       99      12.07%
+Other native/runtime/unresolved                   159      19.39%
+Unmatched                                          1       0.12%
+
+Thus table/view/reconciliation account for approximately 27% of sampled
+CPU, recording plus ETW collection approximately 26%, IPC approximately 7%.
+Unclassified work is retained, not redistributed among known categories.
+No accessibility/UIA-named frame was found in these 819 CPU stacks; this
+recording does not establish UI Automation as the cause of the idle cost.
+
+Inclusive hot paths (overlap; never add these percentages)
+ComponentHost::plan_virtual_work: 91/820, 11.10%.
+ProcessesPage::view:              55/820, 6.71%.
+GroupsCache::get_mode:            36/820, 4.39%.
+sort_groups_with_cpu:            30/820, 3.66%.
+guinea_trace::perfetto::context_changed: 128/820, 15.61%.
+
+Source checks
+target/timing-panel-reactor/src/component/virtualization.rs:
+plan_virtual_work clones row context maps and provided-context sets, expands
+the row and plans its native reconciliation. The corresponding source in
+the current edge fork has the identical SHA256
+5B5F0C6E37C7AFC1E2CAF786EF0A187A22AE4B03BBF2AF277C6DD085AE91B357.
+This is evidence for targeting per-row update work, not proof that all
+approximately 500 processes are realized on every update.
+
+crates/ui/src/pages/processes/components/grouping.rs:
+GroupsCache refreshes groups on new row data and calls sort_groups_with_cpu.
+CpuSort already uses sort_by_cached_key, but still constructs lowercase
+display-name keys and activity maps on each applicable sort. Do not propose
+adding sort_by_cached_key as if it were absent.
+
+crates/domain/src/features/services/actor/events.rs:
+on_windows_report maps, sorts and publishes service rows on each report,
+including when installed only to supply hosted-service actions.
+This is a smaller measured cost and a candidate for unchanged-data suppression.
+
+guinea-trace 0.36.2 src/perfetto.rs:
+both execution-context and trace-event subscriptions synchronously lock one
+Writer. Context changes build JSON metadata and serialize attribute packets;
+events synchronously encode and write packets. The hot recording path exists
+only with an attached recorder. It must not be charged to an ordinary run.
+
+Peaks and uncertainty
+Earlier process counters gave idle average 1.35195% and a largest roughly
+one-second sliding value 2.83495% under the profiler. A separate no-profiler
+control gave average 1.0009% and maximum roughly-one-second value 2.0121%.
+Those are different runs/windows, not subtraction-based cost estimates.
+
+For the largest counter peak, ending 09:03:42.5735697 UTC, a nearby fixed
+one-second CSwitch interval [71.668142,72.668142] ETL seconds contains only
+165,774 us scheduled execution: 1.38145% of the machine. The exact counter
+window is slightly longer, approximately 1.010452 s. Its matched CPU stacks
+contain 17 true samples: 10 UI, 4 including recorder, 2 including ETW stack
+collection, 1 including virtual work, 0 including ProcessesPage::view.
+These inclusive flags overlap. They do not identify a single heavy function
+behind the 2.83% counter value. The discrepancy is unresolved; coarse counter
+accounting is a hypothesis, not a demonstrated cause. Do not present the
+counter maximum as independently verified 2.83% scheduled execution.
+The broad 50-second average is supported by both methods.
+
+Priorities justified by this recording
+1. Reduce repeated visible-row realization/reconciliation, preserving the
+   existing virtualization and stable native objects.
+2. Cache/reuse immutable grouping/sorting keys where report topology is stable.
+3. Avoid rebuilding unchanged service rows in the Processes scope.
+4. Resolve the native XAML timer handler before attributing its 12% to a
+   particular chart, accessibility consumer or application timer.
+5. Measure candidate fixes in the current build without Perfetto recording,
+   with the same visible window and data. No CPU saving is claimed here.
+
+Reproduction
+Run prepare.ps1 with the decompressed original ETL and a fresh output directory.
+It exports CSwitch totals, sampled-IP modules and genuine CPU event provenance,
+then prepares three read-only queries. Load the original raw.pftrace in Perfetto.
+Run matching.sql first and reject ambiguous joins, then classification.sql and
+inclusive.sql. ReuseExports is only for already verified exports of that ETL.
+The generated query was rerun and reproduced all category counts above.
+Detailed generated evidence is in target/cpu-costs/; no product code was changed
+for this attribution. Earlier RESULTS.txt raw-observation caveat still applies
+to unfiltered samples, and is superseded here only for the validated CPU subset.

@@ -7,6 +7,7 @@ use super::{CompactActor, ShortcutPressed, ShortcutStatus};
 #[handler]
 fn pressed(In(_, ShortcutPressed(event), cx): In<CompactActor, ShortcutPressed>) {
     if event.state == HotKeyState::Pressed {
+        tracing::info!("compact shortcut received");
         cx.publish(ToggleCompactView);
     }
 }

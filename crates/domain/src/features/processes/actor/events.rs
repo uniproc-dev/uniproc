@@ -4,9 +4,7 @@ use super::*;
 fn on_windows_report(In(this, msg, cx): In<ProcessesActor, WindowsReportMessage>) {
     match msg {
         WindowsReportMessage::Report(report) => {
-            if let Some(work) = build(this, report) {
-                cx.task().spawn(work);
-            }
+            cx.task().spawn_optional(build(this, report));
         }
         WindowsReportMessage::Unavailable(state) => {
             this.epoch += 1;
@@ -41,9 +39,7 @@ fn on_built(
     }
 
     if let Some(report) = this.pending.take() {
-        if let Some(work) = build(this, report) {
-            cx.task().spawn(work);
-        }
+        cx.task().spawn_optional(build(this, report));
     }
 }
 

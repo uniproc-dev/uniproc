@@ -111,6 +111,7 @@ pub struct Mitigations {
 pub struct ProcessRunState {
     pub suspended: Option<bool>,
     pub efficiency_mode: Option<bool>,
+    pub debugged: Option<bool>,
     pub base_priority: Option<ProcessPriority>,
     pub power_throttling: Option<bool>,
     pub job_object_id: u32,
@@ -200,6 +201,25 @@ pub struct WindowsCpuInventory {
     pub hypervisor_present: Option<bool>,
 }
 
+#[derive(Clone, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default)]
+pub struct WindowsMemoryDetails {
+    pub compressed_bytes: Option<u64>,
+    pub cached_bytes: Option<u64>,
+    pub paged_pool_bytes: Option<u64>,
+    pub non_paged_pool_bytes: Option<u64>,
+    pub standby_bytes: Option<u64>,
+    pub modified_bytes: Option<u64>,
+    pub free_bytes: Option<u64>,
+    pub installed_bytes: Option<u64>,
+    pub hardware_reserved_bytes: Option<u64>,
+    pub memory_type: Option<Arc<str>>,
+    pub speed_mt_s: Option<u32>,
+    pub slots_used: Option<u32>,
+    pub slots_total: Option<u32>,
+    pub form_factor: Option<Arc<str>>,
+}
+
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
 pub struct WindowsMachineStats {
@@ -211,6 +231,7 @@ pub struct WindowsMachineStats {
     pub available_physical_bytes: u64,
     pub commit_limit_bytes: u64,
     pub committed_bytes: u64,
+    pub memory_details: WindowsMemoryDetails,
     pub cpu_percent: f32,
     pub cpu_user_percent: f32,
     pub cpu_kernel_percent: f32,
@@ -391,7 +412,7 @@ pub enum WindowsServiceStartType {
 pub struct WindowsReport {
     pub machine: WindowsMachineStats,
     pub processes: Vec<WindowsProcessStats>,
-    pub services: Vec<WindowsServiceStats>,
+    pub services: Arc<[WindowsServiceStats]>,
 }
 
 #[derive(Clone, Debug, Event, Deserialize, guinea::Remote)]

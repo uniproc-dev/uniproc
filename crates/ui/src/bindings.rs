@@ -22,9 +22,29 @@ impl windows_core::RuntimeType for IUISettings {
     const SIGNATURE: windows_core::imp::ConstBuffer =
         windows_core::imp::ConstBuffer::for_interface::<Self>();
 }
+impl IUISettings {
+    pub fn AnimationsEnabled(&self) -> windows_core::Result<bool> {
+        unsafe {
+            let mut result__ = core::mem::zeroed();
+            (windows_core::Interface::vtable(self).AnimationsEnabled)(
+                windows_core::Interface::as_raw(self),
+                &mut result__,
+            )
+            .map(|| result__)
+        }
+    }
+}
 #[repr(C)]
 pub struct IUISettings_Vtbl {
     pub base__: windows_core::IInspectable_Vtbl,
+    HandPreference: usize,
+    CursorSize: usize,
+    ScrollBarSize: usize,
+    ScrollBarArrowSize: usize,
+    ScrollBarThumbBoxSize: usize,
+    MessageDuration: usize,
+    pub AnimationsEnabled:
+        unsafe extern "system" fn(*mut core::ffi::c_void, *mut bool) -> windows_core::HRESULT,
 }
 windows_core::imp::define_interface!(
     IUISettings3,

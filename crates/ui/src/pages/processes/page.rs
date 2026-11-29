@@ -17,7 +17,8 @@ use app_contracts::features::compact::ProcessTableProfile;
 use app_contracts::features::processes::{
     ColumnConfig, Deselect, GroupCommand, PinnedProcess, ProcessCategory, ProcessColumn,
     ProcessRow, ProcessView, ProcessesState, RunGroupCommand, RunImageCommand, RunNewTask,
-    RunProcessCommand, RunProcessesCommand, RunWindowCommand, SelectMany, Sort, Terminate,
+    RunProcessCommand, RunProcessesCommand, RunWindowCommand, SelectMany, Sort, StatusIcons,
+    Terminate,
 };
 use app_contracts::features::services::{self, ServicesState};
 use app_contracts::features::settings::Units;
@@ -25,14 +26,12 @@ use guicons::icon;
 use guinea::prelude::{Dispatch, Load};
 use guinea::winui::MarkExt;
 use windows_reactor::{
-    Border, Callback, Grid, GridLength, Orientation, PointerEventInfo, StackPanel,
+    Border, Callback, Grid, GridLength, Orientation, PointerEventInfo, StackPanel, Thickness,
     VerticalAlignment, View,
 };
 
 use super::components::column_layout::ColumnLayout;
-use super::components::columns::{
-    CellsCache, ColumnInputs, GroupByType, NameCellActions, build_columns,
-};
+use super::components::columns::{CellsCache, ColumnInputs, NameCellActions, build_columns};
 use super::components::grouping::{
     Child, DisplayRow, Grouping, GroupsCache, Held, Order, Pins, SectionId, SectionOrder,
     Selection, ViewState, WslRow, ancestor_pids, environment_key, flatten_for_mode,
@@ -40,6 +39,7 @@ use super::components::grouping::{
     keep_member_place, resolve_selections,
 };
 use super::components::overlay::disconnected_overlay;
+use super::components::search;
 use super::components::section_drag::{self, Grab, Placement, SectionGesture};
 use super::components::selection::SelectionSet;
 use super::components::status::{StatusCounts, status_bar};
@@ -47,10 +47,16 @@ use super::marks::ProcessesMark;
 use crate::l10n::L10n;
 use crate::theme::{Palette, radius, size, space};
 use crate::widgets::button::{command_button, command_divider, icon_button};
-use crate::widgets::page::{loading, page_frame, page_title};
+use crate::widgets::card::card;
+use crate::widgets::list_search::{ListSearch, Search, SearchField, no_matches};
+use crate::widgets::page::{PageMark, loading};
 use crate::widgets::process_menu::{MenuCommand, MenuInputs, MenuTarget, OpenMenu, context_menu};
 use crate::widgets::selection::SelectionMark;
-use crate::widgets::text::text;
+use crate::widgets::text::{page_heading, text};
+
+#[cfg(test)]
+#[path = "interaction_tests.rs"]
+mod interaction_tests;
 
 #[derive(Clone)]
 pub struct ProcessesSettingsMaps {
@@ -61,6 +67,7 @@ pub struct ProcessesSettingsMaps {
     pub group_by_type: Field<bool>,
     pub view_mode: Field<ProcessView>,
     pub memory_as_percent: Field<bool>,
+    pub status_icons: Field<StatusIcons>,
     pub pins: ReactiveMap<String, PinnedProcess>,
     pub section_order: ReactiveMap<String, u32>,
 }
@@ -75,8 +82,6 @@ pub enum ProcessesMsg {
     ToggleSection(SectionId),
     Section(SectionGesture),
     TogglePin(Arc<str>, PinnedProcess),
-    ToggleGroupByType,
-    ViewMode(ProcessView),
     SelectGroup(Option<u32>),
     Selection(SelectionSet),
     ClearSelection,
@@ -141,6 +146,19 @@ fn menu_target(d: &DisplayRow) -> Option<MenuTarget> {
     }
 }
 
+fn end_task_control(
+    l10n: &L10n,
+    tree: Option<&[u32]>,
+    multiple: bool,
+    live_row_can_end: bool,
+) -> (String, bool) {
+    match tree {
+        Some(pids) if multiple => (l10n.processes_end_selected_tasks(), !pids.is_empty()),
+        Some(pids) => (l10n.processes_end_tree_tasks(), !pids.is_empty()),
+        None => (l10n.processes_end_task(), live_row_can_end),
+    }
+}
+
 fn selected_spans(rows: &[DisplayRow]) -> Vec<Range<usize>> {
     let mut spans = Vec::new();
     let mut at = 0;
@@ -168,10 +186,9 @@ pub struct ProcessesPage {
     collapsed_sections: Option<ReactiveMap<String, bool>>,
     pins: Option<ReactiveMap<String, PinnedProcess>>,
     memory_as_percent: bool,
+    status_icons: StatusIcons,
     by_type: bool,
     mode: ProcessView,
-    mode_setting: Option<Field<ProcessView>>,
-    by_type_setting: Option<Field<bool>>,
     layout: ColumnLayout,
     groups: RefCell<GroupsCache>,
     row_cache: RefCell<RowCache<DisplayRow>>,
@@ -255,9 +272,44 @@ impl ProcessesPage {
             settings.profile,
         );
         self.memory_as_percent = settings.memory_as_percent.get();
-        self.by_type = settings.group_by_type.get();
-        self.mode = settings.view_mode.get();
+        self.status_icons = settings.status_icons.get();
         self.section_order = SectionOrder::kept(Some(&settings.section_order));
+
+        let mode = settings.view_mode.get();
+        if self.mode != mode {
+            self.change_view_mode(mode);
+        }
+
+        let by_type = settings.group_by_type.get();
+        if self.by_type != by_type {
+            self.by_type = by_type;
+            self.reveal_selection();
+        }
+    }
+
+    fn change_view_mode(&mut self, mode: ProcessView) {
+        self.mode = mode;
+        self.menu = None;
+        self.selected_group = None;
+        self.selection = self.selection.individuals();
+
+        if mode == ProcessView::Tree {
+            self.expanded_processes
+                .extend(self.groups.borrow().ancestors(&self.selection.pids()));
+        } else if mode == ProcessView::Apps {
+            self.expanded_groups.extend(
+                self.selected_rows
+                    .borrow()
+                    .iter()
+                    .map(|row| row.name.to_string()),
+            );
+        }
+
+        *self.held.borrow_mut() = Held::default();
+        self.kept_place.set(None);
+        self.kept_member.set(None);
+        self.places.borrow_mut().clear();
+        self.held_many.borrow_mut().clear();
     }
 
     pub fn needs_services(&self) -> bool {
@@ -270,21 +322,24 @@ impl ProcessesPage {
         let profile = settings
             .as_ref()
             .map_or(ProcessTableProfile::Full, |maps| maps.profile);
-        let mode_setting = settings.as_ref().map(|maps| maps.view_mode.clone());
+        let mode = settings.as_ref().map_or(ProcessView::Apps, |maps| maps.view_mode.get());
+        let by_type = settings.as_ref().is_none_or(|maps| maps.group_by_type.get());
         let memory_as_percent = settings
             .as_ref()
             .is_some_and(|maps| maps.memory_as_percent.get());
-        let (columns, column_order, collapsed_sections, pins, by_type_setting, section_ranks) =
+        let status_icons = settings.as_ref().map_or_else(StatusIcons::default, |maps| {
+            maps.status_icons.get()
+        });
+        let (columns, column_order, collapsed_sections, pins, section_ranks) =
             match settings {
                 Some(maps) => (
                     Some(maps.columns),
                     Some(maps.column_order),
                     Some(maps.collapsed_sections),
                     Some(maps.pins),
-                    Some(maps.group_by_type),
                     Some(maps.section_order),
                 ),
-                None => (None, None, None, None, None, None),
+                None => (None, None, None, None, None),
             };
 
         let section_order = SectionOrder::kept(section_ranks.as_ref());
@@ -295,10 +350,9 @@ impl ProcessesPage {
             collapsed_sections,
             pins,
             memory_as_percent,
-            by_type: by_type_setting.as_ref().is_none_or(Field::get),
-            by_type_setting,
-            mode: mode_setting.as_ref().map_or(ProcessView::Apps, Field::get),
-            mode_setting,
+            status_icons,
+            by_type,
+            mode,
             layout: ColumnLayout::for_profile(columns, column_order, profile),
             groups: RefCell::new(GroupsCache::empty()),
             row_cache: RefCell::default(),
@@ -407,42 +461,6 @@ impl ProcessesPage {
                 toggle_pin(self.pins.as_ref(), name.to_string(), pin);
                 self.reveal_selection();
             }
-            ProcessesMsg::ToggleGroupByType => {
-                self.by_type = !self.by_type;
-                self.reveal_selection();
-
-                if let Some(setting) = &self.by_type_setting {
-                    setting.set(self.by_type);
-                }
-            }
-            ProcessesMsg::ViewMode(mode) => {
-                self.mode = mode;
-
-                if let Some(setting) = &self.mode_setting {
-                    setting.set(mode);
-                }
-
-                self.menu = None;
-                self.selected_group = None;
-                self.selection = self.selection.individuals();
-
-                if mode == ProcessView::Tree {
-                    self.expanded_processes
-                        .extend(self.groups.borrow().ancestors(&self.selection.pids()));
-                } else if mode == ProcessView::Apps {
-                    self.expanded_groups.extend(
-                        self.selected_rows
-                            .borrow()
-                            .iter()
-                            .map(|row| row.name.to_string()),
-                    );
-                }
-                *self.held.borrow_mut() = Held::default();
-                self.kept_place.set(None);
-                self.kept_member.set(None);
-                self.places.borrow_mut().clear();
-                self.held_many.borrow_mut().clear();
-            }
             ProcessesMsg::Selection(selection) => self.selection = selection,
             ProcessesMsg::Pointer(pointer) => {
                 self.pointer.set(pointer);
@@ -517,9 +535,11 @@ impl ProcessesPage {
         services: &ServicesState,
         service_dispatch: &Dispatch,
         content_only: bool,
+        list_search: &ListSearch,
     ) -> View {
         self.selected_group_size.set(None);
         self.selected_multiple.set(false);
+        let search = Search::new(&list_search.query);
         let body = match &state.rows {
             Load::Ready(rows) => self.table(
                 state,
@@ -533,6 +553,8 @@ impl ProcessesPage {
                 services,
                 service_dispatch,
                 content_only,
+                search.as_ref(),
+                list_search.field.as_ref(),
             ),
             Load::Failed(err) => text(l10n.processes_failed(err.to_string())).into(),
             _ => loading(),
@@ -551,9 +573,11 @@ impl ProcessesPage {
             return body;
         }
 
-        let live = state
-            .selected
-            .and_then(|pid| state.rows().iter().find(|r| r.pid == pid));
+        let live = state.selected.and_then(|pid| {
+            state.rows().iter().find(|row| {
+                row.pid == pid && search.as_ref().is_none_or(|query| search::matches(row, query))
+            })
+        });
         let selected_label = if self.selected_multiple.get() {
             l10n.processes_selected_many(self.selected_count.get() as i64)
         } else {
@@ -612,16 +636,12 @@ impl ProcessesPage {
             })
         };
 
-        let (end_label, end_enabled) = match &tree {
-            Some(pids) if self.selected_multiple.get() => {
-                (l10n.processes_end_selected_tasks(), !pids.is_empty())
-            }
-            Some(pids) => (l10n.processes_end_tree_tasks(), !pids.is_empty()),
-            None => (
-                l10n.processes_end_task(),
-                live.is_some_and(ProcessRow::takes_actions),
-            ),
-        };
+        let (end_label, end_enabled) = end_task_control(
+            l10n,
+            tree.as_deref(),
+            self.selected_multiple.get(),
+            live.is_some_and(ProcessRow::takes_actions),
+        );
 
         let terminate = dispatch.clone();
         let end = move || match &tree {
@@ -648,7 +668,8 @@ impl ProcessesPage {
                     .spacing(space::Header)
                     .grid_column(0)
                     .children((
-                        page_title(l10n.processes_title()),
+                        page_heading(l10n.processes_title())
+                            .vertical_alignment(VerticalAlignment::Center),
                         text(selected_label)
                             .foreground(palette.secondary_text)
                             .vertical_alignment(VerticalAlignment::Center),
@@ -682,7 +703,25 @@ impl ProcessesPage {
                 )),
             ));
 
-        page_frame(header, body, Self::status(state, l10n, palette), palette).into()
+        Grid::new()
+            .rows([GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
+            .row_spacing(space::Compact)
+            .margin(Thickness::new(
+                0.0,
+                space::Compact,
+                space::Control,
+                space::Control,
+            ))
+            .children((
+                Border::new().mark(PageMark::Header).content(header),
+                Border::new().grid_row(1).content(body),
+                card()
+                    .mark(PageMark::Status)
+                    .grid_row(2)
+                    .padding(Thickness::xy(space::Header, space::Compact))
+                    .content(Self::status(state, l10n, palette)),
+            ))
+            .into()
     }
 
     fn status(state: &ProcessesState, l10n: &L10n, palette: Palette) -> View {
@@ -726,12 +765,14 @@ impl ProcessesPage {
         services: &ServicesState,
         service_dispatch: &Dispatch,
         content_only: bool,
+        search: Option<&Search>,
+        search_field: Option<&SearchField>,
     ) -> View {
         let collapsed_sections: HashSet<SectionId> = enabled_keys(self.collapsed_sections.as_ref())
             .iter()
             .filter_map(|id| SectionId::from_id(id))
             .collect();
-        let pins: Pins = self
+        let mut pins: Pins = self
             .pins
             .as_ref()
             .map(|map| {
@@ -740,6 +781,13 @@ impl ProcessesPage {
                     .collect()
             })
             .unwrap_or_default();
+
+        let matches = search
+            .map(|query| search::Matches::collect(query, rows, &state.wsl, &mut pins));
+        let (visible_processes, visible_wsl) = matches.as_ref().map_or(
+            (rows, &state.wsl),
+            |matches| (&matches.processes, &matches.wsl),
+        );
 
         let order = Order {
             column: state.sort_column,
@@ -788,13 +836,16 @@ impl ProcessesPage {
             let selected_pids: HashSet<_> = state.selected_pids.iter().copied().collect();
             exited_rows.retain(|row| selected_pids.contains(&row.pid));
         }
+        if let Some(search) = search {
+            exited_rows.retain(|row| search::matches(row, search));
+        }
 
         let kept = self.held.borrow().section(selection);
         let exited: HashSet<u32> = exited_rows.iter().map(|row| row.pid).collect();
         let (display_rows, members, choices, active) = {
             let mut groups = self.groups.borrow_mut();
             let sections = groups.get_mode(
-                rows,
+                visible_processes,
                 &exited_rows,
                 Grouping {
                     selected: state.selected,
@@ -802,7 +853,7 @@ impl ProcessesPage {
                     order: &order,
                     by_type: self.by_type,
                     pins: &pins,
-                    wsl: &state.wsl,
+                    wsl: visible_wsl,
                     section_order: &self.section_order,
                 },
                 self.mode,
@@ -939,20 +990,11 @@ impl ProcessesPage {
 
         let toggle_forward = forward.clone();
         let process_forward = forward.clone();
-        let by_type_forward = forward.clone();
         let gesture_forward = forward.clone();
-        let mode_forward = forward.clone();
-        let group_by_type = GroupByType {
-            mode: self.mode,
-            choose: Callback::new(move |mode| mode_forward.call(ProcessesMsg::ViewMode(mode))),
-            on: self.by_type,
-            toggle: Callback::new(move |()| {
-                by_type_forward.call(ProcessesMsg::ToggleGroupByType);
-            }),
-        };
 
         let actions = NameCellActions {
             icons: self.icons.clone(),
+            status_icons: self.status_icons,
             toggle_group: Callback::new(move |name: String| {
                 toggle_forward.call(ProcessesMsg::ToggleGroup(name));
             }),
@@ -971,11 +1013,16 @@ impl ProcessesPage {
         let press_forward = forward.clone();
         let pointer = self.pointer.clone();
         let right_menu = self.menu_anchor.is_some();
+        let focus = search_field.cloned();
         let on_press = Callback::new(move |at: Option<usize>| {
             if at.is_none() {
                 press_forward.call(ProcessesMsg::ClearSelection);
                 press_forward.call(ProcessesMsg::SelectGroup(None));
                 select.emit(Deselect);
+
+                if let Some(field) = &focus {
+                    let _ = field.request_focus();
+                }
             }
 
             let mut many = false;
@@ -1172,7 +1219,6 @@ impl ProcessesPage {
                 memory_as_percent: self.memory_as_percent,
                 units,
                 actions,
-                group_by_type: (!content_only).then_some(group_by_type),
                 sort_column: state.sort_column,
                 descending: state.descending,
                 palette,
@@ -1190,17 +1236,21 @@ impl ProcessesPage {
         let resize_forward = forward;
 
         let mut look = Look::standard(palette);
+        look.separator = Color::transparent();
 
         if content_only {
             look.header_fill = palette.panel_footer_fill;
             look.header_height = Some(size::ProcessPanelBar - space::Hairline);
             look.rule = palette.card_stroke;
-            look.separator = Color::transparent();
         }
 
+        let empty = (search.is_some() && display_rows.is_empty())
+            .then(|| no_matches(l10n.processes_no_matches(), palette, search_field.cloned()));
         let table = table(display_rows, columns)
+            .empty_view(empty)
             .memoized(&self.row_cache, DisplayRow::key, cells)
             .look(look)
+            .separate_header(!content_only)
             .corner_radius(radius::Card)
             .selection(spans.first().map(|span| span.start), on_press)
             .selected_spans(spans);

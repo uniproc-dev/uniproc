@@ -160,6 +160,15 @@ impl FakeClient {
 
 impl ActsOnWindows for FakeClient {
     fn act(&self, action: WindowsAction) -> BoxFuture<'static, u32> {
+        #[cfg(feature = "native-ui-test")]
+        if let Some(reply) = crate::native_ui_test::services_pointer::act(&action) {
+            return reply;
+        }
+        #[cfg(feature = "native-ui-test")]
+        if let Some(reply) = crate::native_ui_test::processes_overview_cases::act(&action) {
+            return reply;
+        }
+
         if self.in_process {
             IN_PROCESS_ACTIONS.lock().unwrap().push(action);
         }
@@ -224,6 +233,34 @@ pub fn pings() -> u32 {
 
 pub fn serve(report: WindowsReport) {
     *REPORT.lock().unwrap() = Some(report);
+}
+
+#[cfg(feature = "native-ui-test")]
+pub fn search_report() -> WindowsReport {
+    use app_contracts::features::agents::{WindowsProcessStats, WindowsServiceStats};
+
+    WindowsReport {
+        processes: vec![
+            WindowsProcessStats {
+                pid: 42,
+                name: "SearchWorker.exe".into(),
+                ..Default::default()
+            },
+            WindowsProcessStats {
+                pid: 420,
+                name: "AnotherProcess.exe".into(),
+                ..Default::default()
+            },
+        ],
+        services: vec![WindowsServiceStats {
+            pid: 64,
+            name: "service_id".into(),
+            display_name: "Fixture Service".into(),
+            ..Default::default()
+        }]
+        .into(),
+        ..Default::default()
+    }
 }
 
 fn up() -> anyhow::Result<()> {

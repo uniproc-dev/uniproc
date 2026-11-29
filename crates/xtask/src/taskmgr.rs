@@ -7,7 +7,7 @@ use anyhow::{Context, bail};
 use windows_core::{HSTRING, PWSTR};
 
 use crate::bindings::{
-    FreeLibrary, HINSTANCE, HMODULE, LOAD_LIBRARY_AS_DATAFILE, LOAD_LIBRARY_AS_IMAGE_RESOURCE,
+    FreeLibrary, HMODULE, LOAD_LIBRARY_AS_DATAFILE, LOAD_LIBRARY_AS_IMAGE_RESOURCE,
     LoadLibraryExW, LoadStringW,
 };
 
@@ -102,7 +102,7 @@ impl StringTable {
         let mut buffer = [0u16; 1024];
         let len = unsafe {
             LoadStringW(
-                Some(HINSTANCE(self.0.0)),
+                Some(self.0),
                 id,
                 PWSTR(buffer.as_mut_ptr()),
                 buffer.len() as i32,

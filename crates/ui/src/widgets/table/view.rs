@@ -20,6 +20,8 @@ use super::header::{HeaderCell, Moving, handle, header_cell};
 use super::memo::{RowCache, RowViews};
 use super::rows::rows_source;
 use super::sort::SortState;
+use crate::theme::space;
+use crate::widgets::card::card;
 
 #[derive(guinea::Mark, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TableMark {
@@ -37,13 +39,18 @@ pub struct Table<T, C> {
     on_reorder: Option<Callback<Reordered>>,
     sort: Option<(SortState<C>, Callback<C>)>,
     selection: Option<(Option<usize>, Callback<Option<usize>>)>,
+    on_empty_press: Option<Callback<()>>,
+    row_indicators: bool,
     spans: Vec<Range<usize>>,
     on_hover: Option<Callback<Option<usize>>>,
+    on_row_press: Option<Callback<(usize, PointerEventInfo)>>,
     on_context: Option<Callback<(usize, PointerEventInfo)>>,
     sort_indicator: Option<Rc<dyn Fn(bool) -> Option<View>>>,
     look: Look,
+    separate_header: bool,
     corner_radius: f64,
     memoized: Option<RowViews>,
+    empty: Option<View>,
 }
 
 pub fn table<T: 'static, C: Mark + Clone + PartialEq>(
@@ -59,17 +66,27 @@ pub fn table<T: 'static, C: Mark + Clone + PartialEq>(
         on_reorder: None,
         sort: None,
         selection: None,
+        on_empty_press: None,
+        row_indicators: false,
         spans: Vec::new(),
         on_hover: None,
+        on_row_press: None,
         on_context: None,
         sort_indicator: None,
         look: Look::default(),
+        separate_header: false,
         corner_radius: 0.0,
         memoized: None,
+        empty: None,
     }
 }
 
 impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
+    pub fn empty_view(mut self, view: Option<View>) -> Self {
+        self.empty = view;
+        self
+    }
+
     pub fn memoized(
         mut self,
         cache: &RefCell<RowCache<T>>,
@@ -95,6 +112,11 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
 
     pub fn look(mut self, look: Look) -> Self {
         self.look = look;
+        self
+    }
+
+    pub fn separate_header(mut self, separate: bool) -> Self {
+        self.separate_header = separate;
         self
     }
 
@@ -137,13 +159,31 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         self
     }
 
+    pub fn on_empty_press(mut self, callback: Callback<()>) -> Self {
+        self.on_empty_press = Some(callback);
+        self
+    }
+
     pub fn selected_spans(mut self, rows: Vec<Range<usize>>) -> Self {
         self.spans = rows;
         self
     }
 
+    pub fn row_indicators(mut self) -> Self {
+        self.row_indicators = true;
+        self
+    }
+
     pub fn on_hover(mut self, on_hover: impl IntoPayloadCallback<Option<usize>>) -> Self {
         self.on_hover = Some(on_hover.into_payload_callback());
+        self
+    }
+
+    pub fn on_row_press(
+        mut self,
+        callback: impl IntoPayloadCallback<(usize, PointerEventInfo)>,
+    ) -> Self {
+        self.on_row_press = Some(callback.into_payload_callback());
         self
     }
 
@@ -171,13 +211,18 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             on_reorder,
             sort,
             selection,
+            on_empty_press,
+            row_indicators,
             spans,
             on_hover,
+            on_row_press,
             on_context,
             sort_indicator,
             look,
+            separate_header,
             corner_radius,
             memoized,
+            empty,
         } = self;
 
         let (sort_state, on_sort) = match sort {
@@ -286,18 +331,28 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
             None => header,
         };
 
-        let separator = Border::new()
-            .background(look.header_fill)
-            .grid_row(1)
-            .content(Rectangle::new().fill(look.rule).height(1.0));
-
-        let on_deselect = selection.as_ref().map(|(_, on_select)| on_select.clone());
+        let on_deselect = on_empty_press.or_else(|| {
+            selection.as_ref().map(|(_, on_select)| {
+                let select = on_select.clone();
+                Callback::new(move |()| select.call(None))
+            })
+        });
 
         let lines = ItemsRepeater::new()
             .margin(look.rows_margin())
             .horizontal_alignment(HorizontalAlignment::Stretch)
             .virtual_source(rows_source(
-                rows, columns, laid, selection, spans, look, on_hover, on_context, memoized,
+                rows,
+                columns,
+                laid,
+                selection,
+                spans,
+                row_indicators,
+                look,
+                on_hover,
+                on_row_press,
+                on_context,
+                memoized,
             ));
 
         let content: View = match on_deselect {
@@ -309,7 +364,7 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
                         .horizontal_alignment(HorizontalAlignment::Stretch)
                         .vertical_alignment(VerticalAlignment::Stretch)
                         .on_pointer_released(Callback::new(move |_: PointerEventInfo| {
-                            on_deselect.call(None);
+                            on_deselect.call(());
                         })),
                     lines,
                 ))
@@ -320,8 +375,30 @@ impl<T: 'static, C: Mark + Clone + PartialEq + 'static> Table<T, C> {
         let body = ScrollViewer::new()
             .mark(TableMark::Scroll)
             .horizontal_scroll_bar_visibility(ScrollBarVisibility::Disabled)
-            .grid_row(2)
             .content(content);
+
+        if separate_header {
+            let body: View = match empty {
+                Some(empty) => Grid::new().children((body, empty)).into(),
+                None => body.into(),
+            };
+
+            return Grid::new()
+                .rows([GridLength::Auto, GridLength::Star(1.0)])
+                .row_spacing(space::Compact)
+                .children((card().content(header), card().grid_row(1).content(body)))
+                .into();
+        }
+
+        let separator = Border::new()
+            .background(look.header_fill)
+            .grid_row(1)
+            .content(Rectangle::new().fill(look.rule).height(1.0));
+
+        let body: View = match empty {
+            Some(empty) => Grid::new().grid_row(2).children((body, empty)).into(),
+            None => body.grid_row(2).into(),
+        };
 
         Grid::new()
             .rows([GridLength::Auto, GridLength::Auto, GridLength::Star(1.0)])

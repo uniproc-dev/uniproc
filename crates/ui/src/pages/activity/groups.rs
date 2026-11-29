@@ -9,8 +9,9 @@ use guicons::icon;
 use guinea::prelude::Dispatch;
 use guinea::winui::MarkExt;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, CornerRadius, Grid, GridLength, KeyedView, Orientation,
-    StackPanel, TextBox, ThemeBrush, Thickness, TooltipExt, VerticalAlignment, View, keyed,
+    Border, Button, ButtonStyle, Callback, CornerRadius, Expander, Grid, GridLength, KeyedView,
+    Orientation, StackPanel, TextBox, ThemeBrush, Thickness, TooltipExt, VerticalAlignment, View,
+    keyed,
 };
 
 use super::components::groups::{group_label, swatch};
@@ -96,6 +97,10 @@ fn line(main: View, trailing: View) -> View {
                 .content(trailing),
         ))
         .into()
+}
+
+fn group_rows(content: Vec<(String, View)>) -> StackPanel {
+    expander_rows(content).mark(ActivityGroupsMark::Rows)
 }
 
 fn shown_switch(group: &Group, dispatch: &Dispatch, l10n: &L10n, palette: Palette) -> View {
@@ -429,7 +434,7 @@ impl ActivityGroupsPage {
         l10n: &L10n,
         palette: Palette,
         forward: &Callback<ActivityGroupsMsg>,
-    ) -> View {
+    ) -> Expander {
         let mut content = rules(group, dispatch, l10n, palette);
         content.push((
             "edit".to_string(),
@@ -444,8 +449,7 @@ impl ActivityGroupsPage {
                 expanded.call(ActivityGroupsMsg::Expand(id.clone(), open))
             })
             .header(header(group, dispatch, l10n, palette))
-            .content(expander_rows(content).mark(ActivityGroupsMark::Rows))
-            .into()
+            .content(group_rows(content))
     }
 
     pub fn view(
@@ -506,5 +510,39 @@ impl ActivityGroupsPage {
                 .content(self.new_group(dispatch, l10n, &forward)),
             hidden_section(state, dispatch, l10n, palette),
         ))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use windows_reactor::{ColorScheme, HorizontalAlignment};
+
+    #[test]
+    fn group_content_stretches_to_the_card_width() {
+        let card = ActivityGroupsPage::default().group(
+            &Group::windows_background(),
+            Place {
+                first: true,
+                last: true,
+            },
+            &Dispatch::nowhere(),
+            &L10n::default(),
+            Palette::of(ColorScheme::Dark),
+            &Callback::new(|_: ActivityGroupsMsg| {}),
+        );
+
+        assert_eq!(
+            card,
+            card.clone()
+                .horizontal_content_alignment(HorizontalAlignment::Stretch)
+        );
+    }
+
+    #[test]
+    fn group_rows_extend_across_the_expander_content_padding() {
+        let rows = group_rows(vec![("rule".into(), text("Rule").into())]);
+
+        assert_eq!(rows, rows.clone().margin(Thickness::uniform(-16.0)));
     }
 }

@@ -25,21 +25,26 @@ uuid = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 tracing-subscriber = { workspace = true }
+send_wrapper = "0.6"
 windows-collections = { workspace = true }
 windows-core = { workspace = true }
+windows-time = { workspace = true }
 windows-reference = { workspace = true }
 windows-numerics = { workspace = true }
 windows-reactor = { workspace = true }
 dhat = { version = "0.3", optional = true }
+futures = { workspace = true, optional = true }
 
 [features]
+disk-io-sdk = ["domain/disk-io-sdk"]
 panel-preview = []
 dhat-heap = ["dep:dhat"]
 trace-allocations = ["guinea/allocations"]
+native-ui-test = ["dep:futures", "guinea/test-utils"]
 
 [dev-dependencies]
 service-fixture = { path = "../service-fixture" }
-guinea = { workspace = true, features = ["harness"] }
+guinea = { workspace = true, features = ["test-utils"] }
 guinea-plugin-store = { workspace = true, features = ["test-utils"] }
 futures = { workspace = true }
 tempfile = "3"

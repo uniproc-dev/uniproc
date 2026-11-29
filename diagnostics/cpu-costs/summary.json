@@ -1,0 +1,102 @@
+{
+  "pid": 27752,
+  "uiTid": 8928,
+  "logicalProcessors": 12,
+  "intervalEtwUs": [
+    35000000,
+    85000000
+  ],
+  "scheduledCpuUs": 8378105,
+  "uiCpuUs": 5597835,
+  "machineCpuPct": 1.3963508333333332,
+  "uiSharePct": 66.81504946524304,
+  "actualCpuSamples": 820,
+  "uniqueMatches": 819,
+  "missing": 1,
+  "ambiguous": 0,
+  "classification": {
+    "columns": [
+      "category",
+      "samples",
+      "share_pct",
+      "ui_samples"
+    ],
+    "row_count": 11,
+    "returned_rows": 11,
+    "truncated": false,
+    "row_count_known": true,
+    "string_truncated": false,
+    "redacted": false,
+    "note": "row_count is exact post-SQL decoded rows when row_count_known=true; head/limit only trims returned tool rows, is capped at 5000, and does not rewrite SQL; full blob cells render as blob:hex:<hex>; truncated blobs keep the prefix and include remaining-byte count; non-finite floats render as float:NaN/float:Infinity.",
+    "rows": [
+      [
+        "00 ETW stack collection",
+        60,
+        7.32,
+        27
+      ],
+      [
+        "01 Recording Perfetto",
+        156,
+        19.02,
+        113
+      ],
+      [
+        "02 Virtualized table realization",
+        120,
+        14.63,
+        120
+      ],
+      [
+        "03 Processes view grouping sorting",
+        56,
+        6.83,
+        56
+      ],
+      [
+        "04 Other Reactor reconcile apply",
+        45,
+        5.49,
+        45
+      ],
+      [
+        "05 Process rows background",
+        23,
+        2.8,
+        4
+      ],
+      [
+        "06 Services report processing",
+        18,
+        2.2,
+        18
+      ],
+      [
+        "07 IPC report transport",
+        55,
+        6.71,
+        1
+      ],
+      [
+        "09 Other trace runtime",
+        28,
+        3.41,
+        15
+      ],
+      [
+        "10 Native XAML timer unresolved",
+        99,
+        12.07,
+        99
+      ],
+      [
+        "11 Other native runtime unresolved",
+        159,
+        19.39,
+        59
+      ]
+    ]
+  },
+  "scope": "Original Debug full Processes window visible; compact hidden; recording active",
+  "isCurrentStandaloneWidgetMeasurement": false
+}

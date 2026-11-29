@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 publish = false
 
+[features]
+disk-io-sdk = []
+
 [dependencies]
 app-contracts = { workspace = true }
 guinea = { workspace = true }

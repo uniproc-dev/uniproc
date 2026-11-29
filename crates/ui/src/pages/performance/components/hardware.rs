@@ -85,7 +85,7 @@ pub(super) fn hardware(props: &ResourceProps<'_>) -> View {
     properties(hardware.into_iter().collect(), props.palette)
 }
 
-fn properties(rows: Vec<(String, String)>, palette: Palette) -> View {
+pub(super) fn properties(rows: Vec<(String, String)>, palette: Palette) -> View {
     Grid::new()
         .columns([GridLength::Auto; 2])
         .rows(vec![GridLength::Auto; rows.len()])

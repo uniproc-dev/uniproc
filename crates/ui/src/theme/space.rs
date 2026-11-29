@@ -8,5 +8,3 @@ pub const Header: f64 = 12.0;
 pub const Card: f64 = 16.0;
 pub const Section: f64 = 24.0;
 pub const Page: f64 = 36.0;
-
-pub const SelectionGutter: f64 = 20.0;

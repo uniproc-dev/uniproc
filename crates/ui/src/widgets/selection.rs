@@ -1,15 +1,25 @@
+use std::time::{Duration, Instant};
+
+use guinea::winui::MarkExt;
+use windows_reactor::{
+    Border, Component, ComponentContext, ComponentTimer, CornerRadius, Grid, HorizontalAlignment,
+    ThemeBrush, Thickness, VerticalAlignment, View, ViewContext, keyed,
+};
+
+use crate::bindings::UISettings;
+use crate::widgets::table_cell::Highlight;
+
 #[derive(guinea::Mark, Clone, Copy, PartialEq, Eq, Debug)]
 pub enum SelectionMark {
     Keeper,
 }
 
-pub fn selection_indicator() -> windows_reactor::Border {
-    use windows_reactor::{Border, HorizontalAlignment, ThemeBrush, Thickness, VerticalAlignment};
+const INDICATOR_LENGTH: f64 = 16.0;
 
+fn indicator_border() -> Border {
     Border::new()
         .opacity(1.0)
         .width(3.0)
-        .height(16.0)
         .corner_radius(2.0)
         .background(ThemeBrush::Accent)
         .horizontal_alignment(HorizontalAlignment::Left)
@@ -17,19 +27,85 @@ pub fn selection_indicator() -> windows_reactor::Border {
         .margin(Thickness::new(5.0, 0.0, 0.0, 0.0))
 }
 
-pub fn selection_indicator_for(
-    height: f64,
-    band: crate::widgets::table_cell::Highlight,
-) -> windows_reactor::View {
-    use windows_reactor::{
-        Border, CornerRadius, HorizontalAlignment, ThemeBrush, Thickness, VerticalAlignment,
-    };
+#[derive(Clone, PartialEq)]
+struct Indicator {
+    border: Border,
+    length: f64,
+}
 
-    if band.top && band.bottom {
-        return selection_indicator().into();
+struct IndicatorMotion {
+    started: Option<Instant>,
+    progress: f64,
+    tick: Option<ComponentTimer>,
+}
+
+impl IndicatorMotion {
+    const DURATION: Duration = Duration::from_millis(144);
+    const FRAME: Duration = Duration::from_millis(16);
+}
+
+impl Component for IndicatorMotion {
+    type Input = Indicator;
+    type Message = ();
+
+    fn create(_: &Indicator, cx: &ComponentContext<Self>) -> Self {
+        let animate = UISettings::new()
+            .and_then(|settings| settings.AnimationsEnabled())
+            .unwrap_or(false);
+
+        Self {
+            started: animate.then(Instant::now),
+            progress: if animate {
+                0.0
+            } else {
+                1.0
+            },
+            tick: animate.then(|| cx.set_timeout(Self::FRAME, ())),
+        }
     }
 
-    let reach = (height + 16.0) / 2.0;
+    fn update(&mut self, _: (), cx: &ComponentContext<Self>) {
+        let Some(started) = self.started else {
+            return;
+        };
+
+        let elapsed = started.elapsed();
+        let fraction = (elapsed.as_secs_f64() / Self::DURATION.as_secs_f64()).min(1.0);
+        self.progress = 1.0 - (1.0 - fraction).powi(3);
+        self.tick = if elapsed < Self::DURATION {
+            Some(cx.set_timeout(Self::FRAME, ()))
+        } else {
+            self.started = None;
+            None
+        };
+    }
+
+    fn view(&self, input: &Indicator, _: &mut ViewContext<Self>) -> View {
+        input
+            .border
+            .clone()
+            .height(input.length * self.progress)
+            .into()
+    }
+}
+
+fn animate_indicator(border: Border, length: f64) -> View {
+    View::component::<IndicatorMotion>(Indicator { border, length })
+}
+
+pub fn selection_indicator(mark: impl guinea::Mark, margin: Thickness) -> View {
+    animate_indicator(
+        indicator_border().mark(mark).margin(margin),
+        INDICATOR_LENGTH,
+    )
+}
+
+pub fn selection_indicator_for(height: f64, band: Highlight) -> View {
+    if band.top && band.bottom {
+        return animate_indicator(indicator_border(), INDICATOR_LENGTH);
+    }
+
+    let reach = (height + INDICATOR_LENGTH) / 2.0;
 
     let bar = Border::new()
         .width(3.0)
@@ -59,27 +135,22 @@ pub fn selection_indicator_for(
             },
         ));
 
-    match (band.top, band.bottom) {
-        (true, false) => bar
-            .height(reach)
-            .vertical_alignment(VerticalAlignment::Bottom),
-        (false, true) => bar.height(reach).vertical_alignment(VerticalAlignment::Top),
-        _ => bar.vertical_alignment(VerticalAlignment::Stretch),
-    }
-    .into()
+    let (length, alignment) = match (band.top, band.bottom) {
+        (true, false) => (reach, VerticalAlignment::Bottom),
+        (false, true) => (reach, VerticalAlignment::Top),
+        _ => (height, VerticalAlignment::Center),
+    };
+    animate_indicator(bar.vertical_alignment(alignment), length)
 }
 
-pub fn selected_cell(
-    content: impl Into<windows_reactor::View>,
-    selected: bool,
-    mark: impl guinea::Mark,
-) -> windows_reactor::View {
-    use guinea::winui::MarkExt;
-    use windows_reactor::{Grid, keyed};
+pub fn selected_cell(content: impl Into<View>, selected: bool, mark: impl guinea::Mark) -> View {
     let mut layers = vec![keyed("content", content.into())];
 
     if selected {
-        layers.push(keyed("selection", selection_indicator().mark(mark)));
+        layers.push(keyed(
+            "selection",
+            animate_indicator(indicator_border().mark(mark), INDICATOR_LENGTH),
+        ));
     }
 
     Grid::new()

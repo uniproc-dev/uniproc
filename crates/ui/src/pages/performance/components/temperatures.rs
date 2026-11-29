@@ -1,75 +1,10 @@
-use app_contracts::features::agents::{TemperatureCategory, TemperatureStatus};
 use app_contracts::features::performance::Resource;
-use windows_reactor::{Grid, GridLength, StackPanel, TooltipExt, View};
 
 use super::super::resource::ResourceProps;
-use crate::format;
-use crate::theme::space;
-use crate::widgets::text::{caption, text};
 
 pub(in crate::pages::performance) fn current_temperature(
     props: &ResourceProps<'_>,
     resource: Resource,
 ) -> Option<f64> {
     props.state.sample.as_ref()?.temperature(resource)
-}
-
-pub(in crate::pages::performance) fn temperatures(props: &ResourceProps<'_>) -> View {
-    let category = match props.selected {
-        Resource::Cpu => TemperatureCategory::Cpu,
-        Resource::Memory => TemperatureCategory::Memory,
-    };
-
-    let mut content = Vec::<View>::new();
-
-    if let Some(sample) = props.state.sample.as_ref() {
-        if props.selected != Resource::Cpu
-            && sample.temperatures.status == TemperatureStatus::Available
-        {
-            for device in sample.temperatures.devices.iter().filter(|device| {
-                device.category == category && device.status == TemperatureStatus::Available
-            }) {
-                for sensor in device
-                    .sensors
-                    .iter()
-                    .filter(|sensor| !sample.cores.iter().any(|core| core.id == sensor.id))
-                {
-                    let Some(value) = sensor.celsius.filter(|value| value.is_finite()) else {
-                        continue;
-                    };
-
-                    content.push(
-                        Grid::new()
-                            .columns([GridLength::Star(1.0), GridLength::Auto])
-                            .children((
-                                caption(sensor.name.to_string())
-                                    .foreground(props.palette.secondary_text)
-                                    .tooltip(device.name.to_string()),
-                                text(
-                                    props
-                                        .l10n
-                                        .performance_temperature_value(format::temperature(value)),
-                                )
-                                .grid_column(1)
-                                .foreground(props.palette.primary_text),
-                            ))
-                            .into(),
-                    );
-                }
-            }
-        }
-    }
-
-    if content.is_empty() {
-        content.push(
-            caption(props.l10n.performance_temperature_unavailable())
-                .foreground(props.palette.secondary_text)
-                .into(),
-        );
-    }
-
-    StackPanel::new()
-        .spacing(space::Control)
-        .children(content)
-        .into()
 }

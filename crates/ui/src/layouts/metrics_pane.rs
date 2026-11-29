@@ -1,4 +1,6 @@
-use app_contracts::features::metrics::{History, MetricsState};
+use std::rc::Rc;
+
+use app_contracts::features::metrics::History;
 use app_contracts::machine::MachineSummary;
 
 use app_contracts::features::settings::{SidebarChart, SidebarCharts, Units};
@@ -7,7 +9,7 @@ use guinea::prelude::Load;
 use guinea::winui::MarkExt;
 use guinea_widgets::chart::Chart;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, CheckBox, Flyout, FlyoutExt, FlyoutPlacement,
+    Border, Button, ButtonStyle, Callback, CheckBox, ColorScheme, Flyout, FlyoutExt, FlyoutPlacement,
     HorizontalAlignment, StackPanel, Thickness, View, keyed,
 };
 
@@ -32,10 +34,7 @@ pub struct SidebarChartsProps<'a> {
     pub l10n: &'a L10n,
     pub palette: Palette,
     pub open: bool,
-    pub metrics: &'a MetricsState,
-    pub units: Units,
-    pub cadence_ms: u64,
-    pub charts: &'a [Chart; 5],
+    pub tiles: Vec<(SidebarChart, View)>,
     pub shown: SidebarCharts,
     pub on_show_chart: Callback<(SidebarChart, bool)>,
 }
@@ -74,16 +73,6 @@ impl SidebarMark {
             SidebarChart::Network => Self::ShowNetwork,
             SidebarChart::Gpu => Self::ShowGpu,
         }
-    }
-}
-
-fn history(metrics: &MetricsState, chart: SidebarChart) -> &Load<History> {
-    match chart {
-        SidebarChart::Cpu => &metrics.cpu_history,
-        SidebarChart::Memory => &metrics.memory_history,
-        SidebarChart::Disk => &metrics.disk_history,
-        SidebarChart::Network => &metrics.network_history,
-        SidebarChart::Gpu => &metrics.gpu_history,
     }
 }
 
@@ -152,85 +141,86 @@ fn charts_menu(props: &SidebarChartsProps<'_>) -> View {
         )
 }
 
-pub fn sidebar_charts(props: &SidebarChartsProps<'_>) -> View {
-    let metrics = props.metrics;
-    let palette = props.palette;
-    let shown: Vec<SidebarChart> = props.shown.shown().collect();
+pub struct SidebarTileProps<'a> {
+    pub l10n: &'a L10n,
+    pub palette: Palette,
+    pub scheme: ColorScheme,
+    pub open: bool,
+    pub kind: SidebarChart,
+    pub chart: &'a Rc<Chart>,
+    pub history: &'a Load<History>,
+    pub machine: Option<&'a MachineSummary>,
+    pub units: Units,
+    pub cadence_ms: u64,
+}
 
+pub fn sidebar_tile(props: SidebarTileProps<'_>) -> View {
+    let kind = props.kind;
+    let scale = scale(kind, props.units);
     if !props.open {
-        if shown.is_empty() {
-            return nothing();
-        }
+        let level = chart_level(props.history, scale);
+        return metric_mini_bar(props.palette, kind, level, scale.warns());
+    }
 
-        let bars = shown.iter().map(|&chart| {
-            let scale = scale(chart, props.units);
-            let level = chart_level(history(metrics, chart), scale);
+    let machine = props.machine;
+    Border::new()
+        .mark(SidebarMark::tile(kind))
+        .content(metric_chart(MetricChart {
+            l10n: props.l10n,
+            chart: props.chart,
+            kind,
+            history: props.history,
+            scale,
+            cadence_ms: props.cadence_ms,
+            height: if matches!(kind, SidebarChart::Cpu | SidebarChart::Gpu) {
+                64.0
+            } else {
+                Pane::MetricHeight
+            },
+            detail: detail(kind, machine, props.units),
+            temperature: machine
+                .and_then(|machine| match kind {
+                    SidebarChart::Cpu => machine.cpu_temperature,
+                    SidebarChart::Gpu => machine.gpu_temperature,
+                    _ => None,
+                })
+                .map(|value| props.l10n.shell_chart_temperature(format::temperature(value))),
+            corner: corner(props.l10n, kind, machine),
+            palette: props.palette,
+            scheme: props.scheme,
+        }))
+        .into()
+}
 
-            keyed(
-                chart.id(),
-                metric_mini_bar(palette, chart, level, scale.warns()),
-            )
-        });
-
-        let column = std::iter::once(keyed("above", separator(palette)))
-            .chain(bars)
-            .chain(std::iter::once(keyed("below", separator(palette))));
+pub fn sidebar_charts(props: SidebarChartsProps<'_>) -> View {
+    let palette = props.palette;
+    let menu = props.open.then(|| charts_menu(&props));
+    let tiles = props.tiles.into_iter().map(|(chart, view)| keyed(chart.id(), view));
+    if let Some(menu) = menu {
         return Border::new()
-            .padding(Thickness::xy(size::NavIcon, space::Control))
-            .horizontal_alignment(HorizontalAlignment::Center)
+            .padding(Thickness::xy(space::Compact, space::Control))
+            .horizontal_alignment(HorizontalAlignment::Stretch)
             .content(
                 StackPanel::new()
-                    .spacing(space::Control)
-                    .keyed_children(column),
+                    .spacing(space::Compact)
+                    .keyed_children(std::iter::once(keyed("menu", menu)).chain(tiles)),
             )
             .into();
     }
 
-    let machine = metrics.machine.ready();
-    let tiles = shown.iter().map(|&chart| {
-        keyed(
-            chart.id(),
-            Border::new()
-                .mark(SidebarMark::tile(chart))
-                .content(metric_chart(MetricChart {
-                    l10n: props.l10n,
-                    chart: &props.charts[chart as usize],
-                    kind: chart,
-                    history: history(metrics, chart),
-                    scale: scale(chart, props.units),
-                    cadence_ms: props.cadence_ms,
-                    height: if matches!(chart, SidebarChart::Cpu | SidebarChart::Gpu) {
-                        64.0
-                    } else {
-                        Pane::MetricHeight
-                    },
-                    detail: detail(chart, machine, props.units),
-                    stacked_detail: false,
-                    temperature: machine
-                        .and_then(|machine| match chart {
-                            SidebarChart::Cpu => machine.cpu_temperature,
-                            SidebarChart::Gpu => machine.gpu_temperature,
-                            _ => None,
-                        })
-                        .map(|value| {
-                            props
-                                .l10n
-                                .shell_chart_temperature(format::temperature(value))
-                        }),
-                    corner: corner(props.l10n, chart, machine),
-                    palette,
-                })),
-        )
-    });
+    if tiles.len() == 0 {
+        return nothing();
+    }
 
-    let column = std::iter::once(keyed("menu", charts_menu(props))).chain(tiles);
-
+    let column = std::iter::once(keyed("above", separator(palette)))
+        .chain(tiles)
+        .chain(std::iter::once(keyed("below", separator(palette))));
     Border::new()
-        .padding(Thickness::xy(space::Compact, space::Control))
-        .horizontal_alignment(HorizontalAlignment::Stretch)
+        .padding(Thickness::xy(size::NavIcon, space::Control))
+        .horizontal_alignment(HorizontalAlignment::Center)
         .content(
             StackPanel::new()
-                .spacing(space::Compact)
+                .spacing(space::Control)
                 .keyed_children(column),
         )
         .into()

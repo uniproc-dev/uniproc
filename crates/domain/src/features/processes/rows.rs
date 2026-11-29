@@ -17,12 +17,28 @@ use super::windows_scan::AppWindows;
 const CONSOLE_HOSTS: [&str; 2] = ["conhost.exe", "OpenConsole.exe"];
 const SERVICE_HOST: &str = "svchost.exe";
 
-fn shown_name(p: &WindowsProcessStats) -> Arc<str> {
+pub(super) fn shown_name(p: &WindowsProcessStats) -> Arc<str> {
     if p.display_name.is_empty() {
         p.name.clone()
     } else {
         p.display_name.clone()
     }
+}
+
+pub(super) fn executable_path(p: &WindowsProcessStats) -> &Arc<str> {
+    if p.image_path.is_empty() {
+        &p.first_arg
+    } else {
+        &p.image_path
+    }
+}
+
+pub(super) fn monitor_service_pid(report: &WindowsReport) -> Option<u32> {
+    report
+        .services
+        .iter()
+        .find(|s| s.pid != 0 && *s.name == *SERVICE_NAME)
+        .map(|s| s.pid)
 }
 
 fn is_console_host(p: &WindowsProcessStats) -> bool {
@@ -127,11 +143,7 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
         None
     };
 
-    let service = report
-        .services
-        .iter()
-        .find(|s| s.pid != 0 && *s.name == *SERVICE_NAME)
-        .map(|s| s.pid);
+    let service = monitor_service_pid(report);
     let is_monitor = |pid: u32| pid == std::process::id() || Some(pid) == service;
 
     report
@@ -146,11 +158,7 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
             gpu_percent: p.gpu_percent,
             gpu_memory_bytes: p.gpu_dedicated_bytes,
 
-            exe_path: if p.image_path.is_empty() {
-                p.first_arg.clone()
-            } else {
-                p.image_path.clone()
-            },
+            exe_path: executable_path(p).clone(),
             category: ProcessCategory::classify(
                 windows.contains(p.pid),
                 p.is_kernel_process,
@@ -176,7 +184,7 @@ pub fn rows_from_report(report: &WindowsReport, windows: &AppWindows) -> Vec<Pro
         .collect()
 }
 
-fn status(state: &ProcessRunState) -> ProcessStatus {
+pub(super) fn status(state: &ProcessRunState) -> ProcessStatus {
     if state.suspended == Some(true) {
         ProcessStatus::Suspended
     } else if state.efficiency_mode == Some(true) {
@@ -209,6 +217,8 @@ fn details(p: &WindowsProcessStats, gpus: &[WindowsGpu]) -> ProcessDetails {
         parent_pid: (p.parent_pid != 0 && p.parent_pid != p.pid).then_some(p.parent_pid),
         started_at: p.start_time,
         status: status(&p.state),
+        efficiency_mode: p.state.efficiency_mode,
+        debugged: p.state.debugged,
         priority: p.state.base_priority,
         publisher: p.publisher.clone(),
         user: p.user.clone(),
@@ -491,7 +501,7 @@ mod tests {
                 service(21, "Power"),
                 service(0, "Stopped Service"),
                 service(23, "Security Accounts Manager"),
-            ],
+            ].into(),
             ..WindowsReport::default()
         };
 

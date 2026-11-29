@@ -5,8 +5,14 @@ use std::time::Instant;
 use tracing::{Subscriber, span::Id};
 use tracing_subscriber::{Layer, layer::Context, prelude::*, registry::LookupSpan};
 
+#[derive(Default)]
+struct Samples {
+    timings: BTreeMap<&'static str, Vec<f64>>,
+    cells: BTreeMap<String, usize>,
+}
+
 #[derive(Clone, Default)]
-pub struct Measurements(Arc<Mutex<BTreeMap<&'static str, Vec<f64>>>>);
+pub struct Measurements(Arc<Mutex<Samples>>);
 
 impl PartialEq for Measurements {
     fn eq(&self, other: &Self) -> bool {
@@ -17,8 +23,26 @@ impl PartialEq for Measurements {
 struct Timing(Option<Instant>);
 
 impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Measurements {
-    fn on_new_span(&self, _: &tracing::span::Attributes<'_>, id: &Id, cx: Context<'_, S>) {
+    fn on_new_span(&self, attrs: &tracing::span::Attributes<'_>, id: &Id, cx: Context<'_, S>) {
         cx.span(id).unwrap().extensions_mut().insert(Timing(None));
+        if attrs.metadata().name() == "processes_probe.cell_view" {
+            #[derive(Default)]
+            struct Column(Option<String>);
+            impl tracing::field::Visit for Column {
+                fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+                    if field.name() == "column" {
+                        self.0 = Some(value.to_owned());
+                    }
+                }
+
+                fn record_debug(&mut self, _: &tracing::field::Field, _: &dyn std::fmt::Debug) {}
+            }
+            let mut column = Column::default();
+            attrs.record(&mut column);
+            if let Some(column) = column.0 {
+                *self.0.lock().unwrap().cells.entry(column).or_default() += 1;
+            }
+        }
     }
 
     fn on_enter(&self, id: &Id, cx: Context<'_, S>) {
@@ -43,6 +67,7 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for Measurements {
         self.0
             .lock()
             .unwrap()
+            .timings
             .entry(span.name())
             .or_default()
             .push(ms);
@@ -53,7 +78,10 @@ impl Measurements {
     pub fn install() -> Self {
         let samples = Self::default();
 
-        if std::env::var("UNIPROC_PROFILE_SPANS").is_ok_and(|value| value == "1") {
+        if ["UNIPROC_PROFILE_SPANS", "UNIPROC_PROFILE_VERIFY_CELLS"]
+            .into_iter()
+            .any(|name| std::env::var(name).is_ok_and(|value| value == "1"))
+        {
             tracing_subscriber::registry()
                 .with(
                     samples
@@ -68,11 +96,11 @@ impl Measurements {
     }
 
     pub fn clear(&self) {
-        self.0.lock().unwrap().clear();
+        *self.0.lock().unwrap() = Samples::default();
     }
 
     pub fn report(&self, case: &str) -> String {
-        let samples = std::mem::take(&mut *self.0.lock().unwrap());
+        let samples = std::mem::take(&mut self.0.lock().unwrap().timings);
         let mut output = String::new();
 
         for (name, mut values) in samples {
@@ -87,4 +115,13 @@ impl Measurements {
         }
         output
     }
+
+    pub fn calls(&self, span: &str) -> usize {
+        self.0.lock().unwrap().timings.get(span).map_or(0, Vec::len)
+    }
+
+    pub fn cells(&self) -> BTreeMap<String, usize> {
+        self.0.lock().unwrap().cells.clone()
+    }
+
 }

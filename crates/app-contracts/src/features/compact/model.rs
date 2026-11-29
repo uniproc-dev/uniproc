@@ -3,7 +3,13 @@ use crate::ids::ids;
 use guinea::hotkeys::{Code, HotKey, Modifiers};
 
 pub fn default_compact_shortcut() -> HotKey {
-    HotKey::new(Some(Modifiers::CONTROL | Modifiers::ALT), Code::KeyP)
+    let mut modifiers = Modifiers::CONTROL | Modifiers::ALT;
+
+    if cfg!(debug_assertions) {
+        modifiers |= Modifiers::SHIFT;
+    }
+
+    HotKey::new(Some(modifiers), Code::KeyP)
 }
 
 ids! {

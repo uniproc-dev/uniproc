@@ -2,8 +2,8 @@ use guicons::icon;
 use guinea::Mark;
 use guinea::winui::MarkExt;
 use windows_reactor::{
-    Border, Callback, Color, Grid, Orientation, PointerEventInfo, StackPanel, ThemeBrush,
-    Thickness, VerticalAlignment, View,
+    Border, Button, ButtonStyle, Callback, Color, Grid, Orientation, PointerEventInfo,
+    ResourceOverrides, StackPanel, ThemeBrush, Thickness, VerticalAlignment, View,
 };
 
 use crate::theme::{Palette, space};
@@ -38,7 +38,7 @@ pub fn breadcrumb(
         hovered,
     } = crumb;
     let (entered, exited) = (on_hover.clone(), on_hover);
-    let parent_text = subtitle(parent);
+    let parent_text = subtitle(parent.clone());
     let parent_text = if hovered {
         parent_text.foreground(ThemeBrush::PrimaryText)
     } else {
@@ -46,7 +46,6 @@ pub fn breadcrumb(
     };
 
     let parent = Border::new()
-        .mark(back_mark)
         .background(Color::transparent())
         .vertical_alignment(VerticalAlignment::Center)
         .on_pointer_entered(move |_: PointerEventInfo| {
@@ -55,10 +54,18 @@ pub fn breadcrumb(
         .on_pointer_exited(move |_: PointerEventInfo| {
             exited.call(false);
         })
-        .on_pointer_released(move |_: PointerEventInfo| {
-            back.call(());
-        })
-        .content(parent_text);
+        .content(
+            Button::new()
+                .mark(back_mark)
+                .automation_name(parent)
+                .style(ButtonStyle::Subtle)
+                .min_height(0.0)
+                .resource_overrides(
+                    ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(0.0)),
+                )
+                .on_click(move || back.call(()))
+                .content(parent_text),
+        );
 
     let chevron = Grid::new()
         .margin(Thickness::new(

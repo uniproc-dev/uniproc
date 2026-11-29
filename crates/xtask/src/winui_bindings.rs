@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use anyhow::Context;
+
 const TARGETS: [(&str, &str); 2] = [
     (
         "crates/desktop/src/window_press/bindings.txt",
@@ -11,16 +13,11 @@ const TARGETS: [(&str, &str); 2] = [
         "crates/desktop/src/frame_ready/bindings.rs",
     ),
 ];
-const REACTOR: &str = "windows-reactor-pre";
-
 pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
     let winmd = match args.first() {
         Some(dir) => PathBuf::from(dir),
-        None => anyhow::bail!(
-            "pass the WinUI metadata: crates/tools/reactor-metadata/winmd of a windows-rs checkout at {}",
-            reactor_commit(workspace_root)
-                .unwrap_or_else(|| format!("the commit {REACTOR} was published from"))
-        ),
+        None => reactor_metadata(workspace_root)
+            .context("could not locate the pinned WinUI metadata; pass the WinMD directory explicitly")?,
     };
     anyhow::ensure!(winmd.is_dir(), "no WinUI metadata at {}", winmd.display());
 
@@ -40,22 +37,24 @@ pub fn run(args: &[String], workspace_root: &Path) -> anyhow::Result<()> {
     Ok(())
 }
 
-fn reactor_commit(workspace_root: &Path) -> Option<String> {
+fn reactor_metadata(workspace_root: &Path) -> Option<PathBuf> {
     let output = Command::new("cargo")
-        .args(["metadata", "--format-version", "1"])
+        .args(["metadata", "--locked", "--format-version", "1"])
         .current_dir(workspace_root)
         .output()
         .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+
     let metadata: serde_json::Value = serde_json::from_slice(&output.stdout).ok()?;
     let manifest = metadata["packages"]
         .as_array()?
         .iter()
-        .find(|package| package["name"] == REACTOR)?["manifest_path"]
-        .as_str()?
-        .to_owned();
-    let vcs = std::fs::read(Path::new(&manifest).parent()?.join(".cargo_vcs_info.json")).ok()?;
-    let vcs: serde_json::Value = serde_json::from_slice(&vcs).ok()?;
-    vcs["git"]["sha1"]
-        .as_str()
-        .map(|sha| format!("{sha} ({REACTOR})"))
+        .find(|package| package["name"] == "windows-reactor-setup")?["manifest_path"]
+        .as_str()?;
+    let crates = Path::new(manifest).ancestors().nth(3)?;
+    let winmd = crates.join("tools/reactor-metadata/winmd");
+
+    winmd.is_dir().then_some(winmd)
 }

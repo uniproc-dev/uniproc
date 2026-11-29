@@ -1,0 +1,15 @@
+flags AS (SELECT w.sample_id,
+MAX(f.name GLOB '*guinea_trace::perfetto::*' OR f.name GLOB '*perfetto_protos::*') recording,
+MAX(f.name GLOB '*ComponentHost::plan_virtual_work*') virtual_plan,
+MAX(f.name GLOB '*uniproc::pages::processes::*::view*' OR f.name GLOB '*ui::pages::processes::*::view*') process_view,
+MAX(f.name GLOB '*ComponentHost::expand_virtual_view*' OR f.name GLOB '*NativeElementFactory*' OR f.name GLOB '*virtualization::*' OR f.name GLOB '*NativeEventQueue::realize_now*') virtual_realize,
+MAX(f.name GLOB '*windows_reactor::reconcile::*' OR f.name GLOB '*SharedWinUiAdapter::apply*' OR f.name GLOB '*windows_reactor::native::winui::adapter::impl$3::apply*') reconcile,
+MAX(f.name GLOB 'domain::features::processes::*' OR f.name GLOB '*domain::features::processes::*::build*') processes,
+MAX(f.name GLOB 'domain::features::services::*') services,
+MAX(f.name GLOB 'capnp_rpc::*' OR f.name GLOB '*capnp_rpc::RpcSystem*' OR f.name GLOB 'ogurpchik::*' OR f.name GLOB 'capnp::*' OR f.name GLOB 'domain::features::agents::*') transport,
+MAX(f.name GLOB '*guinea_widgets::*' OR f.name GLOB '*guinea_widgets_chart*') chart,
+MAX(f.name GLOB '*guinea_trace::*') trace_runtime,
+MAX(f.name GLOB '*EtwpTraceStackWalk*' OR f.name GLOB '*EtwpApcPoolThunk*') etw_stackwalk,
+MAX(f.name GLOB '*DispatcherQueueTimer::TimerCallback*') xaml_timer,
+MAX(f.name GLOB '*Automation*' OR f.name GLOB '*UIA*' OR f.name GLOB '*Uia*') accessibility
+FROM walk w JOIN stack_profile_frame f ON f.id=w.frame_id GROUP BY w.sample_id)

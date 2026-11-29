@@ -19,37 +19,39 @@ members = [
 palette = { version = "0.7.6", default-features = false, features = ["std"] }
 regex = "1"
 # --- guinea ---
-guinea = { version = "0.36.2", features = ["global-hotkeys"] }
-guinea-meta-build = "0.36.2"
+guinea = { version = "=0.37.0", features = ["global-hotkeys"] }
+guinea-meta-build = "=0.37.0"
 
-guinea-plugin-store = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }
-guinea-plugin-l10n = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }
-guinea-plugin-devtools = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }
-guinea-plugin-single-instance = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }
-guinea-widgets = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }
-guinea-plugin-l10n-build = { git = "https://github.com/guinea-rs/guinea-plugins", tag = "v0.37.4" }
+guinea-plugin-store = { git = "https://github.com/guinea-rs/guinea-plugins.git", tag = "v0.38.0" }
+guinea-plugin-l10n = { git = "https://github.com/guinea-rs/guinea-plugins.git", tag = "v0.38.0" }
+guinea-plugin-devtools = { git = "https://github.com/guinea-rs/guinea-plugins.git", tag = "v0.38.0" }
+guinea-plugin-single-instance = { git = "https://github.com/guinea-rs/guinea-plugins.git", tag = "v0.38.0" }
+guinea-widgets = { git = "https://github.com/guinea-rs/guinea-plugins.git", tag = "v0.38.0" }
+guinea-plugin-l10n-build = { git = "https://github.com/guinea-rs/guinea-plugins.git", tag = "v0.38.0" }
 
 # --- guicons ---
-guicons = "0.17.0"
-guicons-build = "0.17.0"
+guicons = "=0.17.0"
+guicons-build = "=0.17.0"
 
 # --- amethystate ---
 amethystate = "0.29.0"
 amethystate-guinea = "0.29.0"
 
 # --- windows-rs ---
-windows-reactor = { package = "windows-reactor-pre", version = "0.108" }
-windows-reactor-setup = "0.100"
-windows-canvas = { package = "windows-canvas-pre", version = "0.108", features = ["reactor"] }
-windows-collections = "0.100"
-windows-core = "0.100"
-windows-reference = "0.100"
-windows-numerics = "0.100"
+windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
+windows-reactor-setup = { git = "https://github.com/microsoft/windows-rs.git", rev = "bba0bd33e5e89bcd21ff896cf936fa13de7a3896" }
+windows-canvas = { package = "windows-canvas-pre", version = "=0.108.0", features = ["reactor"] }
+windows-collections = "=0.100.0"
+windows-core = "=0.100.0"
+windows-time = "=0.100.0"
+windows-reference = "=0.100.0"
+windows-numerics = "=0.100.0"
+windows-bindgen = "=0.100.0"
 
 # --- RPC & protocol ---
 ogurpchik = { git = "https://github.com/uniproc-dev/oguRPChik", tag = "v0.7.2" }
-uniproc-protocol = { git = "https://github.com/uniproc-dev/uniproc-protocol", tag = "v0.26.1" }
-uniproc-windows-agent = { git = "https://github.com/uniproc-dev/uniproc-windows-agent", tag = "v0.32.4", default-features = false }
+uniproc-protocol = { git = "https://github.com/uniproc-dev/uniproc-protocol", tag = "v0.27.0" }
+uniproc-windows-agent = { git = "https://github.com/uniproc-dev/uniproc-windows-agent", rev = "ca3fc21ba26441a570b972bdefdc65ee7b7b69fd", default-features = false }
 
 # --- Internal ---
 app-contracts = { path = "crates/app-contracts" }

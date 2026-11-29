@@ -110,6 +110,7 @@ fn main() {
         &Default::default(),
         &dispatch,
         false,
+        &Default::default(),
     ));
     println!("first view (cold icon cache): {:?}", started.elapsed());
 
@@ -132,6 +133,7 @@ fn main() {
             &Default::default(),
             &dispatch,
             false,
+            &Default::default(),
         );
 
         let took = started.elapsed();

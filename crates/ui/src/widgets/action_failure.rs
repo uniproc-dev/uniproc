@@ -39,13 +39,7 @@ pub fn action_failure(
     l10n: &L10n,
     dismiss: impl Fn() + 'static,
 ) -> View {
-    let (title, subtitle) = match failure {
-        Some(failure) => (
-            l10n.action_failure_title(action_id(&failure.action), failure.target.to_string()),
-            reason(failure.outcome, l10n),
-        ),
-        None => (String::new(), String::new()),
-    };
+    let (title, subtitle) = failure.map(|failure| failure_text(failure, l10n)).unwrap_or_default();
 
     TeachingTip::new()
         .mark(ActionFailureMark::Tip)
@@ -55,4 +49,23 @@ pub fn action_failure(
         .subtitle(subtitle)
         .on_closed(dismiss)
         .into()
+}
+
+fn failure_text(failure: &ActionFailure, l10n: &L10n) -> (String, String) {
+    (
+        l10n.action_failure_title(action_id(&failure.action), failure.target.to_string()),
+        reason(failure.outcome, l10n),
+    )
+}
+
+#[test]
+fn a_denied_end_task_names_the_process_and_explains_the_denial() {
+    let failure = ActionFailure {
+        action: WindowsAction::Kill { pid: 10 },
+        target: "notepad.exe".into(),
+        outcome: ActionOutcome::Denied,
+    };
+    let (title, reason) = failure_text(&failure, &L10n::default());
+    assert_eq!(title.replace(['\u{2068}', '\u{2069}'], ""), "Couldn’t end notepad.exe");
+    assert_eq!(reason, "Access is denied.");
 }

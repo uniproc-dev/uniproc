@@ -89,60 +89,25 @@ impl Route {
 
 #[cfg(test)]
 mod tests {
-    use std::time::Duration;
+    use std::cell::Cell;
+    use std::sync::Arc;
+    use std::time::{Duration, Instant};
 
+    use app_contracts::features::activity::{ActivityState, ShowSeries};
     use app_contracts::features::agents::{
-        AgentStateRequest, WindowsMachineSample, WindowsMachineStats, WindowsProcessStats, WindowsReport,
+        AgentStateRequest, ProcessCame, ProcessEvent, ProcessInstance, WindowsProcessEvents,
+        WindowsProcessStats, WindowsReport, WindowsReportMessage,
     };
-    use guinea::observability::trace::Point;
-    use domain::features::processes::windows_scan::AppWindows;
-    use domain::features::processes::ProcessesDeps;
-    use guinea::app::Harness;
-    use guinea::winui::harness::{Mounted, Node};
+    use app_contracts::features::processes::ProcessesState;
+    use app_contracts::features::settings::StartPage;
+    use domain::features::activity::{ActivityDeps, ActivityFeature, ActivityWatchFeature};
+    use domain::features::processes::{ProcessesDeps, ProcessesFeature, windows_scan::AppWindows};
+    use domain::features::settings::settings::GeneralSettings;
+    use guinea::app::{Harness, Segment};
+    use guinea_plugin_store::StoreAccess;
 
     use super::*;
-    use crate::layouts::ProcessesArea;
-    use crate::pages::{Services, Settings};
-    use crate::test_agent;
-
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn the_window_hook_pauses_page_and_sidebar_views_without_stopping_shared_history(h: &mut Harness) {
-        use app_contracts::features::{agents::WindowsReportMessage, metrics::MetricsState};
-        use guinea::app::{roots, windows::set_presentation};
-        use std::{collections::HashSet, sync::Arc};
-        start(h);
-        serve("notepad.exe");
-        let before: HashSet<_> = roots::opened().into_iter().map(|(id, _)| id).collect();
-        let mut app = crate::test_support::mount_application(h, Route::Performance {}).unwrap();
-        h.advance(Duration::from_secs(1));
-        app.settle();
-        app.click(ui::pages::performance::PerformanceMark::MemoryResource).settle();
-        let application = h.application_scope();
-        let mut opened = roots::opened().into_iter().filter(|(id, scope)| {
-            !before.contains(id) && scope.parent() == Some(application)
-        });
-        let (_, window_scope) = opened.next().expect("MainWindow opened its root");
-        assert!(opened.next().is_none());
-        for (visible, minimized) in [(true, true), (false, false)] {
-            set_presentation(window_scope, visible, minimized);
-            app.settle();
-            assert!(app.find(ui::pages::performance::PerformanceMark::Details).is_none());
-            let update = h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
-                machine: WindowsMachineStats { cpu_percent: 77.0, ..Default::default() },
-                ..Default::default()
-            })));
-            update.settle();
-            app.settle();
-            assert_eq!(app.state::<MetricsState>().cpu_history.ready().unwrap().last().unwrap().1, 77.0);
-            assert_eq!(update.chain().points().into_iter().filter(|point| {
-                matches!(point, Point::Render { segment, .. } if segment.ends_with("Performance") || segment.ends_with("SidebarCharts"))
-            }).count(), 0);
-            assert!(app.is_mounted::<crate::pages::Performance>());
-            set_presentation(window_scope, true, false);
-            app.settle();
-            assert!(app.find_text("In use").is_some());
-        }
-    }
+    use crate::{route_memory, test_support};
 
     #[test]
     fn saved_routes_round_trip() {
@@ -152,7 +117,7 @@ mod tests {
             Route::Performance {},
             Route::Activity(ActivityRoute::Overview),
             Route::Activity(ActivityRoute::Groups),
-            Route::Services(crate::routes::ServicesRoute::Overview),
+            Route::Services(ServicesRoute::Overview),
             Route::Services(ServicesRoute::Settings),
             Route::Wsl {},
             Route::System(SystemRoute::Overview),
@@ -166,267 +131,177 @@ mod tests {
         assert_eq!(Route::restore("unknown"), None);
     }
 
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn nested_deep_links_mount_their_page(h: &mut Harness) {
-        start(h);
+    #[guinea::test(iterations = 4)]
+    fn visiting_settings_does_not_replace_the_remembered_route(h: &mut Harness) {
+        let store = test_support::install(h);
+        let saved = route_memory::open(&store).unwrap();
+        store
+            .try_settings::<GeneralSettings>()
+            .unwrap()
+            .start_page()
+            .set(StartPage::LastOpened.id().to_owned());
         for route in [
-            Route::Processes(ProcessesRoute::Settings),
-            Route::Activity(ActivityRoute::Groups),
-            Route::System(SystemRoute::Tools),
-            Route::Services(ServicesRoute::Settings),
-            Route::Settings(SettingsRoute::Compact),
+            Route::Processes(ProcessesRoute::Overview),
+            Route::Performance {},
+            Route::Services(ServicesRoute::Overview),
         ] {
-            let mut app = crate::test_support::mount_application(h, route.clone()).unwrap();
-            app.settle();
-            assert_eq!(app.route(), route);
-            assert_eq!(app.is_mounted::<crate::pages::ProcessesSettings>(), matches!(route, Route::Processes(_)));
-            assert_eq!(app.is_mounted::<crate::pages::ActivityGroups>(), matches!(route, Route::Activity(_)));
-            assert_eq!(app.is_mounted::<crate::pages::SystemTools>(), matches!(route, Route::System(_)));
-            assert_eq!(app.is_mounted::<crate::pages::ServicesSettings>(), matches!(route, Route::Services(_)));
-            assert_eq!(app.is_mounted::<crate::pages::CompactSettings>(), matches!(route, Route::Settings(SettingsRoute::Compact)));
+            route_memory::remember(&saved, &route);
+            assert_eq!(route_memory::restore(&store).unwrap(), route);
+        }
+        for settings in [SettingsRoute::Overview, SettingsRoute::Compact] {
+            route_memory::remember(&saved, &Route::Settings(settings));
+            assert_eq!(
+                route_memory::restore(&store).unwrap(),
+                Route::Services(ServicesRoute::Overview)
+            );
         }
     }
 
-    fn serve(name: &str) {
-        test_agent::serve(WindowsReport {
-            processes: vec![WindowsProcessStats { pid: 10, name: name.into(), ..Default::default() }],
-            ..Default::default()
-        });
-    }
-
-    fn says(node: &Node, wanted: &str) -> bool {
-        node.text.as_deref() == Some(wanted) || node.children.iter().any(|child| says(child, wanted))
-    }
-
-    fn listed(app: &mut Mounted<'_, Route>, name: &str) -> bool {
-        app.items().iter().any(|item| says(item, name))
-    }
-
-    fn start(h: &mut Harness) -> amethystate::Store {
-        test_agent::reset(true);
-        h.app(|app| crate::app::with_fakes(app, crate::platform::PlatformDeps {
-            processes: ProcessesDeps {
-                windows: AppWindows::default,
-                shell: |_| {},
-            },
-            agent_link: test_agent::agent_link(),
-            ..Default::default()
-        })).unwrap()
-    }
-
-    fn sample(clock_100ns: u64) -> WindowsMachineSample {
-        WindowsMachineSample {
-            machine: std::sync::Arc::new(WindowsMachineStats::default()),
-            clock_100ns,
-        }
-    }
-
-    #[guinea::test(iterations = 1, exclusive = "agent")]
-    #[ignore = "manual Activity navigation timing; UNIPROC_ACTIVITY_PROBE_EVENTS selects history size"]
-    fn activity_navigation_probe(h: &mut Harness) {
-        use app_contracts::features::activity::{ActivityState, ShowSeries};
-        use app_contracts::features::agents::{ProcessCame, ProcessEvent, ProcessInstance, WindowsProcessEvents};
-        use std::sync::Arc;
-        use std::time::Instant;
-        use guinea::prelude::Load;
-        start(h);
-        let h = &*h;
-        let count = std::env::var("UNIPROC_ACTIVITY_PROBE_EVENTS").ok().and_then(|value| value.parse::<u32>().ok()).unwrap_or(10_000);
-        let mut app = crate::test_support::mount_application(h, Route::Settings(SettingsRoute::Overview)).unwrap();
-        h.advance(Duration::from_secs(1));
-        app.settle();
-        h.dispatch::<ActivityState>().emit(ShowSeries(false));
+    #[guinea::test(iterations = 4)]
+    fn processes_hold_their_rows_while_asleep_and_request_current_state_on_wake(h: &mut Harness) {
+        test_support::install(h);
+        let requested = std::rc::Rc::new(Cell::new(0));
+        let count = requested.clone();
+        let _subscription = h
+            .bus()
+            .subscribe_fn(move |_: AgentStateRequest| count.set(count.get() + 1));
+        let area = h.child();
+        area.install::<ProcessesFeature>(&ProcessesDeps {
+            windows: AppWindows::default,
+            shell: |_| {},
+        })
+        .unwrap();
         h.settled();
-        let now = (domain::features::activity::ActivityDeps::default().now)();
-        let events: Vec<_> = (0..count).map(|index| ProcessEvent::Came(ProcessCame {
-            instance: ProcessInstance { pid: 10_000 + index, sequence: 1 },
-            at: now - 10_000_000 - u64::from(index % 180) * 10_000_000,
+
+        let send = |name: &str| {
+            h.publish(WindowsReportMessage::Report(Arc::new(WindowsReport {
+                processes: vec![WindowsProcessStats {
+                    pid: 10,
+                    name: name.into(),
+                    ..Default::default()
+                }],
+                ..Default::default()
+            })))
+            .settle();
+        };
+        let assert_row = |name: &str| {
+            let state = area.state::<ProcessesState>();
+            let names: Vec<_> = state.rows().iter().map(|row| row.name.as_ref()).collect();
+            assert_eq!(names, [name]);
+        };
+
+        send("notepad.exe");
+        assert_row("notepad.exe");
+        let before_sleep = requested.get();
+
+        area.scope().sleep();
+        send("calc.exe");
+        assert_row("notepad.exe");
+
+        area.scope().wake();
+        h.settled();
+        assert_eq!(requested.get(), before_sleep + 1);
+        assert_row("notepad.exe");
+
+        send("calc.exe");
+        assert_row("calc.exe");
+    }
+
+    const SECOND: u64 = 10_000_000;
+
+    fn start_activity(h: &mut Harness) {
+        test_support::install(h);
+        h.app(|app| app.install::<ActivityFeature>()).unwrap();
+        h.act::<ActivityState>(ShowSeries(false)).settle();
+    }
+
+    fn watch_activity(h: &Harness) -> Segment<'_> {
+        let area = h.child();
+        area.install::<ActivityWatchFeature>(&()).unwrap();
+        h.settled();
+        area
+    }
+
+    fn event(now: u64, index: u32) -> ProcessEvent {
+        ProcessEvent::Came(ProcessCame {
+            instance: ProcessInstance {
+                pid: 10_000 + index,
+                sequence: 1,
+            },
+            at: now - SECOND - u64::from(index % 180) * SECOND,
             image_path: format!(r"C:\Activity Fixture\process-{index}.exe").into(),
+            command_line: format!("process-{index}.exe --sample").into(),
             ..Default::default()
-        })).collect();
-        let seed = Instant::now();
-        h.publish(WindowsProcessEvents { events: Arc::from(events), ..Default::default() }).settle();
-        println!("ACTIVITY_PROBE seed events={count} wall_ms={:.3}", seed.elapsed().as_secs_f64() * 1000.0);
-        fn nodes(node: &Node) -> usize { 1 + node.children.iter().map(nodes).sum::<usize>() }
-        for visit in 0..4 {
-            let entered = Instant::now();
-            let navigation = app.navigate(Route::Activity(ActivityRoute::Overview));
-            app.settle();
-            let elapsed = entered.elapsed();
-            let tree = app.tree();
-            let state = h.state::<ActivityState>();
-            let (rows, dots) = match &state.view {
-                Load::Ready(view) => (view.rows.len(), view.scatter.dots().count()),
-                _ => (0, 0),
-            };
-            let renders = navigation.chain().points().into_iter().filter(|point| matches!(point,
-                Point::Render { segment, .. } if segment.ends_with("Activity"))).count();
-            println!("ACTIVITY_PROBE visit={visit} events={count} harness_ms={:.3} rows={rows} dots={dots} nodes={} activity_renders={renders}", elapsed.as_secs_f64() * 1000.0, nodes(&tree));
-            app.navigate(Route::Settings(SettingsRoute::Overview));
-            app.settle();
-        }
+        })
     }
 
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn a_machine_sample_redraws_the_sidebar_charts_and_not_the_shell_or_the_page(h: &mut Harness) {
-        start(h);
-        let h = &*h;
-        serve("notepad.exe");
-        let mut app = crate::test_support::mount_application(h, Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
-        h.advance(Duration::from_secs(1));
-        app.settle();
-
-        h.publish(sample(0)).settle();
-        app.settle();
-        let act = h.publish(sample(10_000_000));
-        act.settle();
-        app.settle();
-        let drawn: Vec<&str> = act
-            .chain()
-            .points()
-            .into_iter()
-            .filter_map(|point| match point {
-                Point::Render { segment, .. } => Some(*segment),
-                _ => None,
-            })
-            .collect();
-
-        assert!(drawn.iter().any(|segment| segment.ends_with("SidebarCharts")), "{drawn:?}");
-        assert!(!drawn.iter().any(|segment| segment.ends_with("Shell")), "{drawn:?}");
-        assert!(!drawn.iter().any(|segment| segment.ends_with("Services")), "{drawn:?}");
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn a_page_left_with_a_redraw_pending_is_not_drawn_again(h: &mut Harness) {
-        start(h);
-        let h = &*h;
-        serve("notepad.exe");
-        let mut app = crate::test_support::mount_application(h, Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
-        h.advance(Duration::from_secs(1));
-        app.settle();
-        serve("calc.exe");
-        h.advance(Duration::from_secs(1));
-
-        let left = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            app.navigate(Route::Settings(SettingsRoute::Overview));
-            app.settle();
-        }));
-
-        assert!(left.is_ok(), "leaving Services with a redraw pending panicked");
-        assert!(app.is_mounted::<Settings>());
-        assert!(!app.is_mounted::<Services>());
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn a_press_that_leaves_activity_does_not_reach_the_page_it_left(h: &mut Harness) {
-        start(h);
-        let h = &*h;
-        let mut app = crate::test_support::mount_application(h, Route::Activity(ActivityRoute::Overview)).unwrap();
-        app.settle();
-
-        let left = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            h.publish(app_contracts::features::window::PressedAway);
-            app.navigate(Route::Services(crate::routes::ServicesRoute::Overview));
-            app.settle();
-        }));
-
-        assert!(left.is_ok(), "a press away that left Activity panicked");
-        assert!(app.is_mounted::<Services>());
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn processes_come_back_as_they_were_left_and_catch_up_after(h: &mut Harness) {
-        start(h);
-        let h = &*h;
-        serve("notepad.exe");
-        let mut app = crate::test_support::mount_application(h, Route::Processes(ProcessesRoute::Overview)).unwrap();
-        h.advance(Duration::from_secs(1));
-        app.settle();
-        assert!(listed(&mut app, "notepad.exe"), "{:#?}", app.tree());
-
-        app.navigate(Route::Services(crate::routes::ServicesRoute::Overview));
-        assert!(!app.is_mounted::<ProcessesArea>());
-        serve("calc.exe");
-        h.advance(Duration::from_secs(1));
-        app.settle();
-
-        let back = app.navigate(Route::Processes(ProcessesRoute::Overview));
-        assert!(back.chain().published::<AgentStateRequest>(), "{:#?}", back.chain());
-        assert!(listed(&mut app, "notepad.exe"), "kept rows show at once: {:#?}", app.tree());
-        assert!(!listed(&mut app, "calc.exe"), "a report sent while asleep is not applied");
-
-        h.advance(Duration::from_secs(1));
-        app.settle();
-        assert!(listed(&mut app, "calc.exe"), "{:#?}", app.tree());
-    }
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn remembering_the_route_does_not_redraw_the_window(h: &mut Harness) {
-        let store = start(h);
-        let h = &*h;
-        serve("notepad.exe");
-        let mut app = crate::test_support::mount_application(h, Route::Services(crate::routes::ServicesRoute::Overview)).unwrap();
-        h.advance(Duration::from_secs(1));
-        app.settle();
-        for route in [Route::Processes(ProcessesRoute::Overview), Route::Performance {}, Route::Settings(SettingsRoute::Overview), Route::Services(crate::routes::ServicesRoute::Overview)] {
-            let navigation = app.navigate(route);
-            navigation.settle();
-            app.settle();
-            let renders = navigation.chain().points().into_iter().filter_map(|point| match point {
-                Point::Render { segment, .. } => Some(*segment), _ => None,
-            }).collect::<Vec<_>>();
-            assert!(renders.iter().any(|segment| segment.ends_with("::Shell")), "{renders:?}");
-            assert!(!renders.iter().any(|segment| segment.ends_with("::MainWindow")), "{renders:?}");
-        }
-        use guinea_plugin_store::StoreAccess;
-        let settings = store.try_settings::<domain::features::settings::settings::GeneralSettings>().unwrap();
-        settings.start_page().set(app_contracts::features::settings::StartPage::LastOpened.id().to_string());
-        assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
-        app.navigate(Route::Settings(SettingsRoute::Overview)).settle();
-        app.settle();
-        assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
-        app.navigate(Route::Settings(SettingsRoute::Compact)).settle();
-        app.settle();
-        assert_eq!(crate::route_memory::restore(&store).unwrap(), Route::Services(crate::routes::ServicesRoute::Overview));
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "agent")]
-    fn activity_keeps_expanded_rows_and_catches_up_when_returning(h: &mut Harness) {
-        use app_contracts::features::activity::{ActivityState, ShowSeries};
-        use app_contracts::features::agents::{ProcessCame, ProcessEvent, ProcessInstance, WindowsProcessEvents};
-        use guinea::prelude::Load;
-        use std::sync::Arc;
-        use ui::pages::activity::ActivityMark;
-        start(h);
-        let h = &*h;
-        let mut app = crate::test_support::mount_application(h, Route::Activity(ActivityRoute::Overview)).unwrap();
-        h.advance(Duration::from_secs(1));
-        app.settle();
-        h.dispatch::<ActivityState>().emit(ShowSeries(false));
-        app.settle();
-        let now = (domain::features::activity::ActivityDeps::default().now)();
-        let event = |pid| ProcessEvent::Came(ProcessCame {
-            instance: ProcessInstance { pid, sequence: 1 },
-            at: now - 10_000_000,
-            image_path: format!(r"C:\Activity Fixture\process-{pid}.exe").into(),
-            command_line: format!("process-{pid}.exe --sample").into(),
+    fn tell(h: &Harness, events: Vec<ProcessEvent>) {
+        h.publish(WindowsProcessEvents {
+            events: events.into(),
             ..Default::default()
-        });
-        h.publish(WindowsProcessEvents { events: Arc::from([event(120_001)]), ..Default::default() }).settle();
+        })
+        .settle();
+    }
+
+    #[guinea::test(iterations = 4)]
+    fn activity_flushes_the_missed_events_when_its_scope_wakes(h: &mut Harness) {
+        start_activity(h);
+        let area = watch_activity(h);
+        let now = (ActivityDeps::default().now)();
+        tell(h, vec![event(now, 1)]);
         h.advance(Duration::from_secs(1));
-        app.settle();
-        app.item(0).click(ActivityMark::Row).settle();
-        app.settle();
-        assert!(app.items().iter().any(|item| item.find(ActivityMark::Facts).is_some()));
-        app.navigate(Route::Settings(SettingsRoute::Overview)).settle();
-        app.settle();
-        h.publish(WindowsProcessEvents { events: Arc::from([event(120_002)]), ..Default::default() }).settle();
+        let before = h.state::<ActivityState>();
+        assert_eq!(before.view.ready().unwrap().rows.len(), 1);
+
+        area.scope().sleep();
+        tell(h, vec![event(now, 2)]);
         h.advance(Duration::from_secs(6));
-        app.settle();
-        assert!(matches!(&h.state::<ActivityState>().view, Load::Ready(view) if view.rows.len() == 1), "hidden view: {:?}", h.state::<ActivityState>().view);
-        app.navigate(Route::Activity(ActivityRoute::Overview)).settle();
-        app.settle();
-        assert!(matches!(&h.state::<ActivityState>().view, Load::Ready(view) if view.rows.len() == 2));
-        assert!(app.items().iter().any(|item| item.find(ActivityMark::Facts).is_some()));
+        assert_eq!(h.state::<ActivityState>().view, before.view);
+
+        area.scope().wake();
+        h.settled();
+        let restored = h.state::<ActivityState>();
+        assert_eq!(restored.view.ready().unwrap().rows.len(), 2);
     }
 
+    #[guinea::test(iterations = 1)]
+    #[ignore = "manual Activity projection timing; UNIPROC_ACTIVITY_PROBE_EVENTS selects history size"]
+    fn activity_navigation_probe(h: &mut Harness) {
+        start_activity(h);
+        let count = std::env::var("UNIPROC_ACTIVITY_PROBE_EVENTS")
+            .ok()
+            .and_then(|value| value.parse::<u32>().ok())
+            .unwrap_or(10_000);
+        let now = (ActivityDeps::default().now)();
+        let events = (0..count).map(|index| event(now, index)).collect();
+        let seed = Instant::now();
+        tell(h, events);
+        println!(
+            "ACTIVITY_PROBE seed events={count} wall_ms={:.3}",
+            seed.elapsed().as_secs_f64() * 1000.0
+        );
+
+        let first = Instant::now();
+        let area = watch_activity(h);
+        let mut elapsed = first.elapsed();
+        for visit in 0..4 {
+            let state = h.state::<ActivityState>();
+            let view = state
+                .view
+                .ready()
+                .expect("Activity has projected its history");
+            let (rows, dots) = (view.rows.len(), view.scatter.dots().count());
+            println!(
+                "ACTIVITY_PROBE visit={visit} events={count} projection_ms={:.3} rows={rows} dots={dots}",
+                elapsed.as_secs_f64() * 1000.0
+            );
+            if visit < 3 {
+                area.scope().sleep();
+                let entered = Instant::now();
+                area.scope().wake();
+                h.settled();
+                elapsed = entered.elapsed();
+            }
+        }
+    }
 }

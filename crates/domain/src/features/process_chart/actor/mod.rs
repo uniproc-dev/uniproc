@@ -8,7 +8,7 @@ mod tests;
 use std::sync::Arc;
 
 use app_contracts::features::agents::{WindowsReport, WindowsReportMessage};
-use app_contracts::features::metrics::CpuHistorySample;
+use app_contracts::features::metrics::MetricsHistorySample;
 use app_contracts::features::process_chart::*;
 use app_contracts::features::window::WindowPresentationChanged;
 use futures::stream::AbortHandle;
@@ -40,7 +40,6 @@ pub(super) struct ProcessChartActor {
     presented: bool,
     interval: u64,
     period: Option<CpuPeriod>,
-    persistent: bool,
     top: Vec<u64>,
     frozen: Option<Book>,
     frozen_window: Option<CpuPeriod>,
@@ -72,7 +71,6 @@ impl ProcessChartActor {
             presented: true,
             interval,
             period: None,
-            persistent: settings.persistent().get(),
             top: Vec::new(),
             frozen: None,
             frozen_window: None,
@@ -122,16 +120,12 @@ impl ProcessChartActor {
         self.wanted = false;
         self.inspecting = true;
         let book = self.frozen.as_ref().unwrap_or(&self.book).clone();
-        let persistent = self.persistent && self.active && self.presented;
-        let window = self.frozen_window.or_else(|| {
-            if persistent {
-                book.inspection_window()
-            } else {
-                None
-            }
-        });
+        let live = self.active && self.presented;
+        let window = self
+            .frozen_window
+            .or_else(|| if live { book.inspection_window() } else { None });
 
-        let period = self.period.or(window.filter(|_| persistent));
+        let period = self.period.or(window.filter(|_| live));
         let epoch = self.inspection_epoch;
         let top = self.top.clone();
 
@@ -156,7 +150,6 @@ actor! {
             SetCpuInterval => { send Restart }
             PresentProcessChart => { send Restart, task Inspected }
             SelectCpuPeriod => { task Inspected }
-            SetPersistentCpuComposition => { task Inspected }
             FreezeCpuWindow => { task Inspected }
             Streamed => { task Retry, task Inspected }
             Inspected => { task Inspected loop }
@@ -166,7 +159,7 @@ actor! {
             CpuTransport => { send Restart },
             WindowPresentationChanged => { send Restart },
             WindowsReportMessage,
-            CpuHistorySample => { task Inspected },
+            MetricsHistorySample => { task Inspected },
         }
     }
 }

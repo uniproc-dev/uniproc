@@ -12,7 +12,6 @@ pub struct ProcessChartState {
     pub interval_ms: u64,
     pub connected: bool,
     pub active: bool,
-    pub persistent: bool,
     pub selected_period: Option<CpuPeriod>,
 }
 
@@ -23,7 +22,6 @@ impl Default for ProcessChartState {
             interval_ms: 100,
             connected: false,
             active: false,
-            persistent: false,
             selected_period: None,
         }
     }
@@ -36,7 +34,6 @@ fn process_chart(this: &mut ProcessChartState, msg: ProcessChartMsg) {
         ProcessChartMsg::Interval(value) => this.interval_ms = value,
         ProcessChartMsg::Active(value) => this.active = value,
         ProcessChartMsg::Composition(value) => this.composition = value,
-        ProcessChartMsg::Persistent(value) => this.persistent = value,
         ProcessChartMsg::Selected(value) => this.selected_period = value,
     }
 }

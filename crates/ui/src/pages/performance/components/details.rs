@@ -1,3 +1,5 @@
+use std::rc::Rc;
+
 use app_contracts::features::metrics::History;
 use app_contracts::features::performance::Resource;
 use guinea::prelude::Load;
@@ -7,15 +9,21 @@ use windows_reactor::{
     Border, Grid, GridLength, HorizontalAlignment, TextTrimming, Thickness, VerticalAlignment, View,
 };
 
-use super::super::{PerformanceMark, resource::ResourceProps};
+use super::super::PerformanceMark;
+use super::super::resource::{ResourceProps, chart_card};
 use crate::format;
-use crate::theme::{radius, space};
-use crate::widgets::metric_chart::scalar_plot;
+use crate::theme::space;
+use crate::widgets::metric_chart::{ChartMetric, scalar_plot};
 use crate::widgets::text::caption;
 
-const CHART_HEIGHT: f64 = 220.0;
+const CHART_HEIGHT: f64 = 220.0 * 2.0 / 3.0;
 
-fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power: bool) -> View {
+fn plot(
+    props: &ResourceProps<'_>,
+    chart: &Rc<Chart>,
+    history: &Load<History>,
+    power: bool,
+) -> View {
     let (view, ceiling) = scalar_plot(
         chart,
         history,
@@ -74,7 +82,13 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
                 .horizontal_alignment(HorizontalAlignment::Center),))
             .into()
     };
+    let metric = if power {
+        ChartMetric::Power
+    } else {
+        ChartMetric::Temperature
+    };
 
+    let label_margin = Thickness::xy(space::Compact, 0.0);
     Grid::new()
         .rows([
             GridLength::Auto,
@@ -85,8 +99,9 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
         .row_spacing(space::Compact)
         .children((
             Grid::new()
+                .margin(label_margin)
                 .columns([GridLength::Star(1.0), GridLength::Auto])
-                .column_spacing(space::Control)
+                .column_spacing(space::Compact)
                 .children((
                     caption(title)
                         .foreground(props.palette.secondary_text)
@@ -95,6 +110,7 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
                 )),
             caption(limit)
                 .grid_row(1)
+                .margin(label_margin)
                 .opacity(if history.ready().is_some() {
                     1.0
                 } else {
@@ -102,18 +118,14 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
                 })
                 .foreground(props.palette.secondary_text)
                 .horizontal_alignment(HorizontalAlignment::Right),
-            Border::new()
-                .mark(mark)
-                .grid_row(2)
-                .min_height(160.0)
-                .height(CHART_HEIGHT)
-                .min_width(260.0)
-                .corner_radius(radius::Control)
-                .border_brush(props.palette.divider_stroke)
-                .border_thickness(Thickness::uniform(space::Hairline))
-                .content(content),
+            Border::new().mark(mark).grid_row(2).content(chart_card(
+                chart,
+                content,
+                metric.gradient(props.scheme),
+            )),
             Grid::new()
                 .grid_row(3)
+                .margin(label_margin)
                 .columns([GridLength::Star(1.0), GridLength::Auto])
                 .children((
                     caption(props.l10n.performance_history_start())
@@ -128,12 +140,12 @@ fn plot(props: &ResourceProps<'_>, chart: &Chart, history: &Load<History>, power
 
 pub(in crate::pages::performance) fn details(
     props: &ResourceProps<'_>,
-    charts: &[Chart; 2],
+    charts: &[Rc<Chart>; 2],
 ) -> View {
     let content: View = {
         Grid::new()
             .columns([GridLength::Star(1.0); 2])
-            .column_spacing(space::Header)
+            .column_spacing(space::Compact)
             .children((
                 plot(
                     props,

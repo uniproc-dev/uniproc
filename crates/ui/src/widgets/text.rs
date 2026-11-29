@@ -9,6 +9,7 @@ impl FontSize {
     const BodyLarge: f64 = 18.0;
     const BodyMedium: f64 = 16.0;
     const Subtitle: f64 = 20.0;
+    const PageHeading: f64 = 22.0;
     const Title: f64 = 28.0;
     const Display: f64 = 36.0;
 }
@@ -22,9 +23,11 @@ pub fn caption(content: impl Into<String>) -> TextBlock {
 }
 
 pub fn body_strong(content: impl Into<String>) -> TextBlock {
-    text(content)
-        .font_size(FontSize::Body)
-        .font_weight(FontWeight::SEMI_BOLD)
+    body(content).font_weight(FontWeight::SEMI_BOLD)
+}
+
+pub fn body(content: impl Into<String>) -> TextBlock {
+    text(content).font_size(FontSize::Body)
 }
 
 pub fn body_large(content: impl Into<String>) -> TextBlock {
@@ -47,4 +50,8 @@ pub fn subtitle(content: impl Into<String>) -> TextBlock {
 
 pub fn title(content: impl Into<String>) -> TextBlock {
     text(content).font_size(FontSize::Title)
+}
+
+pub fn page_heading(content: impl Into<String>) -> TextBlock {
+    text(content).font_size(FontSize::PageHeading)
 }

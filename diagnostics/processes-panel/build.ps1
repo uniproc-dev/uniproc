@@ -75,7 +75,11 @@ if ($LASTEXITCODE -ne 0) { throw 'Preparing panel monitor selection failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the matching Guinea adapter failed.' }
 & (Join-Path $PSScriptRoot 'prepare-monitor-adapter.ps1') -GuineaRoot $GuineaRoot
 if ($LASTEXITCODE -ne 0) { throw 'Preparing the monitor adapter failed.' }
-$reactor = (Join-Path $workspace 'target/monitor-panel-reactor').Replace('\', '/')
+& (Join-Path $PSScriptRoot 'prepare-retained.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing retained panel content failed.' }
+& (Join-Path $PSScriptRoot 'prepare-edge.ps1')
+if ($LASTEXITCODE -ne 0) { throw 'Preparing panel edge motion failed.' }
+$reactor = (Join-Path $workspace 'target/edge-panel-reactor').Replace('\', '/')
 $patch = 'patch.crates-io.windows-reactor-pre.path="' + $reactor + '"'
 $adapter = (Join-Path $GuineaRoot 'target/early-guinea-winui-0362-monitor').Replace('\', '/')
 $adapterPatch = 'patch.crates-io.guinea-winui.path="' + $adapter + '"'

@@ -17,3 +17,6 @@ Windows::Storage::Streams::InMemoryRandomAccessStream::{GetOutputStreamAt, Seek}
 Windows::Storage::Streams::DataWriter::{CreateDataWriter, WriteBytes, StoreAsync, DetachStream}
 Windows::Win32::GetProcessHeaps
 Windows::Win32::HeapSummary
+Microsoft::UI::Xaml::Application::{get_Current, get_Resources}
+Microsoft::UI::Xaml::ResourceDictionary::get_MergedDictionaries
+Microsoft::UI::Xaml::Markup::XamlReader::Load

@@ -1,44 +1,63 @@
-use app_contracts::features::compact::{CompactBehavior, CompactMonitor, CompactPosition};
+mod host;
+
+use app_contracts::features::compact::{CompactBehavior, CompactPosition};
 use domain::features::compact::settings::CompactSettings;
-use guinea::winui::{PanelHost, PanelMaterial, Window};
-use ui::theme::radius::Overlay;
-use windows_reactor::{PanelEdge, PanelMonitor};
+use guinea::feature::Install;
+use guinea::winui::{Window, WindowContextExt, show_window};
+use windows_reactor::{Callback, WindowBackdrop, WindowVisuals};
 
 use crate::{layouts::ProcessesPreview, routes::ProcessesRoute};
 
-pub fn window(settings: &CompactSettings) -> Window {
+pub use host::{HEIGHT, WIDTH, install_first_show};
+
+pub fn window(settings: &CompactSettings) -> anyhow::Result<Window> {
+    host::prepare(settings)?;
+    Ok(declaration())
+}
+
+fn declaration() -> Window {
     Window::of::<ProcessesPreview>()
         .named("process-panel")
-        .title("Processes")
+        .title(host::TITLE)
         .at(ProcessesRoute::Overview)
-        .host(host(settings))
 }
 
-pub fn edge(position: CompactPosition) -> PanelEdge {
-    match position {
-        CompactPosition::Top => PanelEdge::Top,
-        CompactPosition::Right => PanelEdge::Right,
-        CompactPosition::Bottom => PanelEdge::Bottom,
-        CompactPosition::Left => PanelEdge::Left,
+pub fn visuals() -> WindowVisuals {
+    WindowVisuals::new()
+        .backdrop(WindowBackdrop::Acrylic)
+        .always_on_top(true)
+        .minimizable(false)
+}
+
+pub fn toggle(settings: &CompactSettings, source: &'static str) -> Callback<()> {
+    let settings = settings.clone();
+    let open = show_window(declaration());
+
+    Callback::new(move |()| {
+        crate::window_timing::request(source);
+        if let Err(error) = host::toggle(&settings, &open) {
+            tracing::warn!(%error, "could not toggle compact view");
+        }
+        crate::window_timing::mark("compact_command_queued");
+    })
+}
+
+pub fn install(cx: &Install) -> anyhow::Result<()> {
+    if let Some(attachment) = cx.with_native_window(|native| host::attach(native.as_raw().cast())) {
+        let guard = attachment?;
+        cx.on_teardown(move || drop(guard));
+    }
+    Ok(())
+}
+
+pub fn hide() {
+    if let Err(error) = host::hide() {
+        tracing::warn!(%error, "could not hide compact view");
     }
 }
 
-pub fn monitor(selection: CompactMonitor) -> PanelMonitor {
-    match selection {
-        CompactMonitor::Current => PanelMonitor::Current,
-        CompactMonitor::ActiveWindow => PanelMonitor::ForegroundWindow,
+pub fn apply_settings(edge: CompactPosition, behavior: CompactBehavior) {
+    if let Err(error) = host::apply_settings(edge, behavior) {
+        tracing::warn!(%error, "could not update compact view settings");
     }
-}
-
-pub fn host(settings: &CompactSettings) -> PanelHost {
-    PanelHost::new(600.0, 500.0)
-        .edge_centered(edge(settings.position_choice()), 12.0)
-        .monitor(monitor(settings.monitor_choice()))
-        .auto_hide(settings.behavior_choice() == CompactBehavior::Transient)
-        .material(PanelMaterial::Acrylic)
-        .corner_radius(Overlay)
-        .border(true)
-        .noise_opacity(0.02)
-        .shade_opacity(0.08)
-        .shadow(true)
 }

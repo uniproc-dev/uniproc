@@ -14,16 +14,15 @@ use crate::widgets::table::{
 };
 use app_contracts::features::agents::{Architecture, EnvironmentKind, Isolation};
 use app_contracts::features::processes::{
-    HostedService, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus, ProcessView,
-    ProcessWindow,
+    HostedService, ProcessCategory, ProcessColumn, ProcessRow, ProcessStatus,
+    ProcessWindow, StatusIcon, StatusIcons,
 };
 use app_contracts::features::settings::Units;
 use guicons::icon;
 use windows_reactor::{
-    Border, Button, ButtonStyle, Callback, Color, EncodedImage, Grid, GridLength,
-    HorizontalAlignment, Image, Orientation, PointerEventInfo, ResourceOverrides, StackPanel,
-    TextTrimming, TextWrapping, ThemeBrush, Thickness, Tooltip, TooltipExt, VerticalAlignment,
-    View,
+    Border, Callback, Color, EncodedImage, Grid, GridLength, HorizontalAlignment, Image,
+    PointerEventInfo, StackPanel, TextTrimming, TextWrapping, ThemeBrush, Thickness, Tooltip,
+    TooltipExt, VerticalAlignment, View,
 };
 
 use crate::format::{self, Rate, percent};
@@ -43,6 +42,7 @@ use super::grouping::{
     is_service_host,
 };
 use super::section_drag::SectionGesture;
+use super::status_badges::StatusBadges;
 
 struct Chevron;
 
@@ -140,6 +140,7 @@ struct NameLine {
     icon: Option<View>,
     label: View,
     count: Option<View>,
+    badges: Option<View>,
 }
 
 #[expect(non_upper_case_globals)]
@@ -171,25 +172,26 @@ fn name_line(line: NameLine) -> View {
             .into()
     }));
     parts.push(label_and_count.into());
+    parts.extend(line.badges.map(|badges| {
+        Border::new()
+            .grid_column(3)
+            .margin(Thickness::new(space::Control, 0.0, space::Cell, 0.0))
+            .vertical_alignment(VerticalAlignment::Center)
+            .content(badges)
+            .into()
+    }));
 
     Grid::new()
-        .columns([GridLength::Auto, GridLength::Auto, GridLength::Star(1.0)])
+        .columns([GridLength::Auto, GridLength::Auto, GridLength::Star(1.0), GridLength::Auto])
         .margin(Thickness::new(space::Cell + line.indent, 0.0, 0.0, 0.0))
         .children(parts)
         .into()
 }
 
 #[derive(Clone)]
-pub(crate) struct GroupByType {
-    pub(crate) mode: ProcessView,
-    pub(crate) choose: Callback<ProcessView>,
-    pub(crate) on: bool,
-    pub(crate) toggle: Callback<()>,
-}
-
-#[derive(Clone)]
 pub(crate) struct NameCellActions {
     pub(crate) icons: Rc<IconCache>,
+    pub(crate) status_icons: StatusIcons,
     pub(crate) toggle_group: Callback<String>,
     pub(crate) toggle_process: Callback<u32>,
     pub(crate) section_gesture: Callback<SectionGesture>,
@@ -345,14 +347,34 @@ fn name_cell(cell: &NameCell<'_>, d: &DisplayRow) -> View {
         _ => d.depth,
     };
 
+    let status = if d.absent || d.exited || d.wsl.is_some() {
+        StatusBadges::default()
+    } else {
+        d.group_badges.unwrap_or_else(|| StatusBadges::for_process(&d.row))
+    };
+    let label = table_cell::cell_text(label).vertical_alignment(VerticalAlignment::Center);
+    let label = if cell.actions.status_icons.shows(StatusIcon::Suspended)
+        && status.suspended != 0
+        && status.suspended == d.group_size
+    {
+        label.foreground(cell.palette.secondary_text)
+    } else {
+        label
+    };
+
     let line = name_line(NameLine {
         indent: indent(depth),
         chevron,
         icon: Some(icon),
-        label: table_cell::cell_text(label)
-            .vertical_alignment(VerticalAlignment::Center)
-            .into(),
+        label: label.into(),
         count,
+        badges: status.view(
+            cell.actions.status_icons,
+            d.group_badges.is_some(),
+            false,
+            cell.l10n,
+            cell.palette,
+        ),
     });
 
     let line = if d.depth > 1
@@ -448,6 +470,7 @@ fn service_name_cell(cell: &NameCell<'_>, d: &DisplayRow, service: &HostedServic
             .vertical_alignment(VerticalAlignment::Center)
             .into(),
         count: None,
+        badges: None,
     });
 
     name_row(d, line, cell.palette)
@@ -469,6 +492,9 @@ fn window_name_cell(cell: &NameCell<'_>, d: &DisplayRow, window: &ProcessWindow)
             .vertical_alignment(VerticalAlignment::Center)
             .into(),
         count: None,
+        badges: window.hung.then(StatusBadges::window).and_then(|status| {
+            status.view(cell.actions.status_icons, false, true, cell.l10n, cell.palette)
+        }),
     });
 
     name_row(d, line, cell.palette)
@@ -501,6 +527,7 @@ fn section_name_cell(cell: &NameCell<'_>, d: &DisplayRow, section: &SectionRow) 
         indent: 0.0,
         chevron: chevron_slot(Some(expand_chevron(d.is_expanded)), None, d.height()),
         icon: None,
+        badges: None,
         label,
         count: Some(group_count(d.group_size, cell.l10n, cell.palette)),
     });
@@ -561,57 +588,7 @@ fn header(sorted: Option<bool>, parts: impl IntoIterator<Item = View>) -> Grid {
     )
 }
 
-fn group_by_type_toggle(group_by_type: &GroupByType) -> View {
-    let toggle = group_by_type.toggle.clone();
-    let icon = if group_by_type.on {
-        icon!(group_list_filled)
-    } else {
-        icon!(group_list_regular)
-    };
-
-    Button::new()
-        .mark(ProcessesMark::GroupByType)
-        .style(ButtonStyle::Subtle)
-        .resource_overrides(
-            ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)),
-        )
-        .on_click(move || toggle.call(()))
-        .content(icon.size(size::Icon).build_element())
-        .into()
-}
-
-fn mode_button(
-    mode: ProcessView,
-    mark: ProcessesMark,
-    label: String,
-    artwork: View,
-    group: &GroupByType,
-    palette: Palette,
-) -> View {
-    let choose = group.choose.clone();
-
-    Button::new()
-        .mark(mark)
-        .style(ButtonStyle::Subtle)
-        .resource_overrides(
-            ResourceOverrides::new().set("ButtonPadding", Thickness::uniform(space::Compact)),
-        )
-        .background(if group.mode == mode {
-            palette.row_selected
-        } else {
-            Color::transparent()
-        })
-        .on_click(move || choose.call(mode))
-        .content(artwork)
-        .tooltip(label)
-}
-
-fn name_header(
-    label: String,
-    l10n: &L10n,
-    place: &Place,
-    group_by_type: Option<&GroupByType>,
-) -> View {
+fn name_header(label: String, place: &Place) -> View {
     let (sorted, palette) = (place.sorted, place.palette);
     let label = if place.panel {
         body_strong(label).foreground(palette.primary_text)
@@ -629,52 +606,7 @@ fn name_header(
         ))
         .into();
 
-    let Some(group_by_type) = group_by_type else {
-        return with_column_menu(&place.menu, header(sorted, [label]));
-    };
-
-    with_column_menu(
-        &place.menu,
-        header(
-            sorted,
-            [
-                label,
-                StackPanel::new()
-                    .orientation(Orientation::Horizontal)
-                    .horizontal_alignment(HorizontalAlignment::Right)
-                    .vertical_alignment(VerticalAlignment::Bottom)
-                    .margin(Thickness::new(0.0, 0.0, space::Cell, 0.0))
-                    .children((
-                        mode_button(
-                            ProcessView::Apps,
-                            ProcessesMark::AppsView,
-                            l10n.processes_apps_view(),
-                            icon!(proc_regular).size(size::Icon).build_element(),
-                            group_by_type,
-                            palette,
-                        ),
-                        mode_button(
-                            ProcessView::Tree,
-                            ProcessesMark::TreeView,
-                            l10n.processes_tree_view(),
-                            icon!(process_tree).size(size::Icon).build_element(),
-                            group_by_type,
-                            palette,
-                        ),
-                        mode_button(
-                            ProcessView::List,
-                            ProcessesMark::FlatView,
-                            l10n.processes_flat_view(),
-                            icon!(flat_list).size(size::Icon).build_element(),
-                            group_by_type,
-                            palette,
-                        ),
-                        group_by_type_toggle(group_by_type),
-                    ))
-                    .into(),
-            ],
-        ),
-    )
+    with_column_menu(&place.menu, header(sorted, [label]))
 }
 
 fn metric_header(label: String, value: String, place: &Place) -> View {
@@ -738,6 +670,7 @@ struct Place {
     sorted: Option<bool>,
     palette: Palette,
     menu: Callback<()>,
+    cell: Option<CellFn<DisplayRow>>,
 }
 
 type Column = ColumnSpec<DisplayRow, ProcessColumn>;
@@ -771,7 +704,7 @@ fn process_name_value(d: &DisplayRow) -> Option<String> {
 fn text_column<F>(
     id: ProcessColumn,
     label: String,
-    place: Place,
+    mut place: Place,
     align: HorizontalAlignment,
     value: F,
 ) -> Column
@@ -779,22 +712,27 @@ where
     F: Fn(&DisplayRow) -> Option<String> + 'static,
 {
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
+    let cached = place.cell.take();
     let header = move || text_header(label.clone(), &place, align);
 
-    ColumnSpec::new_with_header(id, header, width, move |d: &DisplayRow| {
-        let text = value(d).map(|value| {
-            table_cell::cell_text(value)
-                .horizontal_alignment(align)
-                .vertical_alignment(VerticalAlignment::Center)
-                .margin(Thickness::xy(space::Cell, 0.0))
-                .into()
-        });
+    let cell = cached.unwrap_or_else(|| {
+        Rc::new(move |d: &DisplayRow| {
+            let text = value(d).map(|value| {
+                table_cell::cell_text(value)
+                    .horizontal_alignment(align)
+                    .vertical_alignment(VerticalAlignment::Center)
+                    .margin(Thickness::xy(space::Cell, 0.0))
+                    .into()
+            });
 
-        ruled(d, palette, text)
-    })
-    .min_width(min_width)
-    .flush()
-    .sortable()
+            ruled(d, palette, text)
+        })
+    });
+
+    ColumnSpec::new_with_shared_cell(id, header, width, cell)
+        .min_width(min_width)
+        .flush()
+        .sortable()
 }
 
 #[derive(Clone, Copy)]
@@ -886,35 +824,28 @@ fn gpu_engine_label(l10n: &L10n, row: &ProcessRow) -> String {
         .unwrap_or_default()
 }
 
-fn name_column(
-    place: Place,
-    actions: NameCellActions,
-    group_by_type: Option<GroupByType>,
-    l10n: L10n,
-) -> Column {
+fn name_column(mut place: Place, actions: NameCellActions, l10n: L10n) -> Column {
     let header_l10n = l10n.clone();
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
-    let header = move || {
-        name_header(
-            header_l10n.processes_col_name(),
-            &header_l10n,
-            &place,
-            group_by_type.as_ref(),
-        )
-    };
+    let cached = place.cell.take();
+    let header = move || name_header(header_l10n.processes_col_name(), &place);
 
-    ColumnSpec::new_with_header(ProcessColumn::Name, header, width, move |d: &DisplayRow| {
-        let cell = NameCell {
-            actions: &actions,
-            l10n: &l10n,
-            palette,
-        };
+    let cell = cached.unwrap_or_else(|| {
+        Rc::new(move |d: &DisplayRow| {
+            let cell = NameCell {
+                actions: &actions,
+                l10n: &l10n,
+                palette,
+            };
 
-        name_cell(&cell, d)
-    })
-    .min_width(min_width)
-    .flush()
-    .sortable()
+            name_cell(&cell, d)
+        })
+    });
+
+    ColumnSpec::new_with_shared_cell(ProcessColumn::Name, header, width, cell)
+        .min_width(min_width)
+        .flush()
+        .sortable()
 }
 
 struct MetricColumn<F, H> {
@@ -936,50 +867,55 @@ where
         id,
         label,
         total,
-        place,
+        mut place,
         value,
         heat,
         threshold,
     } = column;
     let (width, min_width, palette) = (place.width, place.min_width, place.palette);
+    let cached = place.cell.take();
     let header = move || metric_header(label.clone(), total.clone(), &place);
 
-    ColumnSpec::new_with_header(id, header, width, move |d: &DisplayRow| {
-        if d.absent || d.child.as_ref().is_some_and(|child| !child.has_metrics()) {
-            return ruled(d, palette, []);
-        }
+    let cell = cached.unwrap_or_else(|| {
+        Rc::new(move |d: &DisplayRow| {
+            if d.absent || d.child.as_ref().is_some_and(|child| !child.has_metrics()) {
+                return ruled(d, palette, []);
+            }
 
-        let (text, zero) = value(&d.row);
-        let heat = if d.section.is_some() || zero {
-            None
-        } else {
-            let (share, color) = heat(&d.row);
+            let (text, zero) = value(&d.row);
+            let heat = if d.section.is_some() || zero {
+                None
+            } else {
+                let (share, color) = heat(&d.row);
 
-            Some(Heat {
-                share,
-                threshold,
-                color,
-            })
-        };
+                Some(Heat {
+                    share,
+                    threshold,
+                    color,
+                })
+            };
 
-        let cell = metric_cell(
-            Metric {
-                text,
-                zero,
-                heat,
-                height: d.height(),
-            },
-            palette,
-        );
+            let cell = metric_cell(
+                Metric {
+                    text,
+                    zero,
+                    heat,
+                    height: d.height(),
+                },
+                palette,
+            );
 
-        match rules(d, palette) {
-            Some(rules) => Grid::new().children((cell, rules)).into(),
-            None => cell,
-        }
-    })
-    .min_width(min_width)
-    .flush()
-    .sortable()
+            match rules(d, palette) {
+                Some(rules) => Grid::new().children((cell, rules)).into(),
+                None => cell,
+            }
+        })
+    });
+
+    ColumnSpec::new_with_shared_cell(id, header, width, cell)
+        .min_width(min_width)
+        .flush()
+        .sortable()
 }
 
 pub(crate) struct ColumnInputs<'a> {
@@ -990,7 +926,6 @@ pub(crate) struct ColumnInputs<'a> {
     pub(crate) memory_as_percent: bool,
     pub(crate) units: Units,
     pub(crate) actions: NameCellActions,
-    pub(crate) group_by_type: Option<GroupByType>,
     pub(crate) sort_column: ProcessColumn,
     pub(crate) descending: bool,
     pub(crate) palette: Palette,
@@ -1001,13 +936,12 @@ pub(crate) struct ColumnInputs<'a> {
 
 #[derive(Default)]
 pub(crate) struct CellsCache {
-    context: Option<CellsContext>,
+    columns: Vec<(ProcessColumn, CellsContext, CellFn<DisplayRow>)>,
     cells: Rc<[CellFn<DisplayRow>]>,
 }
 
-#[derive(PartialEq)]
+#[derive(Clone, PartialEq)]
 struct CellsContext {
-    columns: Vec<ProcessColumn>,
     memory_as_percent: bool,
     units: Units,
     memory_total_bytes: u64,
@@ -1019,6 +953,45 @@ struct CellsContext {
     l10n: L10n,
     target: Callback<ProcessesMsg>,
     icons_revision: u64,
+    status_icons: StatusIcons,
+}
+
+impl CellsContext {
+    fn for_column(&self, column: ProcessColumn) -> Self {
+        let mut context = self.clone();
+
+        if !matches!(
+            column,
+            ProcessColumn::Memory
+                | ProcessColumn::Disk
+                | ProcessColumn::Net
+                | ProcessColumn::GpuMemory
+        ) {
+            context.units = Units::default();
+        } else if column != ProcessColumn::Net {
+            context.units.network = Default::default();
+        }
+
+        if column != ProcessColumn::Memory {
+            context.memory_as_percent = false;
+            context.memory_total_bytes = 0;
+        }
+        if column != ProcessColumn::Net {
+            context.net_max = 0.0;
+        }
+        if column != ProcessColumn::Disk {
+            context.disk_max = 0.0;
+        }
+        if column != ProcessColumn::GpuMemory {
+            context.gpu_memory_max = 0.0;
+        }
+        if column != ProcessColumn::Name {
+            context.icons_revision = 0;
+            context.status_icons = StatusIcons::default();
+        }
+
+        context
+    }
 }
 
 #[tracing::instrument(skip_all, level = "trace", name = "processes_probe.columns")]
@@ -1034,7 +1007,6 @@ pub(crate) fn build_columns(
         memory_as_percent,
         units,
         actions,
-        group_by_type,
         sort_column,
         descending,
         palette,
@@ -1096,41 +1068,31 @@ pub(crate) fn build_columns(
         .filter(|column| column.visible)
         .collect();
 
-    let shown: Vec<_> = visible.iter().map(|column| column.column).collect();
     let context = CellsContext {
         memory_as_percent,
         units: display_units,
-        memory_total_bytes: if shown.contains(&ProcessColumn::Memory) {
-            memory_total_bytes
-        } else {
-            0
-        },
-        net_max: if shown.contains(&ProcessColumn::Net) {
-            net_max
-        } else {
-            0.0
-        },
-        disk_max: if shown.contains(&ProcessColumn::Disk) {
-            disk_max
-        } else {
-            0.0
-        },
-        gpu_memory_max: if shown.contains(&ProcessColumn::GpuMemory) {
-            gpu_memory_max
-        } else {
-            0.0
-        },
-        columns: shown,
+        memory_total_bytes,
+        net_max,
+        disk_max,
+        gpu_memory_max,
         accent,
         palette,
         l10n: l10n.clone(),
         target,
         icons_revision: actions.icons.revision(),
+        status_icons: actions.status_icons,
     };
 
+    let mut next = Vec::with_capacity(visible.len());
     let columns: Vec<Column> = visible
         .into_iter()
         .map(|column| {
+            let context = context.for_column(column.column);
+            let cached = cache
+                .columns
+                .iter()
+                .find(|(id, previous, _)| *id == column.column && *previous == context)
+                .map(|(_, _, cell)| cell.clone());
             let place = Place {
                 panel,
                 width: column.width,
@@ -1138,12 +1100,11 @@ pub(crate) fn build_columns(
                 sorted: (sort_column == column.column).then_some(descending),
                 palette,
                 menu: header_menu.clone(),
+                cell: cached,
             };
 
-            match column.column {
-                ProcessColumn::Name => {
-                    name_column(place, actions.clone(), group_by_type.clone(), l10n.clone())
-                }
+            let built = match column.column {
+                ProcessColumn::Name => name_column(place, actions.clone(), l10n.clone()),
                 ProcessColumn::Pid => text_column(
                     ProcessColumn::Pid,
                     l10n.processes_col_pid(),
@@ -1293,14 +1254,23 @@ pub(crate) fn build_columns(
                         isolation_label(l10n, r.details.isolation)
                     })
                 }
-            }
+            };
+
+            next.push((column.column, context, built.cell.clone()));
+            built
         })
         .collect();
 
-    if cache.context.as_ref() != Some(&context) {
+    if cache.cells.len() != columns.len()
+        || cache
+            .cells
+            .iter()
+            .zip(&columns)
+            .any(|(before, column)| !Rc::ptr_eq(before, &column.cell))
+    {
         cache.cells = columns.iter().map(|column| column.cell.clone()).collect();
-        cache.context = Some(context);
     }
+    cache.columns = next;
     (columns, cache.cells.clone())
 }
 
@@ -1324,7 +1294,77 @@ pub(crate) fn category_label(l10n: &L10n, category: ProcessCategory) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::runs_from_package;
+    use super::*;
+    use crate::pages::processes::components::grouping::tests::process;
+
+    #[test]
+    fn reports_and_sorting_reuse_cell_renderers_and_network_only_changes_its_column() {
+        use app_contracts::features::settings::NetworkUnits;
+        let l10n = L10n::default();
+        let palette = Palette::of(windows_reactor::ColorScheme::Light);
+        let layout = ColumnLayout::default();
+        let actions = NameCellActions {
+            icons: Rc::new(IconCache::default()),
+            status_icons: StatusIcons::default(),
+            toggle_group: Callback::new(|_: String| {}),
+            toggle_process: Callback::new(|_: u32| {}),
+            section_gesture: Callback::new(|_: SectionGesture| {}),
+        };
+        let header_menu = Callback::new(|()| {});
+        let target = Callback::new(|_: ProcessesMsg| {});
+        let mut cache = CellsCache::default();
+        let mut render = |rows: &[ProcessRow], machine, units, sort_column, descending| {
+            build_columns(
+                ColumnInputs {
+                    panel: false,
+                    layout: &layout,
+                    machine,
+                    rows,
+                    memory_as_percent: false,
+                    units,
+                    actions: actions.clone(),
+                    sort_column,
+                    descending,
+                    palette,
+                    l10n: &l10n,
+                    header_menu: header_menu.clone(),
+                    target: target.clone(),
+                },
+                &mut cache,
+            )
+        };
+        let units = Units::default();
+        let mut rows = [process(10).row, process(20).row];
+        let (_, initial) = render(&rows, None, units, ProcessColumn::Cpu, true);
+        assert!(!initial.is_empty());
+        let (_, repeated) = render(&rows, None, units, ProcessColumn::Cpu, true);
+        assert!(Rc::ptr_eq(&initial, &repeated));
+
+        let cpu = Some(MachineSummary { cpu_percent: 31.5, ..Default::default() });
+        let (_, new_total) = render(&rows, cpu, units, ProcessColumn::Cpu, true);
+        assert!(Rc::ptr_eq(&initial, &new_total));
+        rows.reverse();
+        let (_, sorted) = render(&rows, None, units, ProcessColumn::Cpu, false);
+        assert!(Rc::ptr_eq(&initial, &sorted));
+
+        rows[0].cpu_percent = 35.0;
+        let (_, new_cpu) = render(&rows, None, units, ProcessColumn::Cpu, false);
+        assert!(Rc::ptr_eq(&sorted, &new_cpu));
+
+        let changed = |columns: &[Column], before: &[CellFn<DisplayRow>]| {
+            columns.iter().zip(before)
+                .filter(|(column, previous)| !Rc::ptr_eq(&column.cell, previous))
+                .map(|(column, _)| column.id)
+                .collect::<Vec<_>>()
+        };
+        rows[0].net_bytes = 1_250_000;
+        let (new_columns, new_network) = render(&rows, None, units, ProcessColumn::Cpu, false);
+        assert_eq!(changed(&new_columns, &new_cpu), [ProcessColumn::Net]);
+
+        let bytes = Units { network: NetworkUnits::Bytes, ..units };
+        let (new_columns, _) = render(&rows, None, bytes, ProcessColumn::Cpu, false);
+        assert_eq!(changed(&new_columns, &new_network), [ProcessColumn::Net]);
+    }
 
     #[test]
     fn a_packaged_app_takes_its_package_icon() {
@@ -1344,6 +1384,9 @@ mod tests {
             r"C:\Windows\System32\RuntimeBroker.exe",
             "Claude_2.9939.2.0_x64__pzs8sxrjxfjjc",
         ));
-        assert!(!runs_from_package(r"C:\Windows\System32\RuntimeBroker.exe", ""));
+        assert!(!runs_from_package(
+            r"C:\Windows\System32\RuntimeBroker.exe",
+            ""
+        ));
     }
 }

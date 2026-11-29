@@ -4,9 +4,9 @@ use crate::machine::MachineSummary;
 use std::sync::Arc;
 
 #[derive(Clone, Debug, guinea::Event)]
-pub struct CpuHistorySample {
-    pub at: u64,
-    pub report: Arc<WindowsReport>,
+pub enum MetricsHistorySample {
+    Report { at: u64, report: Arc<WindowsReport> },
+    Unavailable,
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -20,9 +20,10 @@ pub enum MetricsMsg {
         machine: MachineSummary,
         performance: PerformanceSample,
     },
-    Rates {
-        at: u64,
-        disk: u64,
-        network: u64,
-    },
+}
+
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum RateMetricsMsg {
+    Unavailable,
+    Sample { at: u64, disk: u64, network: u64 },
 }

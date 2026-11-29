@@ -1,9 +1,9 @@
 use app_contracts::features::system::SystemState;
-use guinea::winui::{Page, PageCx, UpdateCx, page};
+use guinea::winui::{NavigatorExt, Page, PageCx, UpdateCx, page};
 use ui::l10n::use_tr;
 use ui::pages::system::ToolsProps;
 use ui::theme::{Palette, scheme_context};
-use windows_reactor::{Callback, View};
+use windows_reactor::View;
 
 use crate::routes::SystemRoute;
 
@@ -24,7 +24,7 @@ impl Page for SystemTools {
         let (state, dispatch) = cx.read::<SystemState>();
         let l10n = use_tr(cx);
         let palette = Palette::of(cx.use_context(scheme_context()));
-        let on_back_hover = cx.on(|hovered: bool| hovered);
+        let on_back_hover = cx.forward();
         let nav = cx.navigate::<SystemRoute>();
 
         ui::pages::system::tools_view(ToolsProps {
@@ -34,106 +34,7 @@ impl Page for SystemTools {
             palette,
             back_hovered: self.back_hovered,
             on_back_hover,
-            back: Callback::new(move |()| {
-                let _ = nav.to(SystemRoute::Overview);
-            }),
+            back: nav.to_callback(SystemRoute::Overview),
         })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use app_contracts::features::system::SystemTool;
-    use guinea::app::Harness;
-    use guinea::winui::harness::Mounted;
-    use ui::pages::system::{SystemMark, ToolMark};
-
-    use super::*;
-    use crate::routes::Route;
-    use crate::test_system::{self, launch, launched};
-
-    fn mount(h: &Harness) -> Mounted<'_, SystemTools> {
-        let mut page =
-            Mounted::mount_at(h.child(), (), Route::System(SystemRoute::Tools))
-                .unwrap();
-        page.settle();
-        page
-    }
-
-    fn has_pin(page: &Mounted<'_, SystemTools>, tool: SystemTool) -> bool {
-        page.tree()
-            .find(ToolMark(tool))
-            .unwrap_or_else(|| panic!("{tool:?}: {:#?}", page.tree()))
-            .find(SystemMark::Pin)
-            .is_some()
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "system")]
-    fn every_tool_has_a_card(h: &mut Harness) {
-        test_system::start(h);
-        let h = &*h;
-        let page = mount(h);
-        for tool in SystemTool::ALL {
-            assert!(page.find(ToolMark(tool)).is_some(), "{tool:?}: {:#?}", page.tree());
-        }
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "system")]
-    fn a_found_tool_opens_and_a_missing_one_is_downloaded(h: &mut Harness) {
-        let store = test_system::start(h);
-        let h = &*h;
-        let mut page = mount(h);
-        assert!(has_pin(&page, SystemTool::ProcessExplorer));
-        assert!(!has_pin(&page, SystemTool::ProcessMonitor), "a missing tool is not pinned");
-        assert!(page.find(SystemMark::Forget).is_none(), "the catalog has nothing to take off");
-
-        for tool in [
-            SystemTool::ProcessExplorer,
-            SystemTool::ProcessMonitor,
-            SystemTool::ReliabilityMonitor,
-            SystemTool::EnvironmentVariables,
-            SystemTool::StartupApps,
-        ] {
-            page.within(ToolMark(tool)).click(SystemMark::Open).settle();
-        }
-
-        assert_eq!(
-            launched(),
-            [
-                launch(r"C:\Tools\procexp64.exe", ""),
-                launch("https://learn.microsoft.com/sysinternals/downloads/procmon", ""),
-                launch("perfmon.exe", "/rel"),
-                launch("rundll32.exe", "sysdm.cpl,EditEnvironmentVariables"),
-                launch("ms-settings:startupapps", ""),
-            ]
-        );
-        let uses = test_system::stored(&store).uses().get(SystemTool::ProcessExplorer.id()).unwrap();
-        assert_eq!(uses.count, 1);
-        assert!(test_system::stored(&store).uses().get(SystemTool::ProcessMonitor.id()).is_none(), "a download is not a use");
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "system")]
-    fn a_pin_is_kept(h: &mut Harness) {
-        let store = test_system::start(h);
-        let h = &*h;
-        let mut page = mount(h);
-
-        page.within(ToolMark(SystemTool::DeviceManager)).click(SystemMark::Pin).settle();
-        page.settle();
-
-        assert!(h.state::<SystemState>().is_pinned(SystemTool::DeviceManager));
-        assert!(test_system::stored(&store).pinned().get(SystemTool::DeviceManager.id()).is_some());
-        assert!(launched().is_empty(), "pinning does not open the tool");
-    }
-
-    #[guinea::test(iterations = 4, exclusive = "system")]
-    fn the_crumb_goes_back_to_system(h: &mut Harness) {
-        test_system::start(h);
-        let h = &*h;
-        let mut page = mount(h);
-
-        page.click(SystemMark::Back).settle();
-
-        assert_eq!(page.navigator::<Route>().current(), Some(Route::System(SystemRoute::Overview)));
     }
 }

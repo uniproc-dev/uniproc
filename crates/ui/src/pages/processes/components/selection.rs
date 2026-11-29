@@ -162,3 +162,120 @@ impl SelectionSet {
         next
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOTE: Selection = Selection::Process(10);
+    const CHROME: Selection = Selection::Group(21);
+    const CMD: Selection = Selection::Process(40);
+    const IDLE: Selection = Selection::Process(50);
+
+    fn windows_order() -> Vec<(Selection, Vec<u32>)> {
+        vec![
+            (NOTE, vec![10]),
+            (CHROME, vec![21, 22, 23]),
+            (CMD, vec![40]),
+            (IDLE, vec![50]),
+        ]
+    }
+
+    #[test]
+    fn ctrl_toggles_and_right_click_preserves_only_an_existing_selection() {
+        let order = windows_order();
+        let initial = SelectionSet::single(NOTE, vec![10]);
+        let both = initial.pick(CHROME, &order, InputModifiers::CONTROL, false);
+        assert_eq!(both.pids(), [10, 21, 22, 23]);
+
+        let both = both.pick(NOTE, &order, InputModifiers::default(), true);
+        assert_eq!(both.pids(), [10, 21, 22, 23]);
+        assert_eq!(
+            both.pick(IDLE, &order, InputModifiers::default(), true)
+                .pids(),
+            [50]
+        );
+
+        let chrome = both.pick(NOTE, &order, InputModifiers::CONTROL, false);
+        assert_eq!(chrome.pids(), [21, 22, 23]);
+        assert!(
+            chrome
+                .pick(CHROME, &order, InputModifiers::CONTROL, false)
+                .pids()
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn shift_uses_visible_order_and_ctrl_shift_preserves_an_existing_target() {
+        let order = windows_order();
+        let initial = SelectionSet::single(NOTE, vec![10]);
+        let through_cmd = initial.pick(CMD, &order, InputModifiers::SHIFT, false);
+        assert_eq!(through_cmd.pids(), [10, 21, 22, 23, 40]);
+        assert_eq!(
+            through_cmd
+                .pick(CHROME, &order, InputModifiers::SHIFT, false)
+                .pids(),
+            [10, 21, 22, 23]
+        );
+
+        let separate =
+            SelectionSet::single(CMD, vec![40]).pick(NOTE, &order, InputModifiers::CONTROL, false);
+        let mut modifiers = InputModifiers::CONTROL;
+        modifiers |= InputModifiers::SHIFT;
+        let added = separate.pick(
+            CHROME,
+            &order,
+            modifiers,
+            false,
+        );
+        let mut pids = added.pids();
+        pids.sort_unstable();
+        assert_eq!(pids, [10, 21, 22, 23, 40]);
+        assert_eq!(
+            added
+                .pick(CMD, &order, InputModifiers::default(), false)
+                .pids(),
+            [40]
+        );
+    }
+
+    #[test]
+    fn ctrl_removing_a_member_replaces_the_group_with_the_remaining_individuals() {
+        let mut order = windows_order();
+        let member = Selection::Process(21);
+        order.insert(2, (member, vec![21]));
+        let chrome = SelectionSet::single(CHROME, vec![21, 22, 23]);
+        let remaining = chrome.pick(member, &order, InputModifiers::CONTROL, false);
+        assert_eq!(
+            remaining.entries,
+            [
+                (Selection::Process(22), vec![22]),
+                (Selection::Process(23), vec![23])
+            ]
+        );
+    }
+
+    #[test]
+    fn range_selection_and_ctrl_toggling_keep_linux_and_windows_with_the_same_pid_distinct() {
+        let init = Selection::Linux(10);
+        let bash = Selection::Linux(90);
+        let order = [
+            (NOTE, vec![10]),
+            (bash, vec![]),
+            (Selection::Linux(95), vec![]),
+            (init, vec![]),
+        ];
+        let linux =
+            SelectionSet::single(init, vec![]).pick(bash, &order, InputModifiers::SHIFT, false);
+        assert_eq!(linux.linux_pids(), [90, 95, 10]);
+        assert!(linux.pids().is_empty());
+
+        let both = linux.pick(NOTE, &order, InputModifiers::CONTROL, false);
+        assert_eq!(both.pids(), [10]);
+        assert_eq!(both.linux_pids(), [90, 95, 10]);
+        let remaining = both.pick(init, &order, InputModifiers::CONTROL, false);
+        assert_eq!(remaining.pids(), [10]);
+        assert_eq!(remaining.linux_pids(), [90, 95]);
+    }
+}

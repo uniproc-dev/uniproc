@@ -9,6 +9,7 @@ Windows::Win32::DwmGetWindowAttribute
 Windows::Win32::ERROR_CANCELLED
 Windows::Win32::EnumChildWindows
 Windows::Win32::EnumWindows
+Windows::Win32::IsHungAppWindow
 Windows::Win32::ExpandEnvironmentStringsW
 Windows::Win32::FILETIME
 Windows::Win32::FileTimeToSystemTime
