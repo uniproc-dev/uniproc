@@ -41,11 +41,11 @@ amethystate-guinea = "0.29.0"
 windows-reactor = { package = "windows-reactor-pre", version = "=0.108.0" }
 windows-reactor-setup = { git = "https://github.com/microsoft/windows-rs.git", rev = "bba0bd33e5e89bcd21ff896cf936fa13de7a3896" }
 windows-canvas = { package = "windows-canvas-pre", version = "=0.108.0", features = ["reactor"] }
-windows-collections = "=0.100.0"
-windows-core = "=0.100.0"
-windows-time = "=0.100.0"
-windows-reference = "=0.100.0"
-windows-numerics = "=0.100.0"
+windows-collections = "=0.101.0"
+windows-core = "=0.101.0"
+windows-time = "=0.101.0"
+windows-reference = "=0.101.0"
+windows-numerics = "=0.101.0"
 windows-bindgen = "=0.100.0"
 
 # --- RPC & protocol ---
